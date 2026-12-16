@@ -3,7 +3,7 @@ import { Sheet } from './Sheet';
 import { budgetLimit, initialFilters, selectPlaces, statusNames, type Filters, type Place } from '../data/places';
 
 type Key = keyof Filters;
-export type FilterAnchor = 'refine' | 'area' | 'budget';
+export type FilterAnchor = 'refine' | 'map' | 'area' | 'budget';
 
 function labelFor(k: Key, v: string | boolean) {
   if (k === 'deals') return v ? 'Deals only' : 'All places';
@@ -28,9 +28,10 @@ export function FilterSheet({ anchor, places, filters, query, onApply, onClose }
     deals: ['Promotions', [false, true]],
     liked: ['Favourites', [false, true]],
   };
-  const keys = (anchor === 'refine' ? Object.keys(opts) : [anchor]) as Key[];
+  // On the map, location is what you're looking at: skip it unless it's already narrowed.
+  const keys = (anchor === 'refine' ? Object.keys(opts) : anchor === 'map' ? Object.keys(opts).filter(k => k !== 'area' || filters.area !== 'All HK') : [anchor]) as Key[];
   const n = selectPlaces(places, draft, query).length;
-  const title = anchor === 'refine' ? 'Filters' : anchor === 'area' ? 'Choose an area' : 'Set a budget';
+  const title = anchor === 'refine' || anchor === 'map' ? 'Filters' : anchor === 'area' ? 'Choose an area' : 'Set a budget';
 
   return (
     <Sheet title={title} onClose={onClose} footer={

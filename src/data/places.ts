@@ -63,6 +63,8 @@ export const expiringSoon = (p: Place) => { const d = daysLeft(p); return d !== 
 export interface Filters { area: string; budget: string; kind: string; deals: boolean; liked: boolean; mood: string; status: string; expiring: boolean }
 // 'To do' hides places you've been to and offers that have ended.
 export const initialFilters = (): Filters => ({ area: 'All HK', budget: 'Any', kind: 'All', deals: false, liked: false, mood: 'Any', status: 'To do', expiring: false });
+/** How many filters differ from the defaults. */
+export const activeFilters = (f: Filters) => { const init = initialFilters(); return (Object.keys(init) as (keyof Filters)[]).filter(k => f[k] !== init[k]).length; };
 export const budgetLimit: Record<string, number> = { Free: 0, 'HK$50': 50, 'HK$100': 100, 'HK$200': 200, 'HK$500': 500 };
 
 function statusMatches(p: Place, wanted: string) {

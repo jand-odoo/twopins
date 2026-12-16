@@ -4,7 +4,7 @@ import type { Map as MapLibre } from 'maplibre-gl';
 import { Icon } from './Icon';
 import { Initials, Photo, PlaceRow, savedText } from './bits';
 import { mapStyle } from '../map/style';
-import { money, people, statusNames, statusOf, type Note, type Place, type Status } from '../data/places';
+import { activeFilters, money, people, statusNames, statusOf, type Filters, type Note, type Place, type Status } from '../data/places';
 import { dayText, hkDay, memories, nextLinked, shortDate, type CalEvent } from '../data/days';
 import { distanceText, inHongKong, metresBetween, type Here } from '../data/location';
 
@@ -23,6 +23,8 @@ interface Props {
   onClosePlace: () => void;
   onBack: () => void;
   onFilters: () => void;
+  filters: Filters;
+  onSetFilters: (f: Filters) => void;
   onClearFilters: () => void;
   onLike: (p: Place) => void;
   onStatus: (p: Place, status: Status) => void;
@@ -92,8 +94,9 @@ export function MapView(props: Props) {
   const pxRef = useRef(0);            // tray height on screen right now
   const pinEls = useRef(new Map<string, HTMLElement>());
   const groupKey = useRef('');
-  const live = useRef({ places, selected, here: props.here, visible });
-  live.current = { places, selected, here: props.here, visible };
+  const chips = !selected && !props.visits; // quick filter chips under the top bar
+  const live = useRef({ places, selected, here: props.here, visible, chips });
+  live.current = { places, selected, here: props.here, visible, chips };
 
   // Create the map when the atlas first shows, or a moment after the app loads so the
   // first place opens instantly. The atlas is only made invisible when away, so it keeps its size.
@@ -169,7 +172,7 @@ export function MapView(props: Props) {
   useLayoutEffect(() => { layout(); });
 
   // --- the bottom panels sit over the map; the camera's padding keeps things centred in the visible part.
-  const pad = (bottom: number) => ({ top: 60, bottom, left: 0, right: 0 });
+  const pad = (bottom: number) => ({ top: live.current.chips ? 104 : 60, bottom, left: 0, right: 0 });
   const fitTo = useCallback((points: Place[], animate = true) => {
     const map = mapRef.current;
     if (!map) return;
@@ -386,6 +389,7 @@ export function MapView(props: Props) {
   const focused = !!selected;
   const unmapped = selected && selected.lat == null;
   const both = selected && selected.liked && selected.partnerLiked;
+  const f = props.filters, activeCount = activeFilters(f);
   const placeNotes = selected ? props.notes.filter(n => n.placeId === selected.id) : [];
   // The date this place is planned for (the one we came from, else the next one), and our latest memory there.
   const planned = selected ? props.events.find(e => e.id === props.activeDate && e.place === selected.id && !e.memory) ?? nextLinked(props.events, selected.id) ?? null : null;
@@ -443,10 +447,20 @@ export function MapView(props: Props) {
             </button>
           ) : visits ? (
             <button className="round" id="mapExtra" type="button" aria-label="Show all saved places" onClick={props.onBack}><Icon name="map" /></button>
-          ) : (
-            <button className="round" id="mapExtra" type="button" aria-label="Filter places" onClick={props.onFilters}><Icon name="sliders" /></button>
-          )}
+          ) : <span className="map-tools-spacer" aria-hidden="true" />}
         </div>
+        {chips && (
+          <div className="map-chips" role="toolbar" aria-label="Filter places">
+            <button type="button" className="map-chip" id="mapFilters" aria-label={'All filters' + (activeCount ? ', ' + activeCount + ' on' : '')} onClick={props.onFilters}>
+              <Icon name="sliders" />Filters{activeCount > 0 && <span className="map-chip-count">{activeCount}</span>}
+            </button>
+            {(['Eat', 'Do', 'See'] as const).map(k => (
+              <button key={k} type="button" className="map-chip" aria-pressed={f.kind === k} onClick={() => props.onSetFilters({ ...f, kind: f.kind === k ? 'All' : k })}>{k}</button>
+            ))}
+            <button type="button" className="map-chip" aria-pressed={f.deals} onClick={() => props.onSetFilters({ ...f, deals: !f.deals })}><Icon name="tag" />Deals</button>
+            <button type="button" className="map-chip" aria-pressed={f.liked} onClick={() => props.onSetFilters({ ...f, liked: !f.liked })}><Icon name="heart" />Liked</button>
+          </div>
+        )}
         <div className="magnify">
           {!selected && (
             <button type="button" id="findMe" aria-label="Show where I am and the nearest places" aria-pressed={!!props.here} disabled={props.locating} onClick={findMe}>

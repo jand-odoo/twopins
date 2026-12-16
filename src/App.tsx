@@ -268,7 +268,8 @@ export default function App() {
         <MapView visible={atlasVisible} warm={warm} overview={tab === 'map'} places={visits ? visitedPlaces : shown} selected={selected}
           backLabel={backLabel} theme={theme} notes={notes} events={events} activeDate={activeDate} visits={visits}
           onOpen={p => openPlace(p)} onClosePlace={closePlace} onBack={() => { if (visitsMap) animate(() => setVisitsMap(false), 'tab'); else openTab('home'); }}
-          onFilters={() => setSheet({ kind: 'filters', anchor: 'refine' })}
+          onFilters={() => setSheet({ kind: 'filters', anchor: 'map' })}
+          filters={filters} onSetFilters={setFilters}
           onClearFilters={startOver} onLike={toggleLike}
           onStatus={(p, next) => {
             const before = p.status;
