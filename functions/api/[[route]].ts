@@ -266,6 +266,19 @@ async function app(request: Request, db: D1Database, path: string, me: User): Pr
     return reply({ ok: true });
   }
 
+  // DELETE /api/places/:id -> remove a place with its hearts, savers and notes.
+  // Calendar entries and memories stay; they just lose the link to the place.
+  if (method === 'DELETE' && !sub) {
+    await db.batch([
+      db.prepare('DELETE FROM hearts WHERE place_id = ?').bind(placeId),
+      db.prepare('DELETE FROM saves WHERE place_id = ?').bind(placeId),
+      db.prepare('DELETE FROM comments WHERE place_id = ?').bind(placeId),
+      db.prepare('UPDATE events SET place_id = NULL WHERE place_id = ?').bind(placeId),
+      db.prepare('DELETE FROM places WHERE id = ?').bind(placeId),
+    ]);
+    return reply({ ok: true });
+  }
+
   // PUT / DELETE /api/places/:id/heart -> heart or un-heart as me.
   if (sub === 'heart' && (method === 'PUT' || method === 'DELETE')) {
     await db.prepare(method === 'PUT' ? 'INSERT OR IGNORE INTO hearts (place_id, user_key) VALUES (?, ?)' : 'DELETE FROM hearts WHERE place_id = ? AND user_key = ?')

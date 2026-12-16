@@ -66,3 +66,6 @@ body {
 .map-marker.visited .od-icon{fill:currentColor}
 #together .inspire{width:100%}
 .brand svg{width:44px;height:37px}
+#info .remove-date{justify-self:center;align-self:center;min-height:44px;margin-top:8px;color:var(--jam);font-weight:580;font-size:var(--label)}
+#info .delete-check{margin-top:8px}
+#info .remove-confirm{color:var(--jam);background:var(--blush)}

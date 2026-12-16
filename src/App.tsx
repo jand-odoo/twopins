@@ -249,6 +249,14 @@ export default function App() {
           onPlan={(p, existing) => planDate(p, existing)}
           onVisit={markVisited}
           onReadMemory={e => setSheet({ kind: 'read', entry: e })}
+          onDelete={async p => {
+            try {
+              await api.removePlace(p.id);
+              closePlace();
+              await refresh();
+              announce('Place deleted');
+            } catch { announce('Couldn’t delete that. Try again.'); }
+          }}
           onToast={announce} />
         {!selected && (
           <footer className="nav-zone">

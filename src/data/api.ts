@@ -93,6 +93,7 @@ const memoryBody = (m: Memory) => ({ note: m.note, rating: m.rating || null, pho
 
 export const api = {
   heart: (id: string, on: boolean) => call(on ? 'PUT' : 'DELETE', `places/${enc(id)}/heart`),
+  removePlace: (id: string) => call('DELETE', `places/${enc(id)}`),
   status: (id: string, status: string) => call('PATCH', `places/${enc(id)}`, { status }),
   note: (id: string, body: string) => call('POST', `places/${enc(id)}/comments`, { body }),
   add: (p: { name: string; area: string; category: string; price: number | null; savedBy: Person[] }) =>

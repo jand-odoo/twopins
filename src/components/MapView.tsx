@@ -32,6 +32,7 @@ interface Props {
   onPlan: (p: Place, existing: CalEvent | null) => void;
   onVisit: (e: CalEvent) => void;
   onReadMemory: (e: CalEvent) => void;
+  onDelete: (p: Place) => Promise<void>;
 }
 
 const MIN_ZOOM = 9.4, MAX_ZOOM = 17.3;
@@ -58,6 +59,8 @@ export function MapView(props: Props) {
   const [tray, setTrayState] = useState(1);
   const [trayPx, setTrayPx] = useState(340);
   const [note, setNote] = useState('');
+  const [askDelete, setAskDelete] = useState<string | null>(null); // id of the place awaiting confirmation
+  const [deleting, setDeleting] = useState(false);
   const drag = useRef<{ start: number; h: number } | null>(null);
 
   // Create the map the first time the atlas becomes visible.
@@ -354,6 +357,18 @@ export function MapView(props: Props) {
                   onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); post(); } }} />
                 <button type="button" id="post" className="primary round" aria-label="Save note" onClick={post}><Icon name="send" /></button>
               </label>
+              {askDelete !== selected.id ? (
+                <button type="button" className="remove-date" id="deletePlace" onClick={() => setAskDelete(selected.id)}>Delete place</button>
+              ) : (
+                <div className="od-stack delete-check">
+                  <p className="hint">Delete {selected.name} for both of you? Its hearts and notes go too. Dates and memories stay in Calendar and Us.</p>
+                  <div className="od-row">
+                    <button type="button" className="action secondary od-fill" onClick={() => setAskDelete(null)}>Keep</button>
+                    <button type="button" className="action remove-confirm od-fill" disabled={deleting}
+                      onClick={async () => { setDeleting(true); try { await props.onDelete(selected); setAskDelete(null); } finally { setDeleting(false); } }}>Delete</button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </section>
