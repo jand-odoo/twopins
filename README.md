@@ -7,7 +7,14 @@ Design source: `design/prototype.html` (Open Design export) and brief: `design/b
 - Vite + React + TypeScript, `vite-plugin-pwa` (installable, offline cache)
 - Design CSS ported verbatim: `src/styles/design.css`; device shell: `src/styles/shell.css`
 - Map: MapLibre GL + OpenFreeMap vector tiles (no key), style in `src/map/style.ts`, lazy-loaded
-- Planned: Cloudflare Pages + Functions, D1 (data), R2 (photos), Cloudflare Access (login wall)
+- Cloudflare Pages + Functions (project `twopins`), D1 (data), Cloudflare Access (login wall); R2 for photos later
+
+## Live
+- https://twopins.jonathanandika.com (also `twopins.pages.dev`, `*.twopins.pages.dev`), all behind Access
+- Access: team `jetstream1718`, app "Two Pins", policy `Us` (allowed emails), email-code login, 1-month sessions
+- Pages secrets: `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`
+- Deploy: `npm run deploy` · cloud DB changes: `npx wrangler d1 execute twopins --remote --command "..."`
+- Add a person: add their email to the Access policy `Us` **and** `UPDATE users SET email='…', display_name='…', initial='…' WHERE key='partner'`
 
 ## Commands
 ```bash
@@ -31,4 +38,4 @@ D1 database `twopins` (schema `migrations/`, seed `seed/seed.sql`: the 3 real pl
 ## Status
 Places grid, filters, add place, Map tab with pins/clusters, place detail tray, light/dark.
 Data comes from D1 through the API (hearts, notes, adding places). Calendar and Us tabs are placeholders.
-Next: deploy to Cloudflare Pages behind Cloudflare Access.
+
