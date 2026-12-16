@@ -16,6 +16,7 @@ import { dayText, hkDay, memories, type CalEvent, type Memory, type Owner } from
 import { api, ApiError, load } from './data/api';
 import { useLocation } from './data/location';
 import { animate, useBackStack } from './data/motion';
+import { PhotoViewer } from './components/PhotoViewer';
 import { EdgeBack } from './components/EdgeBack';
 import { Dock } from './components/Dock';
 
@@ -51,6 +52,7 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<Tab>('home');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<{ place: Place; closing?: boolean } | null>(null);
   const [activeDate, setActiveDate] = useState<string | null>(null);
   const [calDay, setCalDay] = useState(hkDay);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -171,9 +173,10 @@ export default function App() {
   }
   const openSettings = (open: boolean) => animate(() => setSettingsOpen(open), open ? 'push' : 'pop');
   // Every open layer gets a history entry, so the phone's back (and our edge swipe) closes the top one.
-  const depth = (sheet ? 1 : 0) + (selectedId ? 1 : 0) + (visitsMap ? 1 : 0) + (settingsOpen ? 1 : 0);
+  const depth = (viewing && !viewing.closing ? 1 : 0) + (sheet ? 1 : 0) + (selectedId ? 1 : 0) + (visitsMap ? 1 : 0) + (settingsOpen ? 1 : 0);
   useBackStack(depth, () => {
-    if (sheet) closeSheet();
+    if (viewing) setViewing({ ...viewing, closing: true });
+    else if (sheet) closeSheet();
     else if (selectedId) closePlace();
     else if (visitsMap) animate(() => { setVisitsMap(false); setTab('us'); }, 'tab');
     else if (settingsOpen) openSettings(false);
@@ -185,7 +188,7 @@ export default function App() {
     return () => clearTimeout(t);
   }, [status, warm]);
   useEffect(() => {
-    if (!sheet && (selectedId || settingsOpen)) {
+    if (!sheet && !viewing && (selectedId || settingsOpen)) {
       const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (selectedId) closePlace(); else openSettings(false); } };
       document.addEventListener('keydown', onKey);
       return () => document.removeEventListener('keydown', onKey);
@@ -303,6 +306,7 @@ export default function App() {
           onFilters={() => setSheet({ kind: 'filters', anchor: 'map' })}
           filters={filters} onSetFilters={setFilters}
           onClearFilters={startOver} onLike={toggleLike}
+          onViewPhoto={p => p.image && setViewing({ place: p })}
           onStatus={(p, next) => {
             const before = p.status;
             const set = (value: string | undefined) => setPlaces(list => list.map(x => (x.id === p.id ? { ...x, status: value } : x)));
@@ -390,6 +394,7 @@ export default function App() {
           onSave={async v => { await api.saveAnniversary(v); await refresh(); closeSheet(); announce(v ? 'Changes saved' : 'Anniversary removed'); }} />
       )}
       {sheet?.kind === 'privacy' && <PrivacySheet onClose={closeSheet} />}
+      {viewing && <PhotoViewer place={viewing.place} closing={viewing.closing} thumb={() => document.querySelector('.mini-open')} onClose={() => setViewing(null)} />}
     </main>
   );
 }

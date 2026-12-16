@@ -301,3 +301,27 @@ html[data-motion=tab]::view-transition-new(dock) { animation: none; }
 #askMuse[aria-busy=true] .od-icon { animation: muse-spin 1.1s linear infinite; }
 @keyframes muse-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #askMuse[aria-busy=true] .od-icon { animation-duration: 3s; } }
+
+/* Full-screen photo from the place panel: grows out of the thumbnail, its own colours glow behind it. */
+.mini-open{padding:0;border:0;cursor:zoom-in;transition:transform .15s}
+.mini-open:active{transform:scale(.95)}
+#photoViewer{position:fixed;inset:0;z-index:60;overflow:hidden;color:#fff;background:rgb(8 6 7 / calc(1 - var(--fade)));touch-action:none;outline:none;
+  --pull:0px;--fade:0;transition:background .3s}
+#photoViewer .pv-glow{position:absolute;inset:-80px;background-size:cover;background-position:center;filter:blur(48px) saturate(1.5) brightness(.5);transform:scale(1.15);opacity:calc(1 - var(--fade) * 1.2);transition:opacity .3s}
+#photoViewer .pv-glow::after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,rgb(0 0 0 / .25),transparent 30%,transparent 60%,rgb(0 0 0 / .55))}
+#photoViewer .pv-stage{position:absolute;inset:0;transform:translateY(var(--pull)) scale(calc(1 - var(--fade) * .3));transform-origin:50% 40%;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+#photoViewer.dragging :is(.pv-stage,.pv-glow){transition:none}
+#photoViewer .pv-photo{position:absolute;box-shadow:0 24px 60px rgb(0 0 0 / .45);will-change:transform}
+#photoViewer .pv-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#photoViewer .pv-full{opacity:0;transition:opacity .3s}
+#photoViewer .pv-full[data-ready=true]{opacity:1}
+#photoViewer .pv-caption{position:absolute;left:20px;right:20px;bottom:calc(env(safe-area-inset-bottom) + 26px);display:grid;gap:4px;transition:opacity .25s}
+#photoViewer .pv-caption h2{font-family:var(--display);font-weight:var(--display-weight);letter-spacing:var(--display-space);font-size:26px;line-height:1.1;text-wrap:balance}
+#photoViewer .pv-caption p{font-size:14px;opacity:.72}
+#photoViewer .pv-hint{margin-top:14px;justify-self:center;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.42}
+#photoViewer .pv-close{position:absolute;top:calc(env(safe-area-inset-top) + 10px);right:16px;width:36px;height:36px;--od-icon-size:17px;background:rgb(255 255 255 / .16);color:#fff;box-shadow:none;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:opacity .25s}
+#photoViewer.dragging :is(.pv-caption,.pv-close){opacity:calc(1 - var(--fade) * 3)}
+#photoViewer.leaving{background:transparent}
+#photoViewer.leaving :is(.pv-glow,.pv-caption,.pv-close){opacity:0}
+#photoViewer.leaving .pv-photo{box-shadow:none;transition:box-shadow .3s}
+@media (prefers-reduced-motion:reduce){#photoViewer :is(.pv-stage,.pv-glow){transition:none}}

@@ -26,6 +26,7 @@ interface Props {
   filters: Filters;
   onSetFilters: (f: Filters) => void;
   onClearFilters: () => void;
+  onViewPhoto: (p: Place) => void;
   onLike: (p: Place) => void;
   onStatus: (p: Place, status: Status) => void;
   onNote: (p: Place, text: string) => void;
@@ -502,7 +503,9 @@ export function MapView(props: Props) {
             <button id="handle" type="button" aria-label={tray === 2 ? 'Collapse details' : 'Expand place details'}
               onClick={() => goTray(tray === 2 ? 1 : tray + 1)}><span /></button>
             <div className="od-row summary">
-              <div className="mini"><Photo place={selected} /></div>
+              {selected.image
+                ? <button type="button" className="mini mini-open" aria-label={'View photo of ' + selected.name} onClick={() => props.onViewPhoto(selected)}><Photo place={selected} /></button>
+                : <div className="mini"><Photo place={selected} /></div>}
               <div className="od-field od-fill"><h2 className="od-clamp-2">{selected.name}</h2><span className="od-truncate hint">{selected.area} · {selected.label || selected.kind}</span></div>
               <button className="round od-fixed" id="detailHeart" type="button" aria-label="Like this place" aria-pressed={selected.liked} onClick={() => like(selected)}><Icon name="heart" /></button>
             </div>
