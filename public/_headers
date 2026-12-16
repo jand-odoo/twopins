@@ -1,0 +1,5 @@
+# Never cache what tells the app a new version is out.
+/version.json
+  Cache-Control: no-store
+/sw.js
+  Cache-Control: no-cache

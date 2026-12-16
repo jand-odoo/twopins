@@ -1,3 +1,4 @@
+import { checkForUpdate } from '../data/live';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
 
@@ -52,9 +53,8 @@ export function PullToRefresh({ onRefresh, disabled }: { onRefresh: () => Promis
       setBusy(true); setPull(HOLD); move(s.el, HOLD, true);
       navigator.vibrate?.(8);
       try {
-        // New app version? The service worker reloads the page by itself when one is found.
-        const reg = await navigator.serviceWorker?.getRegistration();
-        await Promise.all([onRefresh(), reg?.update().catch(() => {}), new Promise(r => setTimeout(r, 600))]); // spinner shows at least briefly
+        // Also look for a new app version (it reloads by itself once it's in).
+        await Promise.all([onRefresh(), checkForUpdate(), new Promise(r => setTimeout(r, 600))]); // spinner shows at least briefly
       } finally {
         setBusy(false); setPull(0); move(s.el, 0, true);
       }

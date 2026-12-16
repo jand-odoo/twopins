@@ -1,14 +1,22 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { execSync } from 'node:child_process'
+
+// Every build gets a version (commit + time). The app compares it with /version.json, which is
+// never cached, to know for sure when a newer version is live (see src/data/live.ts).
+const commit = (() => { try { return execSync('git rev-parse --short HEAD').toString().trim() } catch { return 'dev' } })()
+const version = `${commit}-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}`
 
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(version) },
   build: { chunkSizeWarningLimit: 1300 },
   // /api goes to the Pages Functions running under `npm run dev:api` (wrangler).
   server: { host: true, proxy: { '/api': { target: 'http://127.0.0.1:8788', ws: true } } },
   preview: { host: true },
   plugins: [
     react(),
+    { name: 'version-file', apply: 'build', generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version }) }) } },
     VitePWA({
       registerType: 'autoUpdate',
       // Behind Cloudflare Access the manifest must be fetched with the login cookie.

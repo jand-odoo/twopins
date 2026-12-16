@@ -1,3 +1,4 @@
+import { APP_VERSION } from '../data/live';
 import { useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { Sheet } from './Sheet';
@@ -80,6 +81,7 @@ export function SettingsView({ anniversary, appearance, onAppearance, onBack, on
           <span className="pref-next"><Icon name="right" /></span>
         </button>
       </div>
+      <p className="app-version">Version {APP_VERSION}</p>
     </section>
   );
 }

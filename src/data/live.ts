@@ -46,31 +46,65 @@ export function useLive(onChange: () => void, enabled: boolean) {
   }, [enabled]);
 }
 
+// ---- New app versions ----------------------------------------------------------------
+// The service worker normally swaps in a new version by itself, but iOS can cut that short when
+// the app is closed quickly. So the app also asks the server which version is live
+// (/version.json, never cached). If it's newer than the one running, it nudges the service
+// worker; if that hasn't taken over within 20 seconds, it drops the saved copy and loads fresh.
+
+export const APP_VERSION = __APP_VERSION__;
+let pending = false;   // a new version is ready; reload when you're not in the middle of something
+let forcing = 0;
+
+const busy = () => !!document.querySelector('.sheet, #photoViewer') || !!document.activeElement?.matches('input, textarea, select');
+function reloadWhenFree() { if (busy()) pending = true; else location.reload(); }
+
+async function hardRefresh() {
+  // At most once every 2 minutes, so a half-finished deploy can't make it loop.
+  const last = Number(sessionStorage.getItem('hardRefreshAt') || 0);
+  if (Date.now() - last < 120_000) return;
+  sessionStorage.setItem('hardRefreshAt', String(Date.now()));
+  for (const r of (await navigator.serviceWorker?.getRegistrations()) ?? []) await r.unregister();
+  for (const k of (await caches?.keys()) ?? []) await caches.delete(k);
+  reloadWhenFree();
+}
+
+/** Ask the server for the live version; update if ours is older. Safe to call often. */
+export async function checkForUpdate() {
+  if (import.meta.env.DEV) return;
+  try {
+    const res = await fetch('/version.json', { cache: 'no-store' });
+    if (!res.ok || !res.headers.get('content-type')?.includes('json')) return; // e.g. signed out
+    const { version } = await res.json() as { version?: string };
+    if (!version || version === APP_VERSION) return;
+    const reg = await navigator.serviceWorker?.getRegistration();
+    await reg?.update().catch(() => {});
+    clearTimeout(forcing);
+    forcing = window.setTimeout(hardRefresh, reg ? 20_000 : 0);
+  } catch { /* offline: try again later */ }
+}
+
 /**
- * New app versions: look for one whenever the app comes to the front (and every 5 minutes while
- * it stays open), and once it has taken
- * over, reload straight away, unless you're typing or have a sheet or photo open; then reload
- * the next time the app goes to the background.
+ * Look for a new version when the app opens, comes to the front, and every 5 minutes while it
+ * stays open (pull to refresh calls checkForUpdate too). Reloads once it's in, unless you're
+ * typing or have a sheet or photo open; then the next time the app goes to the background.
  */
 export function useAppUpdates() {
   useEffect(() => {
     const sw = navigator.serviceWorker;
-    if (!sw) return;
-    const hadOne = !!sw.controller; // the very first install isn't an update
-    let pending = false;
-    const busy = () => !!document.querySelector('.sheet, #photoViewer') || !!document.activeElement?.matches('input, textarea, select');
-    const onTakeover = () => { if (!hadOne) return; if (busy()) pending = true; else location.reload(); };
-    const onShow = async () => {
+    const hadOne = !!sw?.controller; // the very first install isn't an update
+    const onTakeover = () => { if (!hadOne) return; clearTimeout(forcing); reloadWhenFree(); };
+    const onShow = () => {
       if (document.visibilityState === 'hidden') { if (pending) location.reload(); return; }
-      (await sw.getRegistration())?.update().catch(() => {});
+      checkForUpdate();
     };
-    sw.addEventListener('controllerchange', onTakeover);
+    sw?.addEventListener('controllerchange', onTakeover);
     document.addEventListener('visibilitychange', onShow);
-    // Left open on screen? Look again every 5 minutes.
-    const every = window.setInterval(() => { if (document.visibilityState === 'visible') onShow(); }, 5 * 60_000);
+    const every = window.setInterval(() => { if (document.visibilityState === 'visible') checkForUpdate(); }, 5 * 60_000);
+    checkForUpdate();
     return () => {
       clearInterval(every);
-      sw.removeEventListener('controllerchange', onTakeover);
+      sw?.removeEventListener('controllerchange', onTakeover);
       document.removeEventListener('visibilitychange', onShow);
     };
   }, []);
