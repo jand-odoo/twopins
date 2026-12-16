@@ -34,7 +34,8 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme === 'dark' ? '#0e0e11' : '#f7f7f9');
+    // The iPhone status bar takes this colour; set both so a manual toggle wins over the system theme.
+    document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', theme === 'dark' ? '#0e0e11' : '#f7f7f9'));
     try { localStorage.setItem(themeKey, theme); } catch { /* ignore */ }
   }, [theme]);
 
