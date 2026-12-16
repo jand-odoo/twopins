@@ -5,6 +5,7 @@
 import { callerEmail, museAllowed, type Env } from '../_lib/auth';
 import { cleanPlace, describePlaces, insertPlace, PEOPLE, savedByList, slugify, STATUSES, updatePlace } from '../_lib/places';
 import { cleanEvent, hkToday, syncPlaceStatus } from '../_lib/events';
+import { fetchImage, photoIdOf, photoPath, savePhoto } from '../_lib/photos';
 
 interface User { key: string; email: string; display_name: string; initial: string; photo: string | null }
 
@@ -24,13 +25,13 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
   try {
     if (path === 'muse' || path.startsWith('muse/')) {
       if (!(await museAllowed(request, env))) return fail(401, 'Missing or wrong service key');
-      return await muse(request, env.DB, path.slice(5));
+      return await muse(request, env, path.slice(5));
     }
     const email = await callerEmail(request, env);
     if (!email) return fail(401, 'Not signed in');
     const me = await env.DB.prepare('SELECT * FROM users WHERE lower(email) = ?').bind(email).first<User>();
     if (!me) return fail(403, 'This account is not allowed');
-    return await app(request, env.DB, path, me);
+    return await app(request, env, path, me);
   } catch (e) {
     console.error(e);
     return fail(500, 'Something went wrong');
@@ -39,7 +40,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
 
 // ---------------------------------------------------------------- Muse
 
-async function muse(request: Request, db: D1Database, path: string): Promise<Response> {
+async function muse(request: Request, env: Env, path: string): Promise<Response> {
+  const db = env.DB;
   const method = request.method;
   const url = new URL(request.url);
 
@@ -71,10 +73,38 @@ async function muse(request: Request, db: D1Database, path: string): Promise<Res
     return reply({ id, created: true, place: (await describePlaces(db, 'AND id = ?', [id], true))[0] }, 201);
   }
 
-  const m = path.match(/^places\/([^/]+)$/);
-  if (!m) return fail(404, 'Not found. Muse routes: GET/POST /api/muse/places, GET/PATCH /api/muse/places/:id');
+  const m = path.match(/^places\/([^/]+)(\/image)?$/);
+  if (!m) return fail(404, 'Not found. Muse routes: GET/POST /api/muse/places, GET/PATCH /api/muse/places/:id, PUT /api/muse/places/:id/image');
   const id = decodeURIComponent(m[1]);
   if (!(await exists(db, 'places', id))) return fail(404, 'No such place');
+
+  // PUT (or POST) /api/muse/places/:id/image -> set the cover photo, stored as WebP.
+  // Body: the image bytes (Content-Type image/*), or JSON {"url": "https://…", "alt": "…"} to fetch it.
+  if (m[2]) {
+    if (method !== 'PUT' && method !== 'POST') return fail(405, 'Use PUT with image bytes or {"url": …}');
+    const type = (request.headers.get('content-type') || '').split(';')[0].trim();
+    let bytes: Uint8Array, alt: unknown = new URL(request.url).searchParams.get('alt');
+    if (type === 'application/json') {
+      const body = await readJson(request);
+      if (!body || typeof body.url !== 'string') return fail(400, 'Send {"url": "https://…"} or the image bytes');
+      if (body.alt != null) alt = body.alt;
+      const got = await fetchImage(body.url);
+      if ('error' in got) return fail(got.status, got.error);
+      bytes = got;
+    } else if (type.startsWith('image/') || type === 'application/octet-stream') {
+      bytes = new Uint8Array(await request.arrayBuffer());
+    } else return fail(415, 'Send the image bytes with Content-Type image/…, or JSON {"url": …}');
+    if (alt != null && (typeof alt !== 'string' || alt.length > 200)) return fail(400, 'alt must be text (max 200 characters)');
+
+    const saved = await savePhoto(env, bytes, 'muse');
+    if ('error' in saved) return fail(saved.status, saved.error);
+    const old = await db.prepare('SELECT image_url FROM places WHERE id = ?').bind(id).first<{ image_url: string | null }>();
+    await db.prepare(`UPDATE places SET image_url = ?, image_w = ?, image_h = ?, image_alt = COALESCE(?, image_alt), updated_at = ${now} WHERE id = ?`)
+      .bind(photoPath(saved.id), saved.width, saved.height, (alt as string | null) || null, id).run();
+    const oldPhoto = photoIdOf(old?.image_url ?? null);
+    if (oldPhoto) await db.prepare('DELETE FROM photos WHERE id = ?').bind(oldPhoto).run();
+    return reply({ id, image: { url: photoPath(saved.id), type: saved.mime, width: saved.width, height: saved.height, bytes: saved.size } });
+  }
 
   // GET /api/muse/places/:id -> detail with hearts and comments.
   if (method === 'GET') return reply({ place: (await describePlaces(db, 'AND id = ?', [id], true))[0] });
@@ -111,7 +141,8 @@ async function everything(db: D1Database) {
   };
 }
 
-async function app(request: Request, db: D1Database, path: string, me: User): Promise<Response> {
+async function app(request: Request, env: Env, path: string, me: User): Promise<Response> {
+  const db = env.DB;
   const method = request.method;
 
   // GET /api/bootstrap -> everything the app shows, plus who "me" is.
@@ -132,15 +163,9 @@ async function app(request: Request, db: D1Database, path: string, me: User): Pr
 
   // Photos: POST /api/photos (image bytes) and GET /api/photos/:id.
   if (method === 'POST' && path === 'photos') {
-    const mime = (request.headers.get('content-type') || '').split(';')[0];
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(mime)) return fail(415, 'Send a JPEG, PNG or WebP image');
-    const bytes = new Uint8Array(await request.arrayBuffer());
-    if (!bytes.length || bytes.length > 1_200_000) return fail(413, 'Photo must be under 1.2 MB');
-    let binary = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    const id = newId('photo');
-    await db.prepare('INSERT INTO photos (id, mime, data, created_by) VALUES (?, ?, ?, ?)').bind(id, mime, btoa(binary), me.key).run();
-    return reply({ id }, 201);
+    const saved = await savePhoto(env, new Uint8Array(await request.arrayBuffer()), me.key);
+    if ('error' in saved) return fail(saved.status, saved.error);
+    return reply({ id: saved.id }, 201);
   }
   const photo = path.match(/^photos\/([\w-]+)$/);
   if (photo && method === 'GET') {
@@ -269,7 +294,9 @@ async function app(request: Request, db: D1Database, path: string, me: User): Pr
   // DELETE /api/places/:id -> remove a place with its hearts, savers and notes.
   // Calendar entries and memories stay; they just lose the link to the place.
   if (method === 'DELETE' && !sub) {
+    const cover = photoIdOf((await db.prepare('SELECT image_url FROM places WHERE id = ?').bind(placeId).first<{ image_url: string | null }>())?.image_url ?? null);
     await db.batch([
+      db.prepare('DELETE FROM photos WHERE id = ?').bind(cover),
       db.prepare('DELETE FROM hearts WHERE place_id = ?').bind(placeId),
       db.prepare('DELETE FROM saves WHERE place_id = ?').bind(placeId),
       db.prepare('DELETE FROM comments WHERE place_id = ?').bind(placeId),

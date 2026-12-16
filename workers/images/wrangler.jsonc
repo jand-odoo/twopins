@@ -1,0 +1,11 @@
+// Private helper for Two Pins: shrinks images and converts them to WebP with Cloudflare Images.
+// No public URL; only the Pages project reaches it, through the service binding IMAGER.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "twopins-images",
+  "main": "index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "images": { "binding": "IMAGES" }
+}

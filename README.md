@@ -24,6 +24,7 @@ Planning a date for a place marks it *planned*; adding a memory marks it *done* 
   - app "Two Pins": policy `Us` (allowed emails), email-code login, 1-month sessions
   - app "Two Pins - Muse API": `twopins.jonathanandika.com/api/muse` only, bypass; the Function checks the service key
 - Pages secrets: `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `MUSE_API_KEY`
+- Image helper: Worker `twopins-images` (no public URL; Pages reaches it via service binding `IMAGER`). Deploy: `npm run deploy:images`
 - Deploy: `npm run deploy` · DB schema: `npx wrangler d1 migrations apply twopins --remote`
 - Add a person: add their email to the Access policy `Us` **and** `UPDATE users SET email='…', display_name='…', initial='…' WHERE key='partner'`
 
@@ -32,6 +33,7 @@ Planning a date for a place marks it *planned*; adding a memory marks it *done* 
 npm install
 npm run db:reset:local   # create the local database with the 3 seed places
 npm run build && npm run dev:api   # local API (Pages Functions + D1) on :8788
+npm run dev:images  # local WebP helper (start before dev:api so it connects)
 npm run dev       # http://localhost:5173 (also on your LAN / Tailscale IP); /api proxies to :8788
 npm run build     # type-check + production build to dist/
 npm run preview   # serve dist/ at http://localhost:4173 (service worker active)
@@ -42,7 +44,8 @@ npm run typecheck # app + API
 Every app `/api` call must carry a valid Cloudflare Access token for one of the two emails in the
 `users` table (`functions/_lib/auth.ts` checks signature, audience, issuer and expiry). No token,
 no data, even if Access is misconfigured. Locally, `.dev.vars` sets `DEV_EMAIL` (localhost only).
-Photos are resized on the phone and stored in D1, served only through the same check.
+Photos are resized on the phone, converted to WebP by the private Worker
+`twopins-images` (`workers/images`, Cloudflare Images; free up to 5,000 a month; original kept if it fails) and stored in D1, served only through the same check.
 
 `/api/muse/*` is the one exception to the login: it needs `Authorization: Bearer <MUSE_API_KEY>`
 (compared in constant time) and can only read and write places, not the calendar or memories.
@@ -66,6 +69,7 @@ All responses are JSON. Errors look like `{"error": "lat must be a number 21.5�
 | `POST` | `/places` | Create a place. **With an existing `slug` it updates that place instead** (same reel shared twice) |
 | `GET` | `/places/:slug` | One place, with `hearts` and `comments` (who wrote what, when) |
 | `PATCH` | `/places/:slug` | Update any fields, e.g. `status`, `valid_until`, `notes` |
+| `PUT` | `/places/:slug/image` | Set the cover photo: send the image bytes, or JSON `{"url": "https://…", "alt": "…"}` to fetch it |
 
 Fields (all optional except `name` and `area` on create):
 `slug` (lowercase-dashes, max 60), `name`, `area`, `address`, `lat`, `lng` (Hong Kong only), `approx` (bool),
@@ -97,4 +101,16 @@ curl -s "$TWOPINS_API/places/sheung-wan-tea-house" -H "$H"
 # Update fields
 curl -s -X PATCH "$TWOPINS_API/places/sheung-wan-tea-house" -H "$H" -H 'content-type: application/json' \
   -d '{"status": "shortlisted", "notes": "Hours checked on the official site."}'
+
+# Cover photo from a file (JPEG, PNG, WebP, GIF, HEIC or AVIF, up to 15 MB; ?alt= is optional)
+curl -s -X PUT "$TWOPINS_API/places/sheung-wan-tea-house/image?alt=Tea%20set" -H "$H" \
+  -H 'content-type: image/jpeg' --data-binary @cover.jpg
+
+# …or from a link (https only; download it right away, Instagram links expire)
+curl -s -X PUT "$TWOPINS_API/places/sheung-wan-tea-house/image" -H "$H" -H 'content-type: application/json' \
+  -d '{"url": "https://example.com/cover.jpg", "alt": "Tea set"}'
 ```
+
+Photos are shrunk to at most 1600 px on the long side and converted to WebP. The reply gives the stored
+photo: `{"id": "…", "image": {"url": "/api/photos/…", "type": "image/webp", "width": 1600, "height": 1067, "bytes": 37484}}`.
+A new cover replaces the old one (the old photo is deleted). `/api/photos/…` needs the app login, so only you two can see it.

@@ -11,6 +11,7 @@ export interface Env {
   ACCESS_AUD?: string;         // Access application audience tag
   DEV_EMAIL?: string;          // local only
   MUSE_API_KEY?: string;       // service key for Muse (/api/muse/*)
+  IMAGER?: Fetcher;            // twopins-images Worker (WebP conversion)
 }
 
 interface Jwk extends JsonWebKey { kid: string }
