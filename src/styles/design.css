@@ -686,7 +686,6 @@ button.mood-face:active{transform:scale(.94)}
 .place.leaving{scale:.4;opacity:0}
 .done-pill{height:38px;padding:0 20px;border-radius:var(--pill);background:var(--jam);color:var(--paper);font-weight:650;box-shadow:var(--button-shadow)}
 [data-theme=dark] .done-pill{color:#240812}
-.archived-note{margin:-4px 2px 12px}
 .corner-btn{position:absolute;z-index:3;top:8px;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;
   color:var(--ink);background:color-mix(in srgb,var(--surface) 84%,transparent);backdrop-filter:blur(12px) saturate(150%);-webkit-backdrop-filter:blur(12px) saturate(150%);
   box-shadow:0 2px 8px rgb(0 0 0 / .16),inset 0 0 0 .5px rgb(0 0 0 / .08);--od-icon-size:14px;transition:background .15s,color .15s,scale .15s}

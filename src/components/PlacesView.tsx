@@ -143,7 +143,6 @@ export function PlacesView(p: Props) {
       </div>
       {p.shown.length > 0 ? (
         <>
-        {archivedView && <p className="archived-note hint">Hidden from the feed and map. Restore a place, or delete it for good.</p>}
         <section className={'od-grid' + (editing ? ' editing' : '')} id="places" ref={grid} aria-label={archivedView ? 'Archived places' : 'Saved places'}
           onClick={e => { if (editing && !(e.target as HTMLElement).closest('.archive-badge')) stopEditing(); }}>
           {p.shown.map((place, i) => (

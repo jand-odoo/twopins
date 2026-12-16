@@ -47,7 +47,8 @@ export function useLive(onChange: () => void, enabled: boolean) {
 }
 
 /**
- * New app versions: look for one whenever the app comes to the front, and once it has taken
+ * New app versions: look for one whenever the app comes to the front (and every 5 minutes while
+ * it stays open), and once it has taken
  * over, reload straight away, unless you're typing or have a sheet or photo open; then reload
  * the next time the app goes to the background.
  */
@@ -65,7 +66,10 @@ export function useAppUpdates() {
     };
     sw.addEventListener('controllerchange', onTakeover);
     document.addEventListener('visibilitychange', onShow);
+    // Left open on screen? Look again every 5 minutes.
+    const every = window.setInterval(() => { if (document.visibilityState === 'visible') onShow(); }, 5 * 60_000);
     return () => {
+      clearInterval(every);
       sw.removeEventListener('controllerchange', onTakeover);
       document.removeEventListener('visibilitychange', onShow);
     };
