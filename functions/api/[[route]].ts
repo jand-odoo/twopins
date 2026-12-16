@@ -19,7 +19,7 @@ const readJson = async (request: Request) => {
 /** SQL for "after everything already on that day" (binds the day). */
 const lastOnDay = '(SELECT COALESCE(MAX(position), 0) + 1 FROM events WHERE start_day = ?)';
 // The moods you can pick on the Us tab (same list as src/data/moods.ts).
-const MOODS = ['🥰', '😊', '😌', '🤩', '🤗', '🥺', '😴', '😐', '😫', '😢', '😤', '🤒'];
+const MOODS = ['🥰', '😊', '😌', '😏', '🤗', '🥺', '😴', '😐', '😫', '😢', '😤', '🤒'];
 const exists = (db: D1Database, table: 'places' | 'events' | 'photos', id: string) => db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).bind(id).first();
 const newId = (prefix: string) => prefix + '-' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
 const now = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";

@@ -3,7 +3,7 @@ export const MOODS = [
   { emoji: '🥰', label: 'Loved' },
   { emoji: '😊', label: 'Happy' },
   { emoji: '😌', label: 'Calm' },
-  { emoji: '🤩', label: 'Excited' },
+  { emoji: '😏', label: 'In the mood' },
   { emoji: '🤗', label: 'Need a hug' },
   { emoji: '🥺', label: 'Miss you' },
   { emoji: '😴', label: 'Sleepy' },
