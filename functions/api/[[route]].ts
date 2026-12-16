@@ -5,7 +5,7 @@
 import { callerEmail, museAllowed, type Env } from '../_lib/auth';
 import { cleanPlace, describePlaces, insertPlace, PEOPLE, savedByList, slugify, STATUSES, updatePlace } from '../_lib/places';
 import { cleanEvent, hkToday, syncPlaceStatus } from '../_lib/events';
-import { fetchImage, photoIdOf, photoPath, removePhoto, savePhoto } from '../_lib/photos';
+import { fetchImage, photoIdOf, photoPath, readPhoto, removePhoto, savePhoto } from '../_lib/photos';
 
 interface User { key: string; email: string; display_name: string; initial: string; photo: string | null }
 
@@ -193,7 +193,7 @@ async function app(request: Request, env: Env, path: string, me: User): Promise<
     return reply({ id }, 201);
   }
 
-  // Photos: POST /api/photos (image bytes) and GET /api/photos/:id.
+  // Photos: POST /api/photos (image bytes) and GET /api/photos/:id (?size=small for the 512 px copy).
   if (method === 'POST' && path === 'photos') {
     const saved = await savePhoto(env, new Uint8Array(await request.arrayBuffer()), me.key);
     if ('error' in saved) return fail(saved.status, saved.error);
@@ -201,7 +201,7 @@ async function app(request: Request, env: Env, path: string, me: User): Promise<
   }
   const photo = path.match(/^photos\/([\w-]+)$/);
   if (photo && method === 'GET') {
-    const file = await env.PHOTOS.get(photo[1]);
+    const file = await readPhoto(env, photo[1], new URL(request.url).searchParams.get('size') === 'small');
     if (!file) return fail(404, 'No such photo');
     return new Response(file.body, { headers: {
       'content-type': file.httpMetadata?.contentType ?? 'application/octet-stream', 'content-length': String(file.size),

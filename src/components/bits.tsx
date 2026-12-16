@@ -1,10 +1,11 @@
 import { Icon } from './Icon';
 import { people, type Place } from '../data/places';
+import { smallPhoto } from '../data/days';
 
 export function Photo({ place }: { place: Place }) {
   if (!place.image) return <span className="empty-photo"><Icon name="pin" /></span>;
   const { src, width, height, alt } = place.image;
-  return <img className="od-media od-media-cover" width={width} height={height} alt={alt} src={src} loading="lazy" decoding="async" />;
+  return <img className="od-media od-media-cover" width={width} height={height} alt={alt} src={smallPhoto(src)} loading="lazy" decoding="async" />;
 }
 
 export const savers = (p: Place) => (p.savedBy.length ? p.savedBy : (['me'] as const));

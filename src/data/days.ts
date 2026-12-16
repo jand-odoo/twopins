@@ -85,6 +85,8 @@ export function anniversaryInfo(since: string, today = hkDay()) {
 }
 
 export const photoUrl = (id: string) => '/api/photos/' + encodeURIComponent(id);
+/** The 512 px copy of one of our photos, for lists and cards (other links are left alone). */
+export const smallPhoto = (src: string) => (src.startsWith('/api/photos/') ? src + '?size=small' : src);
 
 /** Shrinks a picked photo on the phone to a JPEG before upload. */
 export async function shrinkPhoto(file: File, limit = 1080): Promise<Blob> {

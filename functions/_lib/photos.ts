@@ -34,24 +34,18 @@ export async function savePhoto(env: Env, bytes: Uint8Array, by: string, maxSide
   if (!type) return { status: 415, error: 'Send a JPEG, PNG, WebP, GIF, HEIC or AVIF image' };
 
   let out = bytes, mime = type, width: number | null = null, height: number | null = null;
-  if (env.IMAGER) {
-    try {
-      const res = await env.IMAGER.fetch(`https://twopins-images/convert?max=${maxSide}`, { method: 'POST', body: bytes });
-      if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-      out = new Uint8Array(await res.arrayBuffer());
-      mime = 'image/webp';
-      width = Number(res.headers.get('x-width')) || null;
-      height = Number(res.headers.get('x-height')) || null;
-    } catch (e) {
-      console.warn('WebP conversion failed, keeping the original', e);
-      out = bytes; mime = type;
-    }
+  try {
+    const webp = await toWebp(env, bytes, maxSide);
+    if (webp) ({ out, width, height } = webp), mime = 'image/webp';
+  } catch (e) {
+    console.warn('WebP conversion failed, keeping the original', e);
   }
   if (mime !== 'image/webp' && !KEEP_AS_IS.includes(mime)) return { status: 415, error: 'Could not convert this image; send a JPEG, PNG or WebP' };
   if (out.length > MAX_STORED) return { status: 413, error: 'Image is too large to store; send one under 10 MB' };
 
   const id = 'photo-' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
   await env.PHOTOS.put(id, out, { httpMetadata: { contentType: mime } });
+  await makeSmall(env, id, out).catch(e => console.warn('Small copy failed; made on first view instead', e));
   await env.DB.prepare('INSERT INTO photos (id, mime, created_by) VALUES (?, ?, ?)').bind(id, mime, by).run();
   return { id, mime, width, height, size: out.length };
 }
@@ -73,11 +67,41 @@ export async function fetchImage(link: string): Promise<Uint8Array | Failed> {
   return bytes.length > MAX_UPLOAD ? { status: 413, error: 'Image must be under 15 MB' } : bytes;
 }
 
-/** Remove a photo's file and its row. */
+/** Shrink to at most `max` px as WebP with the twopins-images Worker; null when it isn't bound. */
+async function toWebp(env: Env, bytes: Uint8Array | ArrayBuffer, max: number) {
+  if (!env.IMAGER) return null;
+  const res = await env.IMAGER.fetch(`https://twopins-images/convert?max=${max}`, { method: 'POST', body: bytes });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  const h = (k: string) => Number(res.headers.get(k)) || null;
+  return { out: new Uint8Array(await res.arrayBuffer()), width: h('x-width'), height: h('x-height') };
+}
+
+// Lists and cards never show a photo wider than ~170 px, so they load this copy.
+const SMALL_SIDE = 512;
+const smallKey = (id: string) => 'small/' + id;
+
+async function makeSmall(env: Env, id: string, bytes: Uint8Array | ArrayBuffer) {
+  const webp = await toWebp(env, bytes, SMALL_SIDE);
+  if (webp) await env.PHOTOS.put(smallKey(id), webp.out, { httpMetadata: { contentType: 'image/webp' } });
+  return !!webp;
+}
+
+/** The photo file, or its small copy (made and kept the first time it's asked for). */
+export async function readPhoto(env: Env, id: string, small: boolean): Promise<R2ObjectBody | null> {
+  if (!small) return env.PHOTOS.get(id);
+  const hit = await env.PHOTOS.get(smallKey(id));
+  if (hit) return hit;
+  const full = await env.PHOTOS.get(id);
+  if (!full) return null;
+  const made = await makeSmall(env, id, await full.arrayBuffer()).catch(e => (console.warn('Small copy failed', e), false));
+  return env.PHOTOS.get(made ? smallKey(id) : id);
+}
+
+/** Remove a photo's files and its row. */
 export async function removePhoto(env: Env, id: string | null) {
   if (!id) return;
   await env.DB.prepare('DELETE FROM photos WHERE id = ?').bind(id).run();
-  await env.PHOTOS.delete(id);
+  await env.PHOTOS.delete([id, smallKey(id)]);
 }
 
 export const photoPath = (id: string) => `/api/photos/${id}`;

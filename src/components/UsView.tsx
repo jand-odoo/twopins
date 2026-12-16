@@ -5,12 +5,12 @@ import { MemoryImage, Stars } from './MemorySheets';
 import { mapStyle } from '../map/style';
 import { money, people, type Note, type Place, type Profile } from '../data/places';
 import {
-  anniversaryInfo, compactPartner, dayText, hkDay, isOuting, memories, orderEvents, photoUrl, shortDate, showDate, timeLeft,
+  anniversaryInfo, compactPartner, dayText, hkDay, isOuting, memories, orderEvents, photoUrl, shortDate, smallPhoto, showDate, timeLeft,
   upcomingDates, type CalEvent,
 } from '../data/days';
 
 export function Face({ person }: { person: Profile }) {
-  return person.photo ? <img className="od-media od-media-cover" src={photoUrl(person.photo)} alt="" /> : <>{person.initial}</>;
+  return person.photo ? <img className="od-media od-media-cover" src={smallPhoto(photoUrl(person.photo))} alt="" /> : <>{person.initial}</>;
 }
 
 interface Props {

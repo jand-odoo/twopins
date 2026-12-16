@@ -35,6 +35,13 @@ export default defineConfig({
         globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff2,webp}'],
         runtimeCaching: [
           {
+            // Our photos never change once saved (a new cover gets a new id): keep them on the phone.
+            // Only real 200s are kept, so a login redirect is never cached.
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/api/photos/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'photos', expiration: { maxEntries: 400, maxAgeSeconds: 60 * 60 * 24 * 365 }, cacheableResponse: { statuses: [200] } },
+          },
+          {
             // Map tiles, style and fonts: show cached map instantly, refresh in background.
             urlPattern: ({ url }) => url.hostname === 'tiles.openfreemap.org',
             handler: 'StaleWhileRevalidate',
