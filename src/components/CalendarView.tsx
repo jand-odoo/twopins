@@ -453,7 +453,7 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
               </span>
               <Icon name="right" />
             </button>
-          ) : null)}
+          ) : <div className="day-open od-stack"><p>{day === today ? 'No plans today' : 'No plans this day'}</p></div>)}
           <div className="od-row">
             <button type="button" className="add-entry" onClick={() => onAdd('both')}><Icon name="heart" />Plan a date</button>
             <span className="od-fill" />
