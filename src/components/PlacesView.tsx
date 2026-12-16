@@ -23,6 +23,8 @@ interface Props {
   onLike: (p: Place) => void;
   onOpen: (p: Place) => void;
   onClear: () => void;
+  museBusy: boolean;
+  onAskMuse: () => void;
 }
 
 export function PlacesView(p: Props) {
@@ -52,6 +54,9 @@ export function PlacesView(p: Props) {
           <span className="brand-name">Two Pins</span>
         </h1>
         <div className="header-tools od-row od-fixed">
+          <button type="button" className="round" id="askMuse" aria-busy={p.museBusy}
+            aria-label={p.museBusy ? 'Muse is checking for new reels' : 'Ask Muse to check for new reels'} title="Ask Muse to check for new reels"
+            onClick={p.onAskMuse}><Icon name="refresh" /></button>
           <button type="button" className="round" id="theme" aria-label={themeLabel} title={themeLabel} onClick={p.onTheme}><Icon name={p.dark ? 'sun' : 'moon'} /></button>
           <button type="button" id="add" className="round primary" aria-label="Add a place" onClick={p.onAdd}><Icon name="plus" /></button>
         </div>

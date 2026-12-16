@@ -84,6 +84,9 @@ export async function load(): Promise<Loaded> {
   return { places, notes, events, anniversary: b.settings.anniversary ?? '' };
 }
 
+/** "Ask Muse to check now": when it was asked, and when Muse last finished a sweep (ISO 8601). */
+export interface MuseRefresh { refresh_requested_at: string | null; last_swept_at: string | null }
+
 const enc = encodeURIComponent;
 const eventBody = (e: CalEvent) => ({
   owner: ownerKey(e.owner), title: e.title, start_day: e.start, end_day: e.end,
@@ -106,6 +109,8 @@ export const api = {
   saveEvent: (e: CalEvent) => call('PATCH', `events/${enc(e.id)}`, eventBody(e)),
   removeEvent: (id: string) => call('DELETE', `events/${enc(id)}`),
   orderEvents: (ids: string[]) => call('PUT', 'events/order', { ids }),
+  askMuse: () => call<MuseRefresh>('POST', 'refresh-request'),
+  museRefresh: () => call<MuseRefresh>('GET', 'refresh-request'),
   saveMemory: (id: string, m: Memory) => call('PUT', `events/${enc(id)}/memory`, memoryBody(m)),
   removeMemory: (id: string) => call('DELETE', `events/${enc(id)}/memory`),
   addVisit: (placeId: string, day: string, m: Memory) => call<{ id: string }>('POST', 'visits', { place_id: placeId, day, ...memoryBody(m) }),

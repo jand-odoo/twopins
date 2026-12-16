@@ -71,6 +71,12 @@ All responses are JSON. Errors look like `{"error": "lat must be a number 21.5�
 | `GET` | `/places/:slug` | One place, with `hearts` and `comments` (who wrote what, when) |
 | `PATCH` | `/places/:slug` | Update any fields, e.g. `status`, `valid_until`, `notes` |
 | `PUT` | `/places/:slug/image` | Set the cover photo: send the image bytes, or JSON `{"url": "https://…", "alt": "…"}` to fetch it |
+| `GET` | `/refresh` | Poll (every 30 s is fine; one read, no side effects): `{"refresh_requested_at", "refresh_requested_by", "last_swept_at"}` |
+| `POST` | `/refresh/ack` | After a sweep: `{"swept_at": "2026-12-16T16:21:00+08:00"}` sets `last_swept_at` (doesn't clear the request) |
+
+**Ask Muse button:** the ↻ button on Places calls `POST /api/refresh-request` (logged-in app route; taps within 60 s
+reuse the last request). Muse polls `GET /refresh`; when `refresh_requested_at` is newer than the last one it acted on,
+it sweeps the inbox and acks. The app checks every 15 s for up to 2 min, then reloads. Timestamps are ISO 8601 (UTC `Z`).
 
 Fields (all optional except `name` and `area` on create):
 `slug` (lowercase-dashes, max 60), `name`, `area`, `address`, `lat`, `lng` (Hong Kong only), `approx` (bool),

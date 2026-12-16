@@ -114,8 +114,8 @@ i[data-icon],span[data-icon]{display:inline-flex;align-items:center;justify-cont
 .brand-name{display:block;padding-top:var(--baseline)}
 :root:not([data-theme="dark"]) .brand-name{color:#0a0a0b}
 .header-tools{gap:8px}
-#theme:before,#add:before,#refine:before{content:"";position:absolute;inset:var(--control-inset);z-index:-1;background:var(--control);border-radius:var(--pill);box-shadow:var(--soft)}
-#theme,#add,#refine{position:relative;isolation:isolate;background:none;box-shadow:none;--od-icon-size:18px}
+#theme:before,#askMuse:before,#add:before,#refine:before{content:"";position:absolute;inset:var(--control-inset);z-index:-1;background:var(--control);border-radius:var(--pill);box-shadow:var(--soft)}
+#theme,#askMuse,#add,#refine{position:relative;isolation:isolate;background:none;box-shadow:none;--od-icon-size:18px}
 #add:before{background:var(--button-face);box-shadow:var(--button-shadow)}
 .round{width:44px;height:44px;border-radius:50%;background:var(--control);box-shadow:var(--soft);--od-icon-size:21px}
 .primary{background:var(--button-face);color:var(--white);box-shadow:var(--button-shadow)}

@@ -22,6 +22,17 @@ const exists = (db: D1Database, table: 'places' | 'events' | 'photos', id: strin
 const newId = (prefix: string) => prefix + '-' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
 const now = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
+// "Ask Muse to check now": the app sets a flag, Muse polls it (cheap: one indexed read) and acks after a sweep.
+// Kept in `settings` as ISO 8601 UTC timestamps, so they compare correctly in any time zone.
+const REFRESH_KEYS = ['refresh_requested_at', 'refresh_requested_by', 'last_swept_at'] as const;
+async function readRefresh(db: D1Database) {
+  const rows = await db.prepare('SELECT key, value FROM settings WHERE key IN (?, ?, ?)').bind(...REFRESH_KEYS).all<{ key: string; value: string }>();
+  const got = Object.fromEntries(rows.results.map(r => [r.key, r.value]));
+  return Object.fromEntries(REFRESH_KEYS.map(k => [k, got[k] ?? null])) as Record<(typeof REFRESH_KEYS)[number], string | null>;
+}
+const putSetting = (db: D1Database, key: string, value: string) =>
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(key, value);
+
 export const onRequest: PagesFunction<Env> = async ({ request, env, params }) => {
   const path = ((params.route as string[] | undefined) ?? []).join('/');
   try {
@@ -46,6 +57,18 @@ async function muse(request: Request, env: Env, path: string): Promise<Response>
   const db = env.DB;
   const method = request.method;
   const url = new URL(request.url);
+
+  // GET /api/muse/refresh -> has anyone asked for a sweep? Polled every 30 s: one read, no side effects.
+  if (path === 'refresh' && method === 'GET') return reply(await readRefresh(db));
+  // POST /api/muse/refresh/ack {swept_at} -> Muse finished a sweep (leaves the request timestamp alone).
+  if (path === 'refresh/ack' && method === 'POST') {
+    const body = await readJson(request);
+    const at = typeof body?.swept_at === 'string' ? Date.parse(body.swept_at) : NaN;
+    if (!/^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:?\d\d)$/.test(String(body?.swept_at)) || Number.isNaN(at)) return fail(400, 'swept_at must be an ISO 8601 timestamp with a time zone');
+    if (at > Date.now() + 5 * 60_000) return fail(400, 'swept_at is in the future');
+    await putSetting(db, 'last_swept_at', new Date(at).toISOString()).run();
+    return reply(await readRefresh(db));
+  }
 
   // GET /api/muse/places?status=idea -> list (with hearts and savers).
   if (method === 'GET' && path === 'places') {
@@ -76,7 +99,7 @@ async function muse(request: Request, env: Env, path: string): Promise<Response>
   }
 
   const m = path.match(/^places\/([^/]+)(\/image)?$/);
-  if (!m) return fail(404, 'Not found. Muse routes: GET/POST /api/muse/places, GET/PATCH /api/muse/places/:id, PUT /api/muse/places/:id/image');
+  if (!m) return fail(404, 'Not found. Muse routes: GET/POST /api/muse/places, GET/PATCH /api/muse/places/:id, PUT /api/muse/places/:id/image, GET /api/muse/refresh, POST /api/muse/refresh/ack');
   const id = decodeURIComponent(m[1]);
   if (!(await exists(db, 'places', id))) return fail(404, 'No such place');
 
@@ -193,6 +216,23 @@ async function app(request: Request, env: Env, path: string, me: User): Promise<
     return reply({ ok: true });
   }
 
+  // POST /api/refresh-request -> ask Muse to check the inbox now. Taps within 60 s reuse the last request.
+  if (method === 'POST' && path === 'refresh-request') {
+    const state = await readRefresh(db);
+    const last = state.refresh_requested_at ? Date.parse(state.refresh_requested_at) : 0;
+    if (Date.now() - last >= 60_000) {
+      const at = new Date().toISOString();
+      await db.batch([putSetting(db, 'refresh_requested_at', at), putSetting(db, 'refresh_requested_by', me.key)]);
+      state.refresh_requested_at = at;
+      state.refresh_requested_by = me.key;
+    }
+    return reply({ refresh_requested_at: state.refresh_requested_at, last_swept_at: state.last_swept_at });
+  }
+  // GET /api/refresh-request -> the same two timestamps, for the app to poll while it waits.
+  if (method === 'GET' && path === 'refresh-request') {
+    const state = await readRefresh(db);
+    return reply({ refresh_requested_at: state.refresh_requested_at, last_swept_at: state.last_swept_at });
+  }
   // PUT /api/settings/anniversary {value} -> shared setting (null removes it).
   if (method === 'PUT' && path === 'settings/anniversary') {
     const body = await readJson(request);

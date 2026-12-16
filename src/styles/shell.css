@@ -295,3 +295,9 @@ html[data-motion=tab]::view-transition-new(dock) { animation: none; }
   background: var(--cherry); color: var(--white); font-size: 10.5px; font-weight: 700; box-shadow: 0 0 0 2px var(--surface);
 }
 
+
+/* "Ask Muse" button: spins while Muse is checking the reels inbox. */
+#askMuse[aria-busy=true] { color: var(--jam); }
+#askMuse[aria-busy=true] .od-icon { animation: muse-spin 1.1s linear infinite; }
+@keyframes muse-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #askMuse[aria-busy=true] .od-icon { animation-duration: 3s; } }

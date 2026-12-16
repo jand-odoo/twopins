@@ -92,12 +92,43 @@ export default function App() {
     try {
       const data = await load();
       setPlaces(data.places); setNotes(data.notes); setEvents(data.events); setAnniversary(data.anniversary); setStatus('ready');
+      return data;
     } catch (e) {
       setStatus({ error: e instanceof ApiError && e.status === 403 ? 'This account isn’t on the list for Two Pins.'
         : e instanceof ApiError && e.status === 401 ? 'Please sign in again.' : 'Couldn’t load your places. Check your connection and try again.' });
+      return null;
     }
   }, []);
+
+  // "Ask Muse": flag a sweep of the reels inbox, then check every 15 s (up to 2 min) until Muse says it's done.
+  // On a timeout we just stop quietly: the 3-hourly sweep will pick things up anyway.
+  const [museBusy, setMuseBusy] = useState(false);
+  const museRun = useRef(0);
+  const knownIds = useRef<string[]>([]);
+  async function askMuse() {
+    if (museBusy) return;
+    const run = ++museRun.current;
+    setMuseBusy(true);
+    announce('Asking Muse to check for new reels…');
+    const before = new Set(knownIds.current);
+    try {
+      const asked = Date.parse((await api.askMuse()).refresh_requested_at ?? '');
+      const until = Date.now() + 120_000;
+      while (Date.now() < until && run === museRun.current) {
+        await new Promise(r => setTimeout(r, 15_000));
+        const s = await api.museRefresh().catch(() => null);
+        if (s?.last_swept_at && Date.parse(s.last_swept_at) >= asked) {
+          const data = await refresh();
+          const added = data ? data.places.filter(p => !before.has(p.id)).length : 0;
+          announce(added ? `Muse added ${added} new ${added === 1 ? 'place' : 'places'}` : 'Muse checked. Nothing new yet');
+          break;
+        }
+      }
+    } catch { announce('Couldn’t reach Muse. Try again.'); }
+    if (run === museRun.current) setMuseBusy(false);
+  }
   useEffect(() => { refresh(); }, [refresh]);
+  knownIds.current = places.map(p => p.id);
   // Pick up the other person's changes when the app comes back to the front.
   useEffect(() => {
     const onShow = () => { if (document.visibilityState === 'visible') refresh(); };
@@ -232,7 +263,8 @@ export default function App() {
             onOpenFilters={anchor => setSheet({ kind: 'filters', anchor })}
             onAdd={() => setSheet({ kind: 'add' })}
             onTheme={() => setAppearance(theme === 'dark' ? 'light' : 'dark')}
-            onLike={toggleLike} onOpen={p => openPlace(p)} onClear={startOver} />
+            onLike={toggleLike} onOpen={p => openPlace(p)} onClear={startOver}
+            museBusy={museBusy} onAskMuse={askMuse} />
         )}
         {tab === 'calendar' && (
           <CalendarView events={events} places={places} day={calDay} onDay={setCalDay}
