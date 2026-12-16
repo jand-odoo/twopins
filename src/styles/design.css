@@ -290,6 +290,7 @@ p{font-size:var(--regular);line-height:1.5}
 .write-note{background:var(--well);border-radius:var(--pill);padding:4px 4px 4px 16px}
 .write-note input{font-size:var(--regular)}
 .write-note input:focus-visible{outline:none}
+.write-note:has(input:focus-visible){outline:3px solid var(--jam);outline-offset:2px}
 .remove-date{color:var(--jam);min-height:44px}
 .date-stamp{display:flex;align-items:center;gap:8px;color:var(--jam);font-weight:620}
 #together{padding:4px var(--space) calc(104px + var(--phone-safe-bottom));scrollbar-width:none}
