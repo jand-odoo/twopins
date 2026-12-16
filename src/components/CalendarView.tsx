@@ -61,6 +61,13 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
     setSpace(l[+up]); setMax(l[1]);
   }, [levels, raised]);
   useLayoutEffect(() => { resize(); }, [resize, day, events]);
+  // The panel's slide animation is for drags and snaps; while the tab opens and measures itself it
+  // would play from the default size, so it only switches on once the first frames are drawn.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    let id = requestAnimationFrame(() => { id = requestAnimationFrame(() => setSettled(true)); });
+    return () => cancelAnimationFrame(id);
+  }, []);
   useEffect(() => {
     const ro = new ResizeObserver(() => { if (!dragging.current) resize(); });
     if (schedule.current) ro.observe(schedule.current);
@@ -412,7 +419,7 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
         </div>
       </div>
       <section id="agenda" ref={agenda} aria-labelledby="dayTitle" data-raised={raised}
-        style={{ height: max, transform: `translate3d(0,${max - space}px,0)` }}>
+        style={{ height: max, transform: `translate3d(0,${max - space}px,0)`, transition: settled ? undefined : 'none' }}>
         <button id="agendaGrip" type="button" aria-expanded={raised} aria-controls="agendaList"
           onClick={() => { if (!dragged.current) settle(!raised); }}
           onKeyDown={e => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); settle(e.key === 'ArrowUp'); } }}>
