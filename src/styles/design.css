@@ -570,14 +570,13 @@ p{font-size:var(--regular);line-height:1.5}
 .profile-name{font-size:17px;font-weight:630;letter-spacing:-.025em}
 .portrait-holder{position:relative;display:block}
 .person-portrait{
- --face-light:#53535d;--face-dark:#19191e;--face-text:#fff;
+ --face-light:var(--who);--face-dark:color-mix(in srgb,var(--who) 62%,#fff);--face-text:#fff;
  width:var(--portrait-diameter,88px);aspect-ratio:1;display:grid;place-items:center;
  border-radius:50%;font-size:32px;font-weight:600;letter-spacing:-.04em;line-height:1;
  background:linear-gradient(155deg,var(--face-light),var(--face-dark) 86%);color:var(--face-text);
  box-shadow:inset 0 1px 3px #ffffff4a,inset 0 -2px 4px #170e1b14,0 0 0 4px var(--surface),0 5px 12px var(--ambient),0 12px 24px var(--cast)
 }
-.person-portrait[data-person=partner],:root[data-swap] .person-portrait[data-person=me]{--face-light:#ffe5ec;--face-dark:#ffb9c9;--face-text:#ac163b}
-:root[data-swap] .person-portrait[data-person=partner]{--face-light:#53535d;--face-dark:#19191e;--face-text:#fff}
+[data-theme=dark] .person-portrait{--face-text:color-mix(in srgb,var(--who) 30%,#0b0b10)}
 .person-portrait img,.us-pair img{display:block;width:100%;aspect-ratio:1;height:auto;object-fit:cover;border-radius:50%}
 .person-portrait[data-double=true]{font-size:26px}
 .profile-pencil{position:absolute;bottom:0;right:0;display:grid;place-items:center;border-radius:50%;background:var(--surface);color:var(--ink);box-shadow:var(--soft),var(--photo);width:28px;height:28px;--od-icon-size:14px}
