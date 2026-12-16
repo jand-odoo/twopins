@@ -96,6 +96,8 @@
  --button-face:linear-gradient(165deg,#ff8da2,var(--cherry) 65%,#f83d68)
 }
 body{background:radial-gradient(ellipse at 50% 36%,var(--paper),var(--phone-stage-bg) 76%);font-family:var(--type);-webkit-font-smoothing:antialiased}
+/* No pinch or double-tap zoom of the page. On every element, as iPhone starts afresh inside each scrolling area. */
+*{touch-action:pan-x pan-y}
 .phone-content{background:radial-gradient(ellipse 99% 220px at 2% 0%,var(--tint),transparent 95%),var(--paper);color:var(--ink);padding-bottom:0;overflow:hidden;display:grid;grid-template-rows:minmax(0,1fr);--od-icon-size:20px;isolation:isolate;letter-spacing:-.015em}
 .phone-content :is(h1,h2,h3,p){margin:0}
 button,input,select{font:inherit;color:inherit;letter-spacing:inherit;border:0;background:none;padding:0;margin:0}

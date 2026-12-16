@@ -161,9 +161,6 @@ export function PhotoViewer({ place, thumb, closing, onClose }: {
     };
     unzoom.current = () => { s = 1; tx = 0; ty = 0; apply(true); };
 
-    // Stop iOS from zooming the whole page instead.
-    const noPageZoom = (e: Event) => e.preventDefault();
-    el.addEventListener('gesturestart', noPageZoom);
     el.addEventListener('pointerdown', down);
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
@@ -175,7 +172,6 @@ export function PhotoViewer({ place, thumb, closing, onClose }: {
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
-      el.removeEventListener('gesturestart', noPageZoom);
       clearTimeout(tapTimer);
     };
   }, []);

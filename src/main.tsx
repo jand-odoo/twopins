@@ -7,6 +7,10 @@ import App from './App.tsx'
 declare global { interface Window { twopinsStarted?: boolean; twopinsReset?: () => void } }
 window.twopinsStarted = true;   // tells the watchdog in index.html the code is running
 
+// iPhone ignores the viewport's no-zoom setting, so stop its pinch here. The map and photo viewer
+// zoom from touch and pointer events, which this leaves alone.
+for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, e => e.preventDefault(), { passive: false });
+
 // If anything crashes while drawing, show a way out instead of a blank white screen.
 class Crash extends Component<{ children: ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null };

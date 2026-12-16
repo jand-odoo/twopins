@@ -4,8 +4,9 @@
     <meta charset="UTF-8" />
     <!-- Same setup as Flux: no viewport-fit=cover and an opaque status bar, so iOS
          insets the web view itself and tints the status bar with theme-color.
-         (Translucent + cover hit a WebKit bug that leaves a gap at the bottom.) -->
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+         (Translucent + cover hit a WebKit bug that leaves a gap at the bottom.)
+         The page never zooms (also no zoom-in on tapping a field); the map and photos zoom on their own. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
     <meta name="robots" content="noindex,nofollow" />
     <meta name="theme-color" content="#f7f7f9" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0e0e11" media="(prefers-color-scheme: dark)" />
