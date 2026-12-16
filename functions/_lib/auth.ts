@@ -11,7 +11,6 @@ export interface Env {
   ACCESS_AUD?: string;         // Access application audience tag
   DEV_EMAIL?: string;          // local only
   MUSE_API_KEY?: string;       // service key for Muse (/api/muse/*)
-  MUSE_POLL_TOKEN?: string;    // secret in the link Muse's checker polls (GET /api/muse/refresh?token=…)
   IMAGER?: Fetcher;            // twopins-images Worker (WebP conversion)
 }
 
@@ -68,7 +67,3 @@ async function sameSecret(given: string, secret: string | undefined): Promise<bo
 /** True when the request carries Muse's service key. */
 export const museAllowed = (request: Request, env: Env) =>
   sameSecret((request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''), env.MUSE_API_KEY);
-
-/** True when the link carries the poll token (Muse's checker can't send headers, only a URL). */
-export const pollAllowed = (request: Request, env: Env) =>
-  sameSecret(new URL(request.url).searchParams.get('token') || '', env.MUSE_POLL_TOKEN);

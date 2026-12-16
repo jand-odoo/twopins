@@ -2,7 +2,7 @@
 //
 // /api/muse/*  Muse, the AI assistant. Needs the service key (Authorization: Bearer …).
 // /api/*       The app. Needs a Cloudflare Access login that matches a row in `users`.
-import { callerEmail, museAllowed, pollAllowed, type Env } from '../_lib/auth';
+import { callerEmail, museAllowed, type Env } from '../_lib/auth';
 import { cleanPlace, describePlaces, insertPlace, PEOPLE, savedByList, slugify, STATUSES, updatePlace } from '../_lib/places';
 import { cleanEvent, hkToday, syncPlaceStatus } from '../_lib/events';
 import { fetchImage, photoIdOf, photoPath, savePhoto } from '../_lib/photos';
@@ -36,9 +36,10 @@ const putSetting = (db: D1Database, key: string, value: string) =>
 export const onRequest: PagesFunction<Env> = async ({ request, env, params }) => {
   const path = ((params.route as string[] | undefined) ?? []).join('/');
   try {
-    // Muse's free 30-second checker can't send a key, so this one read also accepts a secret token in the link.
-    // It only reveals when a check was asked for and when Muse last swept. Never cached.
-    if (path === 'muse/refresh' && request.method === 'GET' && (await pollAllowed(request, env))) {
+    // The one open route: Muse's 30-second checker runs with no secrets at all. It only reveals when a check
+    // was asked for and when Muse last swept; who pressed stays behind the key, and nothing here can be forged
+    // (pressing needs the app login, acking needs the key). Never cached.
+    if (path === 'muse/refresh' && request.method === 'GET' && !request.headers.has('Authorization')) {
       const { refresh_requested_at, last_swept_at } = await readRefresh(env.DB);
       return reply({ refresh_requested_at, last_swept_at });
     }
