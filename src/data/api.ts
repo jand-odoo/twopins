@@ -64,7 +64,7 @@ export async function load(): Promise<Loaded> {
   const places = b.places.map((r): Place => {
     const hearts = by(b.hearts, r.id);
     return {
-      id: r.id, name: r.name, area: r.area, kind: kindOf(r.category), mood: r.mood ?? '',
+      id: r.id, name: r.name, area: r.area, kind: kindOf(r.category), category: r.category, mood: r.mood ?? '',
       price: r.price_per_person_hkd, from: !!r.price_from, deal: r.deal ?? undefined,
       priceNote: r.price_note ?? undefined, hours: r.hours ?? undefined, booking: r.booking ?? undefined,
       validUntil: r.valid_until ?? undefined, notes: r.notes ?? undefined, status: r.status, sourceUrl: r.source_url ?? undefined,
@@ -75,7 +75,7 @@ export async function load(): Promise<Loaded> {
       approx: !!r.approx, zoom: 15.5,
     };
   });
-  const notes = b.comments.map((c): Note => ({ placeId: c.place_id, who: who(c.user_key), text: c.body, at: c.created_at }));
+  const notes = b.comments.map((c): Note => ({ id: c.id, placeId: c.place_id, who: who(c.user_key), text: c.body, at: c.created_at }));
   const events = b.events.map((e): CalEvent => ({
     id: e.id, owner: ownerOf(e.owner), title: e.title, start: e.start_day, end: e.end_day, from: e.start_time ?? '', to: e.end_time ?? '',
     place: e.place_id, note: e.note ?? '', datePlan: !!e.date_plan, addedVisit: !!e.added_visit,
@@ -95,7 +95,9 @@ export const api = {
   heart: (id: string, on: boolean) => call(on ? 'PUT' : 'DELETE', `places/${enc(id)}/heart`),
   removePlace: (id: string) => call('DELETE', `places/${enc(id)}`),
   status: (id: string, status: string) => call('PATCH', `places/${enc(id)}`, { status }),
-  note: (id: string, body: string) => call('POST', `places/${enc(id)}/comments`, { body }),
+  note: (id: string, body: string) => call<{ id: number }>('POST', `places/${enc(id)}/comments`, { body }),
+  removeNote: (id: string, noteId: number) => call('DELETE', `places/${enc(id)}/comments/${noteId}`),
+  editPlace: (id: string, fields: Record<string, unknown>) => call('PATCH', `places/${enc(id)}`, fields),
   add: (p: { name: string; area: string; category: string; price: number | null; savedBy: Person[] }) =>
     call<{ id: string }>('POST', 'places', { name: p.name, area: p.area, category: p.category, price_per_person_hkd: p.price, saved_by: p.savedBy.map(keyOf) }),
   addSavers: (id: string, savedBy: Person[]) => call('POST', `places/${enc(id)}/saves`, { users: savedBy.map(keyOf) }),

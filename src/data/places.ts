@@ -7,6 +7,7 @@ export interface Place {
   name: string;
   area: string;
   kind: Kind;
+  category: string; // raw category from the database (cafe, market, …)
   mood: string;
   price: number | null; // HK$ per adult; null = varies
   from?: boolean; // "From HK$x"
@@ -31,7 +32,7 @@ export interface Place {
   approx?: boolean;
 }
 
-export interface Note { placeId: string; who: Person; text: string; at?: string }
+export interface Note { id?: number; placeId: string; who: Person; text: string; at?: string }
 
 // Filled in from the API at start-up (display names live in the database).
 export interface Profile { initial: string; name: string; photo: string | null; key: string }

@@ -4,6 +4,7 @@ import { PlacesView } from './components/PlacesView';
 import { MapView, type VisitsMode } from './components/MapView';
 import { FilterSheet, type FilterAnchor } from './components/FilterSheet';
 import { AddPlaceSheet } from './components/AddPlaceSheet';
+import { EditPlaceSheet } from './components/EditPlaceSheet';
 import { CalendarView } from './components/CalendarView';
 import { EventEditor } from './components/EventEditor';
 import { MemoryEditor, ReadMemory } from './components/MemorySheets';
@@ -20,6 +21,7 @@ const tabNames: Record<Tab, string> = { home: 'Places', map: 'Map', calendar: 'C
 type SheetState =
   | { kind: 'filters'; anchor: FilterAnchor }
   | { kind: 'add' }
+  | { kind: 'editPlace'; place: Place }
   | { kind: 'event'; existing: CalEvent | null; mode: Owner; place: Place | null }
   | { kind: 'memory'; entry: CalEvent | null; place: Place | null }
   | { kind: 'read'; entry: CalEvent }
@@ -244,8 +246,13 @@ export default function App() {
           }}
           onNote={(p, text) => {
             const note: Note = { placeId: p.id, who: 'me', text, at: new Date().toISOString() };
-            attempt(() => setNotes(n => [...n, note]), () => setNotes(n => n.filter(x => x !== note)), () => api.note(p.id, text));
+            setNotes(n => [...n, note]);
+            api.note(p.id, text)
+              .then(row => setNotes(n => n.map(x => (x === note ? { ...x, id: row.id } : x))))
+              .catch(() => { setNotes(n => n.filter(x => x !== note)); announce('Couldn’t save that. Try again.'); });
           }}
+          onDeleteNote={note => attempt(() => setNotes(n => n.filter(x => x !== note)), () => setNotes(n => [...n, note]), () => api.removeNote(note.placeId, note.id!))}
+          onEdit={p => setSheet({ kind: 'editPlace', place: p })}
           onPlan={(p, existing) => planDate(p, existing)}
           onVisit={markVisited}
           onReadMemory={e => setSheet({ kind: 'read', entry: e })}
@@ -294,6 +301,10 @@ export default function App() {
               await refresh();
             } catch { announce('Couldn’t save that. Try again.'); }
           }} />
+      )}
+      {sheet?.kind === 'editPlace' && (
+        <EditPlaceSheet place={sheet.place} onClose={closeSheet}
+          onSave={async changes => { await api.editPlace(sheet.place.id, changes); await refresh(); setSheet(null); announce('Changes saved'); }} />
       )}
       {sheet?.kind === 'event' && (
         <EventEditor existing={sheet.existing} mode={sheet.mode} place={sheet.place} day={calDay} places={places} events={events}

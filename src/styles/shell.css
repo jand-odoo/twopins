@@ -69,3 +69,10 @@ body {
 #info .remove-date{justify-self:center;align-self:center;min-height:44px;margin-top:8px;color:var(--jam);font-weight:580;font-size:var(--label)}
 #info .delete-check{margin-top:8px}
 #info .remove-confirm{color:var(--jam);background:var(--blush)}
+#info .place-manage{margin-top:8px}
+#info .place-manage .remove-date{margin-top:0}
+.thread p.mine{position:relative;padding-right:44px}
+.note-delete{position:absolute;top:4px;right:4px;min-width:36px;height:36px;border-radius:18px;color:var(--muted);--od-icon-size:14px;display:grid;place-items:center}
+.note-delete.confirm{color:var(--jam);background:var(--blush);font-size:var(--small);font-weight:620;padding:0 10px}
+.edit-place textarea{resize:vertical}
+.edit textarea{width:100%;min-height:46px;background:var(--well);border:0;border-radius:16px;padding:10px 12px;font:450 var(--regular)/1.4 var(--type);color:var(--ink)}

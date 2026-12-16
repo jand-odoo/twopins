@@ -250,9 +250,9 @@ async function app(request: Request, db: D1Database, path: string, me: User): Pr
     return fail(405, 'Method not allowed');
   }
 
-  const m = path.match(/^places\/([^/]+)(?:\/(heart|saves|comments))?$/);
+  const m = path.match(/^places\/([^/]+)(?:\/(heart|saves|comments)(?:\/(\d+))?)?$/);
   if (!m) return fail(404, 'Not found');
-  const [, placeId, sub] = m;
+  const [, placeId, sub, commentId] = m;
   if (!(await exists(db, 'places', placeId))) return fail(404, 'No such place');
 
   // PATCH /api/places/:id -> update fields (status etc.).
@@ -302,6 +302,12 @@ async function app(request: Request, db: D1Database, path: string, me: User): Pr
     const row = await db.prepare('INSERT INTO comments (place_id, user_key, body) VALUES (?, ?, ?) RETURNING id, place_id, user_key, body, created_at')
       .bind(placeId, me.key, text).first();
     return reply(row, 201);
+  }
+
+  // DELETE /api/places/:id/comments/:commentId -> remove one of my own notes.
+  if (sub === 'comments' && commentId && method === 'DELETE') {
+    const gone = await db.prepare('DELETE FROM comments WHERE id = ? AND place_id = ? AND user_key = ?').bind(Number(commentId), placeId, me.key).run();
+    return gone.meta.changes ? reply({ ok: true }) : fail(404, 'No such note of yours');
   }
 
   return fail(405, 'Method not allowed');

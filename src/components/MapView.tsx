@@ -33,6 +33,8 @@ interface Props {
   onVisit: (e: CalEvent) => void;
   onReadMemory: (e: CalEvent) => void;
   onDelete: (p: Place) => Promise<void>;
+  onEdit: (p: Place) => void;
+  onDeleteNote: (n: Note) => void;
 }
 
 const MIN_ZOOM = 9.4, MAX_ZOOM = 17.3;
@@ -61,6 +63,7 @@ export function MapView(props: Props) {
   const [note, setNote] = useState('');
   const [askDelete, setAskDelete] = useState<string | null>(null); // id of the place awaiting confirmation
   const [deleting, setDeleting] = useState(false);
+  const [noteToDelete, setNoteToDelete] = useState<number | null>(null);
   const drag = useRef<{ start: number; h: number } | null>(null);
 
   // Create the map the first time the atlas becomes visible.
@@ -348,7 +351,14 @@ export function MapView(props: Props) {
               {selected.notes && <><h3>Good to know</h3><p>{selected.notes}</p></>}
               <h3>Our notes</h3>
               <div className="od-stack thread">
-                {placeNotes.length ? placeNotes.map((n, i) => <p key={i}><b>{people[n.who].name}</b>{n.text}</p>) : <p className="hint">No notes yet.</p>}
+                {placeNotes.length ? placeNotes.map((n, i) => (
+                  <p key={n.id ?? 'new' + i} className={n.who === 'me' && n.id ? 'mine' : undefined}>
+                    <b>{people[n.who].name}</b>{n.text}
+                    {n.who === 'me' && n.id != null && (noteToDelete === n.id
+                      ? <button type="button" className="note-delete confirm" onClick={() => { setNoteToDelete(null); props.onDeleteNote(n); }}>Delete</button>
+                      : <button type="button" className="note-delete" aria-label="Delete this note" onClick={() => setNoteToDelete(n.id!)}><Icon name="close" /></button>)}
+                  </p>
+                )) : <p className="hint">No notes yet.</p>}
               </div>
               <label className="write-note od-row">
                 <input className="od-fill" maxLength={350} aria-label="Add a note" placeholder="Add a note…" value={note}
@@ -358,7 +368,11 @@ export function MapView(props: Props) {
                 <button type="button" id="post" className="primary round" aria-label="Save note" onClick={post}><Icon name="send" /></button>
               </label>
               {askDelete !== selected.id ? (
-                <button type="button" className="remove-date" id="deletePlace" onClick={() => setAskDelete(selected.id)}>Delete place</button>
+                <div className="od-row place-manage">
+                  <button type="button" className="us-text" id="editPlace" onClick={() => props.onEdit(selected)}><Icon name="pen" />Edit details</button>
+                  <span className="od-fill" />
+                  <button type="button" className="remove-date" id="deletePlace" onClick={() => setAskDelete(selected.id)}>Delete place</button>
+                </div>
               ) : (
                 <div className="od-stack delete-check">
                   <p className="hint">Delete {selected.name} for both of you? Its hearts and notes go too. Dates and memories stay in Calendar and Us.</p>
