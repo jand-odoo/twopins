@@ -5,6 +5,7 @@
 import { callerEmail, museAllowed, type Env } from '../_lib/auth';
 import { cleanPlace, describePlaces, insertPlace, PEOPLE, savedByList, slugify, STATUSES, updatePlace } from '../_lib/places';
 import { cleanEvent, hkToday, syncPlaceStatus } from '../_lib/events';
+import { deliver, validEndpoint, validKey, type Ping } from '../_lib/push';
 import { fetchImage, photoIdOf, photoPath, readPhoto, removePhoto, savePhoto } from '../_lib/photos';
 
 interface User { key: string; email: string; display_name: string; initial: string; photo: string | null }
@@ -19,7 +20,11 @@ const readJson = async (request: Request) => {
 /** SQL for "after everything already on that day" (binds the day). */
 const lastOnDay = '(SELECT COALESCE(MAX(position), 0) + 1 FROM events WHERE start_day = ?)';
 // The moods you can pick on the Us tab (same list as src/data/moods.ts).
-const MOODS = ['🥰', '😊', '😌', '😏', '🤗', '🥺', '😴', '😐', '😫', '😢', '😤', '🤒'];
+const MOOD_LABELS: Record<string, string> = { '🥰': 'Loved', '😊': 'Happy', '😌': 'Calm', '😏': 'In the mood', '🤗': 'Need a hug', '🥺': 'Miss you',
+  '😴': 'Sleepy', '😐': 'Meh', '😫': 'Stressed', '😢': 'Sad', '😤': 'Annoyed', '🤒': 'Unwell' };
+const MOODS = Object.keys(MOOD_LABELS);
+const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t);
+const dayName = (day: string) => new Date(day + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const exists = (db: D1Database, table: 'places' | 'events' | 'photos', id: string) => db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).bind(id).first();
 const newId = (prefix: string) => prefix + '-' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
 const now = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -38,7 +43,7 @@ const putSetting = (db: D1Database, key: string, value: string) =>
 // Live updates: every open app keeps a WebSocket to one shared room; after a change we tell the room,
 // and it tells the apps to reload their data. Asking Muse to check and Muse's acks aren't changes.
 const room = (env: Env) => env.LIVE?.get(env.LIVE.idFromName('us'));
-const QUIET = new Set(['refresh-request', 'muse/refresh/ack']);
+const QUIET = new Set(['refresh-request', 'muse/refresh/ack', 'push']);
 function changed(env: Env, waitUntil: (p: Promise<unknown>) => void, request: Request, res: Response, by: string, path: string) {
   if (request.method === 'GET' || !res.ok || QUIET.has(path)) return res;
   const live = room(env);
@@ -48,6 +53,9 @@ function changed(env: Env, waitUntil: (p: Promise<unknown>) => void, request: Re
 
 export const onRequest: PagesFunction<Env> = async ({ request, env, params, waitUntil }) => {
   const path = ((params.route as string[] | undefined) ?? []).join('/');
+  // Notifications queued by the handlers go out after the reply, and only if the change worked.
+  const outbox: Ping[] = [];
+  const send = (res: Response) => { if (res.ok && outbox.length) waitUntil(deliver(env, outbox).catch(e => console.warn('push', e))); return res; };
   try {
     // The one open route: Muse's 30-second checker runs with no secrets at all. It only reveals when a check
     // was asked for and when Muse last swept; who pressed stays behind the key, and nothing here can be forged
@@ -58,7 +66,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params, wait
     }
     if (path === 'muse' || path.startsWith('muse/')) {
       if (!(await museAllowed(request, env))) return fail(401, 'Missing or wrong service key');
-      return changed(env, waitUntil, request, await muse(request, env, path.slice(5)), 'muse', path);
+      return send(changed(env, waitUntil, request, await muse(request, env, path.slice(5), outbox), 'muse', path));
     }
     const email = await callerEmail(request, env);
     if (!email) return fail(401, 'Not signed in');
@@ -71,7 +79,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params, wait
       if (request.headers.get('Upgrade') !== 'websocket') return fail(426, 'Open this as a WebSocket');
       return live.fetch(request);
     }
-    return changed(env, waitUntil, request, await app(request, env, path, me), me.key, path);
+    return send(changed(env, waitUntil, request, await app(request, env, path, me, outbox), me.key, path));
   } catch (e) {
     console.error(e);
     return fail(500, 'Something went wrong');
@@ -80,7 +88,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params, wait
 
 // ---------------------------------------------------------------- Muse
 
-async function muse(request: Request, env: Env, path: string): Promise<Response> {
+async function muse(request: Request, env: Env, path: string, outbox: Ping[]): Promise<Response> {
   const db = env.DB;
   const method = request.method;
   const url = new URL(request.url);
@@ -122,6 +130,7 @@ async function muse(request: Request, env: Env, path: string): Promise<Response>
     let id = (slug as string | undefined) ?? slugify(`${clean.values.name}-${clean.values.area}`);
     if (!slug && (await exists(db, 'places', id))) id += '-' + Date.now().toString(36);
     await insertPlace(db, id, clean.values, 'muse', savedBy);
+    outbox.push({ from: 'muse', title: 'Muse added a place', body: [clean.values.name, clean.values.area].filter(Boolean).join(' · ') });
     return reply({ id, created: true, place: (await describePlaces(db, 'AND id = ?', [id], true))[0] }, 201);
   }
 
@@ -194,12 +203,33 @@ async function everything(db: D1Database) {
   };
 }
 
-async function app(request: Request, env: Env, path: string, me: User): Promise<Response> {
+async function app(request: Request, env: Env, path: string, me: User, outbox: Ping[]): Promise<Response> {
   const db = env.DB;
   const method = request.method;
 
   // GET /api/bootstrap -> everything the app shows, plus who "me" is.
   if (method === 'GET' && path === 'bootstrap') return reply({ me: me.key, today: hkToday(), ...(await everything(db)) });
+
+  // Notifications for this phone: GET /api/push (our public key), POST /api/push {endpoint, keys} to turn
+  // them on (we send a "they're on" message right away), DELETE /api/push {endpoint} to turn them off.
+  if (path === 'push') {
+    if (method === 'GET') return reply({ key: env.VAPID_PUBLIC ?? null });
+    const body = await readJson(request);
+    if (!body || !validEndpoint(body.endpoint)) return fail(400, 'endpoint must be a push service address');
+    if (method === 'DELETE') {
+      await db.prepare('DELETE FROM push_subs WHERE endpoint = ? AND user_key = ?').bind(body.endpoint, me.key).run();
+      return reply({ ok: true });
+    }
+    if (method === 'POST') {
+      const keys = body.keys as { p256dh?: unknown; auth?: unknown } | undefined;
+      if (!keys || !validKey(keys.p256dh, 65) || !validKey(keys.auth, 16)) return fail(400, 'keys.p256dh and keys.auth are required');
+      await db.prepare(`INSERT INTO push_subs (endpoint, user_key, p256dh, auth) VALUES (?, ?, ?, ?)
+        ON CONFLICT(endpoint) DO UPDATE SET user_key = excluded.user_key, p256dh = excluded.p256dh, auth = excluded.auth`)
+        .bind(body.endpoint, me.key, keys.p256dh, keys.auth).run();
+      if (body.hello) outbox.push({ from: me.key, to: body.endpoint as string, title: 'Notifications are on', body: 'We’ll tell you about new places, moods, notes and plans.' });
+      return reply({ ok: true }, 201);
+    }
+  }
 
   // POST /api/mood {emoji, note?} -> how I'm feeling now (one of MOODS, note up to 80 characters).
   // An empty emoji clears my mood (kept as a row so the history shows it).
@@ -211,6 +241,7 @@ async function app(request: Request, env: Env, path: string, me: User): Promise<
     const note = typeof body.note === 'string' ? body.note.trim().replace(/\s+/g, ' ') : '';
     if (note.length > 80) return fail(400, 'note must be at most 80 characters');
     await db.prepare('INSERT INTO moods (user_key, emoji, note) VALUES (?, ?, ?)').bind(me.key, emoji, (emoji && note) || null).run();
+    if (emoji) outbox.push({ from: me.key, title: `${me.display_name} shared a mood`, body: `${emoji} ${note || MOOD_LABELS[emoji]}` });
     return reply({ ok: true }, 201);
   }
 
@@ -224,6 +255,7 @@ async function app(request: Request, env: Env, path: string, me: User): Promise<
     if (await exists(db, 'places', id)) id += '-' + Date.now().toString(36);
     const savedBy = savedByList(body.saved_by);
     await insertPlace(db, id, clean.values, me.key, savedBy?.length ? savedBy : [me.key]);
+    outbox.push({ from: me.key, title: `${me.display_name} added a place`, body: [clean.values.name, clean.values.area].filter(Boolean).join(' · ') });
     return reply({ id }, 201);
   }
 
@@ -298,6 +330,7 @@ async function app(request: Request, env: Env, path: string, me: User): Promise<
                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${lastOnDay})`)
       .bind(id, e.owner, e.title, e.start_day, e.end_day, e.place_id, e.note, e.date_plan, me.key, e.start_day).run();
     await syncPlaceStatus(db, e.place_id);
+    outbox.push({ from: me.key, title: `${me.display_name} added a plan`, body: `${e.title || 'A date'} · ${dayName(e.start_day)}` });
     return reply({ id }, 201);
   }
   // POST /api/visits -> "Add memory" for a place we went to without planning it first.
@@ -431,6 +464,8 @@ async function app(request: Request, env: Env, path: string, me: User): Promise<
     if (!text || text.length > 350) return fail(400, 'body is required (max 350 characters)');
     const row = await db.prepare('INSERT INTO comments (place_id, user_key, body) VALUES (?, ?, ?) RETURNING id, place_id, user_key, body, created_at')
       .bind(placeId, me.key, text).first();
+    const place = await db.prepare('SELECT name FROM places WHERE id = ?').bind(placeId).first<{ name: string }>();
+    outbox.push({ from: me.key, title: `${me.display_name} left a note`, body: clip(place ? `${place.name}: ${text}` : text, 160) });
     return reply(row, 201);
   }
 

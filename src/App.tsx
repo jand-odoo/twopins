@@ -19,6 +19,7 @@ import { animate, useBackStack } from './data/motion';
 import { PhotoViewer } from './components/PhotoViewer';
 import { MoodSheet } from './components/MoodSheet';
 import { today } from './data/moods';
+import { resyncPush } from './data/push';
 import { useAppUpdates, useLive } from './data/live';
 import { EdgeBack } from './components/EdgeBack';
 import { Dock } from './components/Dock';
@@ -139,6 +140,7 @@ export default function App() {
   // Jennifer's (or Muse's) changes show up while the app is open; new versions load by themselves.
   useLive(refresh, status === 'ready');
   useAppUpdates();
+  useEffect(() => { if (status === 'ready') resyncPush(); }, [status]);
   knownIds.current = places.map(p => p.id);
   // Pick up the other person's changes when the app comes back to the front.
   useEffect(() => {
@@ -317,7 +319,7 @@ export default function App() {
             onBack={() => openSettings(false)}
             onEditProfile={who => setSheet({ kind: 'profile', who })}
             onAnniversary={() => setSheet({ kind: 'anniversary' })}
-            onPrivacy={() => setSheet({ kind: 'privacy' })} />
+            onPrivacy={() => setSheet({ kind: 'privacy' })} onHint={announce} />
         )}
         </div>
         <MapView visible={atlasVisible} warm={warm} overview={tab === 'map'} places={visits ? visitedPlaces : shown} selected={selected}

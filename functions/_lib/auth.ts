@@ -9,6 +9,8 @@ export interface Env {
   DB: D1Database;
   ACCESS_TEAM_DOMAIN?: string; // e.g. "twopins.cloudflareaccess.com"
   ACCESS_AUD?: string;         // Access application audience tag
+  VAPID_PUBLIC?: string;       // push key pair: public half (a plain var in wrangler.jsonc)
+  VAPID_PRIVATE?: string;      // push key pair: private half (a secret)
   DEV_EMAIL?: string;          // local only
   MUSE_API_KEY?: string;       // service key for Muse (/api/muse/*)
   IMAGER?: Fetcher;            // twopins-images Worker (WebP conversion)

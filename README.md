@@ -14,6 +14,7 @@ Design source: `design/prototype.html` (Open Design export) and brief: `design/b
 - **Map**: pins and clusters; place detail with hearts, status, notes, plan a date, mark as visited, view memory
 - **Calendar**: shared month view (you, partner, together), multi-day bands, day agenda; whole-day plans (no times) picked with a range calendar, hold and drag to reorder a day
 - **Us**: our two faces with today's mood (tap yours to share one; `POST /api/mood`; moods clear every day at 5 am HK), next date, favourites, memories timeline with photos and ratings, "Our Hong Kong" map of visits, milestones, recent notes
+- **Notifications**: Settings › Notifications turns them on for that phone (home-screen app, iOS 16.4+). The other person's new mood, place, note or plan, and every place Muse adds, arrive as a notification; never your own. Web Push from the Pages Functions (`functions/_lib/push.ts`, end-to-end encrypted), phones in `push_subs`, `GET|POST|DELETE /api/push`; the service worker part is `public/push-sw.js`. Keys: `VAPID_PUBLIC` and `VAPID_PRIVATE` Pages secrets (local copy in `.dev.vars`)
 - **Settings**: both profiles (name, initials, photo), anniversary countdown, light/dark/system
 - **Feels native**: swipe from the left edge (or the phone's back) closes the top screen; drag/flick the place panel, the day panel and sheets; swipe months; pull to refresh; screen transitions
 
@@ -55,7 +56,7 @@ Photos are resized on the phone, converted to WebP by the private Worker
 
 ## Data
 D1 database `twopins` (schema `migrations/`, seed `seed/seed.sql`: the 3 real places from the brief).
-Tables: `users`, `places`, `saves`, `hearts`, `comments`, `events` (calendar entries and memories), `photos`, `moods` (every mood check-in; the latest per person is shown), `settings`. Photo files are in R2 under their photo id; the `photos` table keeps who added each one. Lists and cards load a 512 px copy (`small/<id>`, `?size=small`), and the app keeps photos on the phone after the first load.
+Tables: `users`, `places`, `saves`, `hearts`, `comments`, `events` (calendar entries and memories), `photos`, `moods` (every mood check-in; the latest per person is shown), `push_subs` (phones with notifications on), `settings`. Photo files are in R2 under their photo id; the `photos` table keeps who added each one. Lists and cards load a 512 px copy (`small/<id>`, `?size=small`), and the app keeps photos on the phone after the first load.
 
 ## Muse API
 

@@ -27,6 +27,7 @@ const paths = {
   us: '<circle cx="9" cy="8" r="3.6"/><path d="M2 20v-1.2c0-3 2.8-5 7-5s7 2 7 5V20M16 4.6a3.5 3.5 0 0 1 0 6.8m2 3c2.8.7 4 2.3 4 4.9"/>',
   locate: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',
   close: '<path d="m6 6 12 12M6 18 18 6"/>',
+  bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15Z"/><path d="M10 21h4"/>',
   privacy: '<rect x="4.5" y="10" width="15" height="11.5" rx="3"/><path d="M7.5 10V7a4.5 4.5 0 1 1 9 0v3M12 15v2"/>',
   specialDay: '<rect x="3" y="5" width="18" height="16" rx="4"/><path d="M7 3v4m10-4v4M3 10h18"/><path fill="currentColor" stroke="none" d="M12 19s-3.7-2.45-3.7-4.5c0-2.3 2.7-2.8 3.7-1.15 1.1-1.65 3.7-1.15 3.7 1.15C15.7 16.55 12 19 12 19Z"/>',
   star: '<path d="m12 2.5 2.9 6.1 6.6.9-4.8 4.6 1.2 6.7-5.9-3.2-5.9 3.2 1.2-6.7-4.8-4.6 6.6-.9Z"/>',

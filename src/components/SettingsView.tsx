@@ -6,6 +6,7 @@ import { Face } from './UsView';
 import { people, type Person, type Profile } from '../data/places';
 import { anniversaryInfo, hkDay, showDate, shrinkPhoto, validDay } from '../data/days';
 import { api } from '../data/api';
+import { usePush, type PushState } from '../data/push';
 
 export type Appearance = 'light' | 'dark' | 'system';
 
@@ -21,10 +22,21 @@ interface Props {
   onEditProfile: (who: Person) => void;
   onAnniversary: () => void;
   onPrivacy: () => void;
+  onHint: (message: string) => void;
 }
 
+const pushText: Record<PushState, string> = {
+  checking: 'New places, moods, notes and plans',
+  on: 'New places, moods, notes and plans',
+  off: 'New places, moods, notes and plans',
+  install: 'Add Two Pins to your Home Screen first',
+  denied: 'Allow them in iPhone Settings › Notifications › Two Pins',
+  unsupported: 'Not available on this device',
+};
+
 // Profile & Settings, reached from the two faces on Us.
-export function SettingsView({ anniversary, appearance, onAppearance, onBack, onEditProfile, onAnniversary, onPrivacy }: Props) {
+export function SettingsView({ anniversary, appearance, onAppearance, onBack, onEditProfile, onAnniversary, onPrivacy, onHint }: Props) {
+  const push = usePush();
   const stats = anniversary ? anniversaryInfo(anniversary) : null;
   const screen = (night: boolean) => (
     <span className={'theme-screen' + (night ? ' night' : '')}><i /><i /><i /><i /><i /><i><b /><b /><b /><b /></i></span>
@@ -74,6 +86,15 @@ export function SettingsView({ anniversary, appearance, onAppearance, onBack, on
           ))}
         </div>
       </section>
+      <div className="pref-group pref-surface">
+        <label className="pref-row od-row" htmlFor="pushSwitch">
+          <span className="pref-glyph"><Icon name="bell" /></span>
+          <span className="od-field od-fill"><span>Notifications</span><span id="pushLabel">{pushText[push.state]}</span></span>
+          <input id="pushSwitch" className="pref-switch" type="checkbox" role="switch" aria-describedby="pushLabel"
+            checked={push.state === 'on'} disabled={push.busy || (push.state !== 'on' && push.state !== 'off')}
+            onChange={e => push.toggle(e.target.checked).catch(() => onHint('Couldn’t change notifications. Try again.'))} />
+        </label>
+      </div>
       <div className="pref-group pref-surface">
         <button type="button" className="pref-row od-row" id="localPrivacy" onClick={onPrivacy}>
           <span className="pref-glyph"><Icon name="privacy" /></span>

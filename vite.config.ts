@@ -41,6 +41,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff2,webp}'],
+        importScripts: ['push-sw.js'], // notifications (public/push-sw.js)
         runtimeCaching: [
           {
             // Our photos never change once saved (a new cover gets a new id): keep them on the phone.
