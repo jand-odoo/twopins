@@ -38,11 +38,13 @@ async function call<T>(method: string, path: string, body?: unknown, timeout = 0
   const stop = new AbortController();
   const timer = timeout ? setTimeout(() => stop.abort(), timeout) : 0;
   try {
+    // A redirect is Cloudflare Access sending us to sign in: say so, rather than fail like a lost connection.
     const res = await fetch('/api/' + path, {
-      method, credentials: 'include', signal: stop.signal,
+      method, credentials: 'include', signal: stop.signal, redirect: 'manual',
       headers: raw ? { 'content-type': body.type } : body ? { 'content-type': 'application/json' } : undefined,
       body: raw ? body : body ? JSON.stringify(body) : undefined,
     });
+    if (res.type === 'opaqueredirect') throw new ApiError(401, 'Signed out');
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error || 'Request failed');
     return data as T;
@@ -61,8 +63,35 @@ const ownerKey = (o: Owner) => (o === 'both' ? 'both' : keyOf(o));
 
 export interface Loaded { places: Place[]; notes: Note[]; events: CalEvent[]; anniversary: string }
 
+/** Everything from the server. A copy stays on the phone, so the app still opens without a connection. */
 export async function load(): Promise<Loaded> {
   const b = await call<Bootstrap>('GET', 'bootstrap', undefined, 12_000);
+  keepCopy(b);
+  return unpack(b);
+}
+
+// The copy lives in Cache Storage, so "Reset app" (which empties every cache) forgets it too.
+// Bump `version` when the bootstrap's shape changes, so an old copy is never read as the new shape.
+const COPY = { cache: 'two-pins-data', key: '/api/bootstrap', version: 1 };
+type Copy = { version: number; at: number; b: Bootstrap };
+
+async function keepCopy(b: Bootstrap) {
+  const copy: Copy = { version: COPY.version, at: Date.now(), b };
+  try { await (await caches.open(COPY.cache)).put(COPY.key, new Response(JSON.stringify(copy), { headers: { 'content-type': 'application/json' } })); }
+  catch { /* no storage here: the app just won't open offline */ }
+}
+
+/** The copy saved by the last load that worked, and when (ms), or null if there isn't one. */
+export async function loadCopy(): Promise<(Loaded & { at: number }) | null> {
+  try {
+    const copy = await (await (await caches.open(COPY.cache)).match(COPY.key))?.json() as Copy | undefined;
+    return copy?.version === COPY.version ? { ...unpack(copy.b), at: copy.at } : null;
+  } catch { return null; }
+}
+
+export const dropCopy = () => { window.caches?.delete(COPY.cache).catch(() => {}); };
+
+function unpack(b: Bootstrap): Loaded {
   people.me.key = b.me;
   people.partner.key = b.users.find(u => u.key !== b.me)?.key ?? 'partner';
   // Colours stay with each person on both phones: users come sorted by key, and the first one is green.

@@ -13,14 +13,14 @@ import { UsView } from './components/UsView';
 import { AnniversaryEditor, PrivacySheet, ProfileEditor, SettingsView, type Appearance } from './components/SettingsView';
 import { initialFilters, people, selectPlaces, type Filters, type Note, type Person, type Place } from './data/places';
 import { dayText, hkDay, memories, type CalEvent, type Memory, type Owner } from './data/days';
-import { api, ApiError, load } from './data/api';
+import { api, ApiError, dropCopy, load, loadCopy, type Loaded } from './data/api';
 import { useLocation } from './data/location';
 import { animate, useBackStack } from './data/motion';
 import { PhotoViewer } from './components/PhotoViewer';
 import { MoodSheet } from './components/MoodSheet';
 import { today } from './data/moods';
 import { resyncPush } from './data/push';
-import { useAppUpdates, useLive } from './data/live';
+import { signInAgain, useAppUpdates, useLive } from './data/live';
 import { EdgeBack } from './components/EdgeBack';
 import { Dock } from './components/Dock';
 
@@ -46,12 +46,21 @@ function initialAppearance(): Appearance {
   return 'system';
 }
 
+/** When the data on screen was last updated: "2:41 pm" today, else "16 Dec". */
+function updatedText(ms: number) {
+  const d = new Date(ms);
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString('en-HK', { hour: 'numeric', minute: '2-digit' })
+    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
 export default function App() {
   const [places, setPlaces] = useState<Place[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
   const [events, setEvents] = useState<CalEvent[]>([]);
   const [anniversary, setAnniversary] = useState('');
-  const [status, setStatus] = useState<'loading' | 'ready' | { error: string }>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | { error: string; signIn?: boolean }>('loading');
+  const [offline, setOffline] = useState<{ updated: number } | null>(null);   // no connection: what's shown is from `updated`
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<Tab>('home');
@@ -98,19 +107,43 @@ export default function App() {
     }, 2400);
   }, []);
 
+  // `onScreen`: there's data on screen (fresh, or the copy saved on the phone). `loadedAt`: when fresh data last came in.
+  const onScreen = useRef(false);
+  const loadedAt = useRef(0);
+  const show = useCallback((data: Loaded) => {
+    onScreen.current = true;
+    setPlaces(data.places); setNotes(data.notes); setEvents(data.events); setAnniversary(data.anniversary); setStatus('ready');
+  }, []);
+  const markOffline = useCallback(() => { if (onScreen.current) setOffline(o => o ?? { updated: loadedAt.current }); }, []);
+  /** Open with the copy saved last time, unless something is on screen already. False if there's no copy. */
+  const showCopy = useCallback(async () => {
+    if (onScreen.current) return true;
+    const copy = await loadCopy();
+    if (onScreen.current) return true;   // fresh data came in meanwhile
+    if (!copy) return false;
+    show(copy);
+    setOffline({ updated: copy.at });
+    return true;
+  }, [show]);
+
   const refresh = useCallback(async () => {
     try {
       const data = await load();
-      setPlaces(data.places); setNotes(data.notes); setEvents(data.events); setAnniversary(data.anniversary); setStatus('ready');
+      loadedAt.current = Date.now();
+      show(data);
+      setOffline(null);
       return data;
     } catch (e) {
-      const error = e instanceof ApiError && e.status === 403 ? 'This account isn’t on the list for Two Pins.'
-        : e instanceof ApiError && e.status === 401 ? 'Please sign in again.' : 'Couldn’t load your places. Check your connection and try again.';
-      // Already open? Keep showing what we have and just say so; only the first load shows the error screen.
-      setStatus(s => { if (s === 'ready') { announce('Couldn’t refresh. Check your connection.'); return s; } return { error }; });
+      const denied = e instanceof ApiError && (e.status === 401 || e.status === 403);
+      if (denied) {
+        // Signed out, or an account that isn't ours: the sign-in message, never the saved copy.
+        if (e.status === 403) dropCopy();
+        setStatus(e.status === 403 ? { error: 'This account isn’t on the list for Two Pins.' } : { error: 'Please sign in again.', signIn: true });
+      } else if (onScreen.current) markOffline();
+      else if (!(await showCopy())) setStatus({ error: 'Couldn’t load your places. Check your connection and try again.' });
       return null;
     }
-  }, [announce]);
+  }, [show, showCopy, markOffline]);
 
   // "Ask Muse": flag a sweep of the reels inbox, then check every 15 s (up to 2 min) until Muse says it's done.
   // On a timeout we just stop quietly: the 3-hourly sweep will pick things up anyway.
@@ -138,17 +171,29 @@ export default function App() {
     } catch { announce('Couldn’t check right now. Try again.'); }
     if (run === museRun.current) setMuseBusy(false);
   }
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    let pending = true;
+    refresh().finally(() => { pending = false; });
+    // A slow connection: after a moment, open with the saved copy while the fresh data keeps loading.
+    const slow = setTimeout(() => { if (pending) showCopy(); }, 2500);
+    return () => clearTimeout(slow);
+  }, [refresh, showCopy]);
   // Jennifer's (or Muse's) changes show up while the app is open; new versions load by themselves.
   useLive(refresh, status === 'ready');
   useAppUpdates();
   useEffect(() => { if (status === 'ready') resyncPush(); }, [status]);
-  // Pick up the other person's changes when the app comes back to the front.
+  // Pick up the other person's changes when the app comes back to the front or the connection returns.
   useEffect(() => {
     const onShow = () => { if (document.visibilityState === 'visible') refresh(); };
     document.addEventListener('visibilitychange', onShow);
-    return () => document.removeEventListener('visibilitychange', onShow);
-  }, [refresh]);
+    addEventListener('online', onShow);
+    addEventListener('offline', markOffline);
+    return () => {
+      document.removeEventListener('visibilitychange', onShow);
+      removeEventListener('online', onShow);
+      removeEventListener('offline', markOffline);
+    };
+  }, [refresh, markOffline]);
   // Optimistic change: show it now, undo it if the server says no.
   async function attempt(change: () => void, undo: () => void, request: () => Promise<unknown>) {
     change();
@@ -259,6 +304,8 @@ export default function App() {
   } : null;
 
   const atlasVisible = tab === 'map' || !!selected;
+  // No connection: a label above the tab bar (on the Map tab, in its list's header instead).
+  const offlineText = offline && `Offline · updated ${updatedText(offline.updated)}`;
   const backLabel = tabs.find(t => t[0] === tab)![2];
 
   return (
@@ -269,7 +316,9 @@ export default function App() {
           <Icon name="pin" />
           <h2>Two Pins</h2>
           <p className="hint">{status.error}</p>
-          <button type="button" className="action secondary" onClick={() => { setStatus('loading'); if (status.error.includes('sign in')) location.reload(); else refresh(); }}>Try again</button>
+          <button type="button" className="action secondary" onClick={() => { if (status.signIn) signInAgain(); else { setStatus('loading'); refresh(); } }}>
+            {status.signIn ? 'Sign in' : 'Try again'}
+          </button>
         </section>
       )}
       {status === 'ready' && <div inert={!!sheet} style={{ display: 'contents' }}>
@@ -322,7 +371,7 @@ export default function App() {
             onPrivacy={() => setSheet({ kind: 'privacy' })} onHint={announce} />
         )}
         </div>
-        <MapView visible={atlasVisible} warm={warm} overview={tab === 'map'} places={visits ? visitedPlaces : shown} selected={selected}
+        <MapView visible={atlasVisible} warm={warm} overview={tab === 'map'} places={visits ? visitedPlaces : shown} selected={selected} offline={offlineText}
           backLabel={backLabel} theme={theme} notes={notes} events={events} activeDate={activeDate} visits={visits}
           onOpen={p => openPlace(p)} onClosePlace={closePlace} onBack={() => { if (visitsMap) animate(() => setVisitsMap(false), 'tab'); else openTab('home'); }}
           onFilters={() => setSheet({ kind: 'filters', anchor: 'map' })}
@@ -360,6 +409,7 @@ export default function App() {
           onToast={announce} />
         {!selected && (
           <footer className="nav-zone">
+            {offlineText && !toast && tab !== 'map' && <p className="offline" role="status">{offlineText}</p>}
             <Dock tabs={tabs} current={tab} onPick={openTab} />
           </footer>
         )}

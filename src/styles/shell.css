@@ -171,7 +171,7 @@ button:active { transition-duration: 110ms; }
 .deck-handle:active { transform: none; }
 .deck-title { min-height: 26px; --od-gap: 12px; }
 .deck-title b { font-size: 17px; font-weight: 650; letter-spacing: -.03em; white-space: nowrap; }
-.deck-title .hint { text-align: right; font-size: var(--small); }
+.deck-title .hint { text-align: right; font-size: var(--small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #deckList { padding: 0 var(--space) calc(100px + var(--phone-safe-bottom)); scrollbar-width: none; }
 #deckList::-webkit-scrollbar { display: none; }
 #mapDeck[data-stop="0"] #deckList, #mapDeck[data-stop="1"] #deckList { overflow-y: hidden; touch-action: none; }

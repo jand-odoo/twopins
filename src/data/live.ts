@@ -59,14 +59,23 @@ let forcing = 0;
 const busy = () => !!document.querySelector('.sheet, #photoViewer') || !!document.activeElement?.matches('input, textarea, select');
 function reloadWhenFree() { if (busy()) pending = true; else location.reload(); }
 
+const dropWorker = async () => { for (const r of (await navigator.serviceWorker?.getRegistrations()) ?? []) await r.unregister(); };
+
 async function hardRefresh() {
   // At most once every 2 minutes, so a half-finished deploy can't make it loop.
   const last = Number(sessionStorage.getItem('hardRefreshAt') || 0);
   if (Date.now() - last < 120_000) return;
   sessionStorage.setItem('hardRefreshAt', String(Date.now()));
-  for (const r of (await navigator.serviceWorker?.getRegistrations()) ?? []) await r.unregister();
+  await dropWorker();
   for (const k of (await caches?.keys()) ?? []) await caches.delete(k);
   reloadWhenFree();
+}
+
+/** Sign in again. The saved app opens without asking Cloudflare Access, so step around it once: the reload
+ *  goes to the network, Access shows its sign-in page, and the app saves itself again afterwards. */
+export async function signInAgain() {
+  await dropWorker().catch(() => {});
+  location.reload();
 }
 
 /** Ask the server for the live version; update if ours is older. Safe to call often. */

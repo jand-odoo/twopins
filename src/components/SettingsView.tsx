@@ -225,7 +225,7 @@ export function PrivacySheet({ onClose }: { onClose: () => void }) {
         <div className="od-stack"><h3>Where it’s kept</h3><p>Places, hearts, notes, moods, dates, memories, photos and profiles are saved in your own private database, so they stay in sync between your phones.</p></div>
         <div className="od-stack"><h3>Muse</h3><p>Muse can add and update places using its own private key. It can’t see your calendar or memories.</p></div>
         <div className="od-stack"><h3>Notifications</h3><p>When they’re on, alerts reach your phone through Apple’s push service, encrypted so only your phone can read them.</p></div>
-        <div className="od-stack"><h3>On this phone</h3><p>Your appearance setting, whether notifications are on, and the photos and map you’ve already seen are kept on this device so the app opens fast.</p></div>
+        <div className="od-stack"><h3>On this phone</h3><p>Your appearance setting, whether notifications are on, a copy of your places and plans, and the photos and map you’ve already seen are kept on this device, so the app opens fast and works without a connection.</p></div>
       </div>
     </Sheet>
   );

@@ -16,6 +16,7 @@ interface Props {
   overview: boolean; // the Map tab is the current tab (not just showing a place)
   places: Place[]; // places matching the current filters
   selected: Place | null;
+  offline: string | null; // "Offline · updated 3:40 pm" while there's no connection, shown on the list
   backLabel: string;
   theme: 'light' | 'dark';
   notes: Note[];
@@ -491,7 +492,7 @@ export function MapView(props: Props) {
               onClick={() => goDeck(deckStop === 2 ? 0 : deckStop + 1)}><span className="grip-line" /></button>
             <div className="deck-title od-row">
               <b>{visits ? 'Places we’ve been' : pinned.length === 1 ? '1 place' : pinned.length + ' places'}</b>
-              <span className="hint od-fill">{here && !visits && pinned.length > 1 ? 'Nearest first' : ''}</span>
+              <span className={'hint od-fill' + (props.offline ? ' deck-offline' : '')}>{props.offline ?? (here && !visits && pinned.length > 1 ? 'Nearest first' : '')}</span>
             </div>
           </div>
           <div className="od-scroll" id="deckList" ref={deckListRef}>
