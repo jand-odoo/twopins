@@ -58,6 +58,8 @@ export interface Loaded { places: Place[]; notes: Note[]; events: CalEvent[]; an
 export async function load(): Promise<Loaded> {
   const b = await call<Bootstrap>('GET', 'bootstrap');
   meKey = b.me;
+  // Colours stay with each person on both phones: users come sorted by key, and the first one is green.
+  document.documentElement.toggleAttribute('data-swap', !!b.users.length && b.users[0].key !== b.me);
   people.partner.key = b.users.find(u => u.key !== b.me)?.key ?? 'partner';
   people.me.key = b.me;
   for (const u of b.users) {

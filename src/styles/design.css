@@ -333,6 +333,10 @@ p{font-size:var(--regular);line-height:1.5}
 [data-person=me]{--who:var(--my-color);--wash:var(--my-soft)}
 [data-person=partner]{--who:var(--partner-color);--wash:var(--partner-soft)}
 [data-person=both]{--who:var(--jam);--wash:var(--blush)}
+/* Colours belong to people, not to "you": the first user (by key) is always green, the other always purple,
+   on both phones. data-swap is set when the other one is logged in (src/data/api.ts). */
+:root[data-swap] [data-person=me]{--who:var(--partner-color);--wash:var(--partner-soft)}
+:root[data-swap] [data-person=partner]{--who:var(--my-color);--wash:var(--my-soft)}
 #schedule{position:relative;height:100%;min-height:0;isolation:isolate;container-type:size;--sheet-edge:28px}
 #monthScroll{height:100%;scrollbar-width:none;overscroll-behavior:contain;padding:0 var(--cal-space) calc(var(--agenda-space,240px) + 8px)}
 #monthScroll::-webkit-scrollbar,#agendaList::-webkit-scrollbar{display:none}
@@ -361,6 +365,8 @@ p{font-size:var(--regular);line-height:1.5}
 .indications{display:flex;align-items:center;justify-content:center;gap:4px;min-height:10px}
 .mark{width:7px;height:7px;background:var(--who);color:var(--who);border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:none}
 [data-person=partner] .mark,.mark[data-person=partner]{transform:rotate(45deg);border-radius:2px}
+:root[data-swap] :is([data-person=me] .mark,.mark[data-person=me]){transform:rotate(45deg);border-radius:2px}
+:root[data-swap] :is([data-person=partner] .mark,.mark[data-person=partner]){transform:none;border-radius:50%}
 [data-person=both] .mark,.mark[data-person=both]{background:none;transform:none;width:11px;height:11px;--od-icon-size:11px}
 .mark .od-icon{fill:currentColor;stroke-width:1.4}
 .indications .mark:not([data-person=both]){width:6px;height:6px}
@@ -570,7 +576,8 @@ p{font-size:var(--regular);line-height:1.5}
  background:linear-gradient(155deg,var(--face-light),var(--face-dark) 86%);color:var(--face-text);
  box-shadow:inset 0 1px 3px #ffffff4a,inset 0 -2px 4px #170e1b14,0 0 0 4px var(--surface),0 5px 12px var(--ambient),0 12px 24px var(--cast)
 }
-.person-portrait[data-person=partner]{--face-light:#ffe5ec;--face-dark:#ffb9c9;--face-text:#ac163b}
+.person-portrait[data-person=partner],:root[data-swap] .person-portrait[data-person=me]{--face-light:#ffe5ec;--face-dark:#ffb9c9;--face-text:#ac163b}
+:root[data-swap] .person-portrait[data-person=partner]{--face-light:#53535d;--face-dark:#19191e;--face-text:#fff}
 .person-portrait img,.us-pair img{display:block;width:100%;aspect-ratio:1;height:auto;object-fit:cover;border-radius:50%}
 .person-portrait[data-double=true]{font-size:26px}
 .profile-pencil{position:absolute;bottom:0;right:0;display:grid;place-items:center;border-radius:50%;background:var(--surface);color:var(--ink);box-shadow:var(--soft),var(--photo);width:28px;height:28px;--od-icon-size:14px}
