@@ -452,12 +452,11 @@ export function MapView(props: Props) {
         {chips && (
           <div className="map-chips" role="toolbar" aria-label="Filter places">
             <button type="button" className="map-chip" id="mapFilters" aria-label={'All filters' + (activeCount ? ', ' + activeCount + ' on' : '')} onClick={props.onFilters}>
-              <Icon name="sliders" />Filters{activeCount > 0 && <span className="map-chip-count">{activeCount}</span>}
+              <Icon name="sliders" />{activeCount > 0 && <span className="map-chip-count">{activeCount}</span>}
             </button>
             {(['Eat', 'Do', 'See'] as const).map(k => (
               <button key={k} type="button" className="map-chip" aria-pressed={f.kind === k} onClick={() => props.onSetFilters({ ...f, kind: f.kind === k ? 'All' : k })}>{k}</button>
             ))}
-            <button type="button" className="map-chip" aria-pressed={f.deals} onClick={() => props.onSetFilters({ ...f, deals: !f.deals })}><Icon name="tag" />Deals</button>
             <button type="button" className="map-chip" aria-pressed={f.liked} onClick={() => props.onSetFilters({ ...f, liked: !f.liked })}><Icon name="heart" />Liked</button>
           </div>
         )}
