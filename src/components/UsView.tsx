@@ -3,7 +3,8 @@ import { Icon } from './Icon';
 import { Photo } from './bits';
 import { MemoryImage, Stars } from './MemorySheets';
 import { mapStyle } from '../map/style';
-import { money, people, type Note, type Place, type Profile } from '../data/places';
+import { money, people, type Note, type Person, type Place, type Profile } from '../data/places';
+import { moodLabel, since } from '../data/moods';
 import {
   anniversaryInfo, compactPartner, dayText, hkDay, isOuting, memories, orderEvents, photoUrl, shortDate, smallPhoto, showDate, timeLeft,
   upcomingDates, type CalEvent,
@@ -13,6 +14,27 @@ export function Face({ person }: { person: Profile }) {
   return person.photo ? <img className="od-media od-media-cover" src={smallPhoto(photoUrl(person.photo))} alt="" /> : <>{person.initial}</>;
 }
 
+/** One of us on the mood card: photo with the mood emoji, name, a few words and when. Tap your own to change it. */
+function MoodFace({ who, onMood }: { who: Person; onMood?: () => void }) {
+  const p = people[who], m = p.mood, label = m ? moodLabel(m.emoji) : '';
+  const face = (
+    <>
+      <span className="mood-photo" data-double={Array.from(p.initial).length > 1}><Face person={p} /></span>
+      {(m || onMood) && <span className="mood-emoji" data-empty={!m}>{m ? m.emoji : <Icon name="plus" />}</span>}
+    </>
+  );
+  return (
+    <div className="mood-who" data-person={who}>
+      {onMood
+        ? <button type="button" className="mood-face" aria-label={m ? `Your mood: ${label}. Change it` : 'Set your mood'} onClick={onMood}>{face}</button>
+        : <span className="mood-face" role="img" aria-label={m ? `${p.name}’s mood: ${label}` : p.name}>{face}</span>}
+      <b className="mood-name od-truncate">{onMood ? 'You' : p.name}</b>
+      <span className="mood-note od-clamp-2">{m ? m.note || label : onMood ? 'How are you feeling?' : 'No mood yet'}</span>
+      {m && <span className="mood-ago">{since(m.at)}</span>}
+    </div>
+  );
+}
+
 interface Props {
   places: Place[];
   events: CalEvent[];
@@ -20,6 +42,7 @@ interface Props {
   anniversary: string;
   theme: 'light' | 'dark';
   onSettings: () => void;
+  onMood: () => void;
   onPlanDate: () => void;
   onOpenPlace: (p: Place, dateId?: string) => void;
   onJumpDate: (e: CalEvent) => void;
@@ -52,11 +75,14 @@ export function UsView(props: Props) {
           <h1>Us</h1>
           {anniversary && <span className="us-anniversary">{anniversaryInfo(anniversary).elapsed} together</span>}
         </div>
-        <button type="button" id="openSettings" className="us-pair" aria-label={'Profile and settings for ' + people.me.name + ' and ' + people.partner.name} onClick={props.onSettings}>
-          {[people.me, people.partner].map(p => <i key={p.key} data-double={Array.from(p.initial).length > 1}><Face person={p} /></i>)}
-          <b><Icon name="heart" /></b>
-        </button>
+        <button type="button" id="openSettings" className="round" aria-label="Profiles and settings" onClick={props.onSettings}><Icon name="settings" /></button>
       </header>
+
+      <section className="mood-card" aria-label="How we’re feeling">
+        <MoodFace who="me" onMood={props.onMood} />
+        <b className="mood-heart" aria-hidden="true"><Icon name="heart" /></b>
+        <MoodFace who="partner" />
+      </section>
 
       {next ? <DateHero e={next} place={byId(next.place)} {...props} /> : (
         <button className="inspire od-row" type="button" id="chooseDate" onClick={props.onPlanDate}>

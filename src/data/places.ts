@@ -1,3 +1,4 @@
+import type { Mood } from './moods';
 // App-side place model. Rows come from the API (src/data/api.ts).
 export type Person = 'me' | 'partner';
 export type Kind = 'Eat' | 'Do' | 'See';
@@ -35,7 +36,7 @@ export interface Place {
 export interface Note { id?: number; placeId: string; who: Person; text: string; at?: string }
 
 // Filled in from the API at start-up (display names live in the database).
-export interface Profile { initial: string; name: string; photo: string | null; key: string }
+export interface Profile { initial: string; name: string; photo: string | null; key: string; mood?: Mood | null }
 export const people: Record<Person, Profile> = {
   me: { initial: 'J', name: 'Jonathan', photo: null, key: 'jonathan' },
   partner: { initial: 'P', name: 'Partner', photo: null, key: 'partner' },

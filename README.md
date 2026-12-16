@@ -13,7 +13,7 @@ Design source: `design/prototype.html` (Open Design export) and brief: `design/b
 - **Places**: cards, search, filters (area, budget, status, expiring soon, activity, mood, deals, liked), add a place, "ends soon" badge
 - **Map**: pins and clusters; place detail with hearts, status, notes, plan a date, mark as visited, view memory
 - **Calendar**: shared month view (you, partner, together), multi-day bands, day agenda; whole-day plans (no times) picked with a range calendar, hold and drag to reorder a day
-- **Us**: next date, favourites, memories timeline with photos and ratings, "Our Hong Kong" map of visits, milestones, recent notes
+- **Us**: our two faces with today's mood (tap yours to share one; `POST /api/mood`), next date, favourites, memories timeline with photos and ratings, "Our Hong Kong" map of visits, milestones, recent notes
 - **Settings**: both profiles (name, initials, photo), anniversary countdown, light/dark/system
 - **Feels native**: swipe from the left edge (or the phone's back) closes the top screen; drag/flick the place panel, the day panel and sheets; swipe months; pull to refresh; screen transitions
 
@@ -53,7 +53,7 @@ Photos are resized on the phone, converted to WebP by the private Worker
 
 ## Data
 D1 database `twopins` (schema `migrations/`, seed `seed/seed.sql`: the 3 real places from the brief).
-Tables: `users`, `places`, `saves`, `hearts`, `comments`, `events` (calendar entries and memories), `photos`, `settings`. Photo files are in R2 under their photo id; the `photos` table keeps who added each one. Lists and cards load a 512 px copy (`small/<id>`, `?size=small`), and the app keeps photos on the phone after the first load.
+Tables: `users`, `places`, `saves`, `hearts`, `comments`, `events` (calendar entries and memories), `photos`, `moods` (every mood check-in; the latest per person is shown), `settings`. Photo files are in R2 under their photo id; the `photos` table keeps who added each one. Lists and cards load a 512 px copy (`small/<id>`, `?size=small`), and the app keeps photos on the phone after the first load.
 
 ## Muse API
 

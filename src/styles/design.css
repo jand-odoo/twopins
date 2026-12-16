@@ -114,8 +114,8 @@ i[data-icon],span[data-icon]{display:inline-flex;align-items:center;justify-cont
 .brand-name{display:block;padding-top:var(--baseline)}
 :root:not([data-theme="dark"]) .brand-name{color:#0a0a0b}
 .header-tools{gap:8px}
-#theme:before,#askMuse:before,#add:before,#refine:before{content:"";position:absolute;inset:var(--control-inset);z-index:-1;background:var(--control);border-radius:var(--pill);box-shadow:var(--soft)}
-#theme,#askMuse,#add,#refine{position:relative;isolation:isolate;background:none;box-shadow:none;--od-icon-size:18px}
+#theme:before,#askMuse:before,#openSettings:before,#add:before,#refine:before{content:"";position:absolute;inset:var(--control-inset);z-index:-1;background:var(--control);border-radius:var(--pill);box-shadow:var(--soft)}
+#theme,#askMuse,#openSettings,#add,#refine{position:relative;isolation:isolate;background:none;box-shadow:none;--od-icon-size:18px}
 #add:before{background:var(--button-face);box-shadow:var(--button-shadow)}
 .round{width:44px;height:44px;border-radius:50%;background:var(--control);box-shadow:var(--soft);--od-icon-size:21px}
 .primary{background:var(--button-face);color:var(--white);box-shadow:var(--button-shadow)}
@@ -613,9 +613,6 @@ p{font-size:var(--regular);line-height:1.5}
 .theme-screen i:last-child b:first-child{background:var(--mini-button);opacity:1}
 [data-appearance=system] .night{clip-path:inset(0 0 0 50%)}
 #localPrivacy .pref-glyph{background:var(--well);color:var(--ink);--od-icon-size:19px}
-#openSettings{min-height:44px;gap:0;border-radius:var(--pill)}
-#openSettings b{bottom:1px}
-#openSettings i[data-double=true]{font-size:11px}
 .saved-initial[data-double=true]{font-size:9px;letter-spacing:-.04em}
 .us-anniversary{display:block;margin-top:2px;color:var(--jam);font-weight:580}
 .profile-form .od-field{gap:6px}
@@ -642,3 +639,28 @@ p{font-size:var(--regular);line-height:1.5}
 #settings .pref-glyph{flex:none}
 #settings .pref-row:focus-visible,.profile-form .choose:focus-visible{outline-offset:2px}
 
+
+/* Us: our two faces with today's mood. Tap your own to change it. */
+.mood-card{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:start;margin:0 0 18px;padding:20px 8px 18px;background:var(--surface);box-shadow:var(--soft);border-radius:var(--radius)}
+.mood-who{display:grid;justify-items:center;text-align:center;gap:3px;min-width:0;padding:0 6px}
+.mood-face{position:relative;display:block;width:80px;height:80px;margin-bottom:6px;padding:0;border:0;background:none;border-radius:50%}
+button.mood-face{cursor:pointer;transition:transform .15s var(--bounce,ease)}
+button.mood-face:active{transform:scale(.94)}
+.mood-photo{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;overflow:clip;font-size:30px;font-weight:680;color:#fff;
+  background:linear-gradient(140deg,var(--who),color-mix(in srgb,var(--who) 62%,#fff));box-shadow:0 0 0 3px var(--surface),0 6px 18px color-mix(in srgb,var(--who) 30%,transparent)}
+.mood-photo[data-double=true]{font-size:24px}
+.mood-photo img{display:block;width:100%;height:100%;object-fit:cover}
+.mood-emoji{position:absolute;right:-5px;bottom:-5px;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--surface);font-size:19px;line-height:1;box-shadow:0 3px 10px rgb(0 0 0 / .16)}
+.mood-emoji[data-empty=true]{color:var(--jam);--od-icon-size:16px;box-shadow:0 3px 10px rgb(0 0 0 / .12),inset 0 0 0 1.5px color-mix(in srgb,var(--jam) 35%,transparent)}
+.mood-name{max-width:100%;font-size:var(--label);font-weight:650}
+.mood-note{max-width:100%;font-size:var(--small);color:color-mix(in srgb,var(--ink) 72%,transparent);line-height:1.3;overflow-wrap:anywhere}
+.mood-ago{font-size:11px;color:var(--muted)}
+.mood-heart{align-self:start;margin-top:30px;color:var(--pin-red,var(--jam));--od-icon-size:16px}
+.mood-heart .od-icon{fill:currentColor}
+.mood-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.mood-pick{display:grid;justify-items:center;gap:4px;padding:10px 2px 8px;border-radius:16px;background:var(--well);font-size:11.5px;font-weight:560;color:var(--ink);transition:transform .12s,background .15s,box-shadow .15s}
+.mood-pick span{font-size:28px;line-height:1}
+.mood-pick:active{transform:scale(.94)}
+.mood-pick[aria-checked=true]{background:var(--blush);color:var(--jam);box-shadow:inset 0 0 0 2px var(--jam)}
+.mood-words{margin-top:16px}
+[data-theme=dark] .mood-photo{color:color-mix(in srgb,var(--who) 30%,#0b0b10)}

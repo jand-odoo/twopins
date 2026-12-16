@@ -11,12 +11,13 @@ import { EventEditor } from './components/EventEditor';
 import { MemoryEditor, ReadMemory } from './components/MemorySheets';
 import { UsView } from './components/UsView';
 import { AnniversaryEditor, PrivacySheet, ProfileEditor, SettingsView, type Appearance } from './components/SettingsView';
-import { initialFilters, selectPlaces, type Filters, type Note, type Person, type Place } from './data/places';
+import { initialFilters, people, selectPlaces, type Filters, type Note, type Person, type Place } from './data/places';
 import { dayText, hkDay, memories, type CalEvent, type Memory, type Owner } from './data/days';
 import { api, ApiError, load } from './data/api';
 import { useLocation } from './data/location';
 import { animate, useBackStack } from './data/motion';
 import { PhotoViewer } from './components/PhotoViewer';
+import { MoodSheet } from './components/MoodSheet';
 import { EdgeBack } from './components/EdgeBack';
 import { Dock } from './components/Dock';
 
@@ -33,7 +34,8 @@ type SheetState =
   | { kind: 'read'; entry: CalEvent }
   | { kind: 'profile'; who: Person }
   | { kind: 'anniversary' }
-  | { kind: 'privacy' };
+  | { kind: 'privacy' }
+  | { kind: 'mood' };
 
 const themeKey = 'two-pins.theme';
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
@@ -283,6 +285,7 @@ export default function App() {
         {tab === 'us' && !settingsOpen && (
           <UsView places={places} events={events} notes={notes} anniversary={anniversary} theme={theme}
             onSettings={() => openSettings(true)}
+            onMood={() => setSheet({ kind: 'mood' })}
             onPlanDate={() => planDate()}
             onOpenPlace={(p, dateId) => openPlace(p, dateId ?? null)}
             onJumpDate={e => animate(() => { setCalDay(e.start); setTab('calendar'); }, 'tab')}
@@ -394,6 +397,10 @@ export default function App() {
           onSave={async v => { await api.saveAnniversary(v); await refresh(); closeSheet(); announce(v ? 'Changes saved' : 'Anniversary removed'); }} />
       )}
       {sheet?.kind === 'privacy' && <PrivacySheet onClose={closeSheet} />}
+      {sheet?.kind === 'mood' && (
+        <MoodSheet current={people.me.mood ?? null} onClose={closeSheet}
+          onSave={async (emoji, note) => { await api.setMood(emoji, note); await refresh(); closeSheet(); announce('Mood shared'); }} />
+      )}
       {viewing && <PhotoViewer place={viewing.place} closing={viewing.closing} thumb={() => document.querySelector('.mini-open')} onClose={() => setViewing(null)} />}
     </main>
   );

@@ -18,6 +18,8 @@ const readJson = async (request: Request) => {
 };
 /** SQL for "after everything already on that day" (binds the day). */
 const lastOnDay = '(SELECT COALESCE(MAX(position), 0) + 1 FROM events WHERE start_day = ?)';
+// The moods you can pick on the Us tab (same list as src/data/moods.ts).
+const MOODS = ['🥰', '😊', '😌', '🤩', '🤗', '🥺', '😴', '😐', '😫', '😢', '😤', '🤒'];
 const exists = (db: D1Database, table: 'places' | 'events' | 'photos', id: string) => db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).bind(id).first();
 const newId = (prefix: string) => prefix + '-' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
 const now = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -158,7 +160,7 @@ async function muse(request: Request, env: Env, path: string): Promise<Response>
 // ---------------------------------------------------------------- App
 
 async function everything(db: D1Database) {
-  const [users, places, saves, hearts, comments, events, settings] = await db.batch([
+  const [users, places, saves, hearts, comments, events, settings, moods] = await db.batch([
     db.prepare('SELECT key, display_name, initial, photo FROM users ORDER BY key'),
     db.prepare("SELECT * FROM places WHERE collection = 'places' ORDER BY created_at DESC"),
     db.prepare('SELECT place_id, user_key FROM saves'),
@@ -166,10 +168,11 @@ async function everything(db: D1Database) {
     db.prepare('SELECT id, place_id, user_key, body, created_at FROM comments ORDER BY created_at'),
     db.prepare('SELECT * FROM events ORDER BY start_day, position, created_at'),
     db.prepare('SELECT key, value FROM settings'),
+    db.prepare('SELECT user_key, emoji, note, created_at FROM moods m WHERE id = (SELECT MAX(id) FROM moods WHERE user_key = m.user_key)'),
   ]);
   return {
     users: users.results, places: places.results, saves: saves.results, hearts: hearts.results, comments: comments.results,
-    events: events.results, settings: Object.fromEntries((settings.results as { key: string; value: string }[]).map(s => [s.key, s.value])),
+    events: events.results, moods: moods.results, settings: Object.fromEntries((settings.results as { key: string; value: string }[]).map(s => [s.key, s.value])),
   };
 }
 
@@ -179,6 +182,18 @@ async function app(request: Request, env: Env, path: string, me: User): Promise<
 
   // GET /api/bootstrap -> everything the app shows, plus who "me" is.
   if (method === 'GET' && path === 'bootstrap') return reply({ me: me.key, today: hkToday(), ...(await everything(db)) });
+
+  // POST /api/mood {emoji, note?} -> how I'm feeling now (one of MOODS, note up to 80 characters).
+  if (method === 'POST' && path === 'mood') {
+    const body = await readJson(request);
+    if (!body) return fail(400, 'Send a JSON object');
+    const emoji = typeof body.emoji === 'string' ? body.emoji : '';
+    if (!MOODS.includes(emoji)) return fail(400, 'emoji must be one of ' + MOODS.join(' '));
+    const note = typeof body.note === 'string' ? body.note.trim().replace(/\s+/g, ' ') : '';
+    if (note.length > 80) return fail(400, 'note must be at most 80 characters');
+    await db.prepare('INSERT INTO moods (user_key, emoji, note) VALUES (?, ?, ?)').bind(me.key, emoji, note || null).run();
+    return reply({ ok: true }, 201);
+  }
 
   // POST /api/places -> add a place by hand.
   if (method === 'POST' && path === 'places') {

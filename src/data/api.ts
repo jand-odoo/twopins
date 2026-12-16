@@ -23,6 +23,7 @@ interface Bootstrap {
   hearts: { place_id: string; user_key: string }[];
   comments: { id: number; place_id: string; user_key: string; body: string; created_at: string }[];
   events: EventRow[];
+  moods: { user_key: string; emoji: string; note: string | null; created_at: string }[];
   settings: { anniversary?: string };
 }
 
@@ -59,7 +60,10 @@ export async function load(): Promise<Loaded> {
   meKey = b.me;
   people.partner.key = b.users.find(u => u.key !== b.me)?.key ?? 'partner';
   people.me.key = b.me;
-  for (const u of b.users) Object.assign(people[who(u.key)], { name: u.display_name, initial: u.initial, photo: u.photo });
+  for (const u of b.users) {
+    const m = b.moods?.find(x => x.user_key === u.key);
+    Object.assign(people[who(u.key)], { name: u.display_name, initial: u.initial, photo: u.photo, mood: m ? { emoji: m.emoji, note: m.note ?? '', at: m.created_at } : null });
+  }
   const by = (list: { place_id: string; user_key: string }[], id: string) => list.filter(x => x.place_id === id).map(x => who(x.user_key));
   const places = b.places.map((r): Place => {
     const hearts = by(b.hearts, r.id);
@@ -109,6 +113,7 @@ export const api = {
   saveEvent: (e: CalEvent) => call('PATCH', `events/${enc(e.id)}`, eventBody(e)),
   removeEvent: (id: string) => call('DELETE', `events/${enc(id)}`),
   orderEvents: (ids: string[]) => call('PUT', 'events/order', { ids }),
+  setMood: (emoji: string, note: string) => call('POST', 'mood', { emoji, note }),
   askMuse: () => call<MuseRefresh>('POST', 'refresh-request'),
   museRefresh: () => call<MuseRefresh>('GET', 'refresh-request'),
   saveMemory: (id: string, m: Memory) => call('PUT', `events/${enc(id)}/memory`, memoryBody(m)),
