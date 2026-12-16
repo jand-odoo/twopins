@@ -32,14 +32,18 @@ export class ApiError extends Error {
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown, timeout = 0): Promise<T> {
   const raw = body instanceof Blob;
+  // iOS sometimes leaves a request hanging forever after a restart or a network switch: give up after `timeout` ms.
+  const stop = new AbortController();
+  const timer = timeout ? setTimeout(() => stop.abort(), timeout) : 0;
   const res = await fetch('/api/' + path, {
-    method, credentials: 'include',
+    method, credentials: 'include', signal: stop.signal,
     headers: raw ? { 'content-type': body.type } : body ? { 'content-type': 'application/json' } : undefined,
     body: raw ? body : body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
+  clearTimeout(timer);
   if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error || 'Request failed');
   return data as T;
 }
@@ -56,7 +60,7 @@ const ownerKey = (o: Owner) => (o === 'both' ? 'both' : keyOf(o));
 export interface Loaded { places: Place[]; notes: Note[]; events: CalEvent[]; anniversary: string }
 
 export async function load(): Promise<Loaded> {
-  const b = await call<Bootstrap>('GET', 'bootstrap');
+  const b = await call<Bootstrap>('GET', 'bootstrap', undefined, 12_000);
   meKey = b.me;
   // Colours stay with each person on both phones: users come sorted by key, and the first one is green.
   document.documentElement.toggleAttribute('data-swap', !!b.users.length && b.users[0].key !== b.me);

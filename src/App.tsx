@@ -99,11 +99,13 @@ export default function App() {
       setPlaces(data.places); setNotes(data.notes); setEvents(data.events); setAnniversary(data.anniversary); setStatus('ready');
       return data;
     } catch (e) {
-      setStatus({ error: e instanceof ApiError && e.status === 403 ? 'This account isn’t on the list for Two Pins.'
-        : e instanceof ApiError && e.status === 401 ? 'Please sign in again.' : 'Couldn’t load your places. Check your connection and try again.' });
+      const error = e instanceof ApiError && e.status === 403 ? 'This account isn’t on the list for Two Pins.'
+        : e instanceof ApiError && e.status === 401 ? 'Please sign in again.' : 'Couldn’t load your places. Check your connection and try again.';
+      // Already open? Keep showing what we have and just say so; only the first load shows the error screen.
+      setStatus(s => { if (s === 'ready') { announce('Couldn’t refresh. Check your connection.'); return s; } return { error }; });
       return null;
     }
-  }, []);
+  }, [announce]);
 
   // "Ask Muse": flag a sweep of the reels inbox, then check every 15 s (up to 2 min) until Muse says it's done.
   // On a timeout we just stop quietly: the 3-hourly sweep will pick things up anyway.
@@ -258,6 +260,7 @@ export default function App() {
 
   return (
     <main className="phone-content">
+      {status === 'loading' && <section className="boot" aria-label="Loading Two Pins"><img src="/favicon.svg" alt="" /></section>}
       {typeof status === 'object' && (
         <section className="placeholder">
           <Icon name="pin" />

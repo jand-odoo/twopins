@@ -33,9 +33,44 @@
         } catch (e) {}
       })();
     </script>
+    <style>
+      /* Loading screen. Lives here (not in the app's CSS) so it shows even if the app's files fail. */
+      .boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center;
+        padding: 0 32px 80px; background: var(--paper, #f7f7f9); color: var(--muted, #66666f); font: 500 15px/1.4 -apple-system, system-ui, sans-serif; }
+      [data-theme=dark] .boot { background: var(--paper, #0e0e11); color: var(--muted, #b4b4bd); }
+      .boot img { width: 64px; height: 64px; border-radius: 15px; animation: boot-breathe 1.6s ease-in-out infinite; }
+      .boot p { margin: 0; }
+      .boot-detail { font-size: 12px; opacity: .7; max-width: 300px; overflow-wrap: anywhere; }
+      .boot-stuck { display: grid; gap: 12px; justify-items: center; margin-top: 10px; }
+      .boot-stuck[hidden] { display: none; }
+      .boot button { font: inherit; font-weight: 600; color: #fff; background: #d92d52; border: 0; border-radius: 999px; padding: 11px 22px; }
+      .boot button.quiet { color: inherit; background: none; padding: 4px; text-decoration: underline; }
+      @keyframes boot-breathe { 50% { opacity: .55; transform: scale(.96); } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <section class="boot" aria-label="Loading Two Pins">
+        <img src="/favicon.svg" alt="" />
+        <div class="boot-stuck" hidden>
+          <p>This is taking longer than usual.</p>
+          <button type="button" onclick="twopinsReset()">Reset app</button>
+        </div>
+      </section>
+    </div>
+    <script>
+      // If the app's code never starts (a broken saved copy), offer a clean reload after 8 s.
+      // "Reset app" forgets the saved copy (not your data: that lives on the server) and loads fresh.
+      window.twopinsReset = async function () {
+        try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch (e) {}
+        try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
+        location.reload();
+      };
+      setTimeout(function () {
+        if (window.twopinsStarted) return;
+        var el = document.querySelector('.boot-stuck'); if (el) el.hidden = false;
+      }, 8000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
