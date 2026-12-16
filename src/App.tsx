@@ -64,7 +64,7 @@ export default function App() {
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [appearance, setAppearance] = useState(initialAppearance);
   const [systemDark, setSystemDark] = useState(darkQuery.matches);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState<{ msg: string; n: number; out?: boolean } | null>(null);
   const toastTimer = useRef<number>(undefined);
   const [warm, setWarm] = useState(false);
   const geo = useLocation();
@@ -88,10 +88,14 @@ export default function App() {
   }, [theme]);
   useEffect(() => { try { localStorage.setItem(themeKey, appearance); } catch { /* ignore */ } }, [appearance]);
 
+  // A short message above the dock. Each new one pops in; it fades away after a moment.
   const announce = useCallback((msg: string) => {
     clearTimeout(toastTimer.current);
-    setToast(msg);
-    toastTimer.current = window.setTimeout(() => setToast(''), 2400);
+    setToast(t => ({ msg, n: (t?.n ?? 0) + 1 }));
+    toastTimer.current = window.setTimeout(() => {
+      setToast(t => t && { ...t, out: true });
+      toastTimer.current = window.setTimeout(() => setToast(null), 200);
+    }, 2400);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -161,7 +165,7 @@ export default function App() {
       return;
     }
     animate(() => {
-      setSelectedId(null); setActiveDate(null); setToast('');
+      setSelectedId(null); setActiveDate(null); setToast(null);
       if (next !== 'map') setVisitsMap(false);
       if (next === 'us' && settingsOpen) { setSettingsOpen(false); return; }
       setSettingsOpen(false);
@@ -171,7 +175,7 @@ export default function App() {
   }
   function openPlace(p: Place, dateId: string | null = null) {
     animate(() => {
-      setToast(''); setSheet(null);
+      setToast(null); setSheet(null);
       setActiveDate(dateId);
       setSelectedId(p.id);
     }, 'open-place');
@@ -362,7 +366,7 @@ export default function App() {
       </div>}
       {status === 'ready' && <PullToRefresh onRefresh={refresh} disabled={!!sheet || !!selected} />}
       {status === 'ready' && <EdgeBack enabled={depth > 0} />}
-      {toast && <div role="status" aria-live="polite" id="toast">{toast}</div>}
+      {toast && <div key={toast.n} role="status" aria-live="polite" id="toast" className={toast.out ? 'out' : undefined}>{toast.msg}</div>}
 
       {sheet?.kind === 'filters' && (
         <FilterSheet anchor={sheet.anchor} places={places} filters={filters} query={query}

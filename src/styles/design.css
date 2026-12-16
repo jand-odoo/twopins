@@ -198,9 +198,11 @@ p{font-size:var(--regular);line-height:1.5}
 .dealnote{background:#fff8d6;color:var(--ticket)}
 .price{font-weight:800;font-size:20px;letter-spacing:-.04em}
 #toast{position:absolute;bottom:calc(var(--phone-safe-bottom) + 80px);left:var(--space);right:var(--space);width:fit-content;max-width:calc(100% - 2 * var(--space));margin:auto;z-index:3;background:var(--ink);color:var(--surface);box-shadow:var(--lift);padding:12px 20px;text-align:center;border-radius:20px;font-size:var(--label);font-weight:650;pointer-events:none;animation:up var(--fast) ease-out}
+#toast.out{animation:toast-out .2s var(--ease-in) forwards}
 .empty-photo{background:var(--blush);display:grid;place-items:center;aspect-ratio:1.16;color:var(--jam);--od-icon-size:48px}
 @keyframes fade{from{opacity:0}}
 @keyframes up{from{opacity:0;transform:translateY(16px)}}
+@keyframes toast-out{to{opacity:0;transform:translateY(8px)}}
 @keyframes beat{40%{transform:scale(1.24)}}
 @media(hover:hover){
  .open:hover .od-media{transform:scale(1.04)}

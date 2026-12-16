@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from './Icon';
 import { Initials, Photo, savedText } from './bits';
 import { daysLeft, expiringSoon, initialFilters, money, type Filters, type Place } from '../data/places';
+import { EASE_OUT, reducedMotion } from '../data/motion';
 
 // Badge text: the deal, plus how long is left once an offer is ending within 14 days.
 function endsLabel(p: Place) {
@@ -42,7 +43,7 @@ export function PlacesView(p: Props) {
   const archivedView = p.filters.status === 'Archived';
   // Hold a card to tidy up, like the iPhone home screen: cards wiggle and get a − to archive.
   const [editing, setEditing] = useState(false);
-  const [leaving, setLeaving] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState<string[]>([]);
   const [confirm, setConfirm] = useState<string | null>(null);
   const grid = useRef<HTMLElement>(null);
   const live = useRef({ editing, archivedView });
@@ -97,10 +98,37 @@ export function PlacesView(p: Props) {
     return () => clearTimeout(t);
   }, [confirm]);
 
-  const archive = (place: Place) => {
-    setLeaving(place.id);
-    setTimeout(() => { setLeaving(null); p.onArchive(place); }, 220);
+  // Taking a card away (archive, restore, delete): it shrinks out, then the others glide into the gap.
+  // Quick taps on several cards chain: each glide starts from where the card is on screen right now.
+  const glideFrom = useRef<Map<string, [number, number]> | null>(null);
+  const spots = () => {
+    const at = grid.current?.getBoundingClientRect();
+    return new Map([...grid.current?.querySelectorAll<HTMLElement>('.place') ?? []].map(card => {
+      const r = card.getBoundingClientRect();
+      return [card.dataset.id!, [r.left + r.width / 2 - at!.left, r.top + r.height / 2 - at!.top] as [number, number]];
+    }));
   };
+  const remove = (place: Place, done: (place: Place) => void) => {
+    setLeaving(l => [...l, place.id]);
+    setTimeout(() => {
+      glideFrom.current = spots();
+      setLeaving(l => l.filter(id => id !== place.id));
+      done(place);
+    }, reducedMotion() ? 0 : 220);
+  };
+  useLayoutEffect(() => {
+    const from = glideFrom.current;
+    glideFrom.current = null;
+    if (!from || reducedMotion()) return;
+    const cards = [...grid.current?.querySelectorAll<HTMLElement>('.place') ?? []];
+    for (const card of cards) for (const a of card.getAnimations()) if (a.id === 'glide') a.cancel();
+    const to = spots();
+    for (const card of cards) {
+      const a = from.get(card.dataset.id!), b = to.get(card.dataset.id!);
+      if (a && b && (a[0] !== b[0] || a[1] !== b[1]))
+        card.animate([{ transform: `translate(${a[0] - b[0]}px,${a[1] - b[1]}px)` }, { transform: 'none' }], { id: 'glide', duration: 380, easing: EASE_OUT });
+    }
+  }, [p.shown]);
 
   return (
     <div className="od-scroll" id="browse">
@@ -147,9 +175,9 @@ export function PlacesView(p: Props) {
         <section className={'od-grid' + (editing ? ' editing' : '')} id="places" ref={grid} aria-label={archivedView ? 'Archived places' : 'Saved places'}
           onClick={e => { if (editing && !(e.target as HTMLElement).closest('.archive-badge')) stopEditing(); }}>
           {p.shown.map((place, i) => (
-            <article className={'place' + (leaving === place.id ? ' leaving' : '')} key={place.id} style={{ '--i': i % 4 } as CSSProperties}>
+            <article className={'place' + (leaving.includes(place.id) ? ' leaving' : '')} key={place.id} data-id={place.id} style={{ '--i': i % 4 } as CSSProperties}>
               {editing && (
-                <button type="button" className="archive-badge" aria-label={'Archive ' + place.name} onClick={e => { e.stopPropagation(); archive(place); }}>
+                <button type="button" className="archive-badge" aria-label={'Archive ' + place.name} onClick={e => { e.stopPropagation(); remove(place, p.onArchive); }}>
                   <Icon name="minus" />
                 </button>
               )}
@@ -176,12 +204,12 @@ export function PlacesView(p: Props) {
               )}
               {archivedView && (
                 <>
-                  <button type="button" className="corner-btn restore" aria-label={'Restore ' + place.name} title="Restore" onClick={() => p.onRestore(place)}>
+                  <button type="button" className="corner-btn restore" aria-label={'Restore ' + place.name} title="Restore" onClick={() => remove(place, p.onRestore)}>
                     <Icon name="restore" />
                   </button>
                   <button type="button" className={'corner-btn forever' + (confirm === place.id ? ' sure' : '')} title="Delete for good"
                     aria-label={confirm === place.id ? 'Tap again to delete ' + place.name + ' for good' : 'Delete ' + place.name}
-                    onClick={() => (confirm === place.id ? (setConfirm(null), p.onDeleteForever(place)) : (setConfirm(place.id), p.onHint('Tap the bin again to delete for good')))}>
+                    onClick={() => { if (confirm === place.id) { setConfirm(null); remove(place, p.onDeleteForever); } else { setConfirm(place.id); p.onHint('Tap the bin again to delete for good'); } }}>
                     <Icon name="trash" />
                   </button>
                 </>
