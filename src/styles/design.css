@@ -324,7 +324,7 @@ p{font-size:var(--regular);line-height:1.5}
 /* Two individual schedules and a shared calendar */
 :root{
  --my-color:#116b6a;--my-soft:#ddf3ee;--partner-color:#695199;--partner-soft:#ede7fa;
- --cal-space:16px;--cal-cell:50px;--cal-lane:16px;--cal-nav:calc(var(--phone-safe-bottom) + 80px);
+ --cal-space:16px;--cal-cell:50px;--cal-lane:20px;--cal-nav:calc(var(--phone-safe-bottom) + 80px);
  --cal-line:color-mix(in srgb,var(--line) 70%, transparent);
 }
 :root[data-theme=dark]{
@@ -364,7 +364,7 @@ p{font-size:var(--regular);line-height:1.5}
 [data-person=both] .mark,.mark[data-person=both]{background:none;transform:none;width:11px;height:11px;--od-icon-size:11px}
 .mark .od-icon{fill:currentColor;stroke-width:1.4}
 .indications .mark:not([data-person=both]){width:6px;height:6px}
-.trip-band{grid-row:var(--lane);pointer-events:none;color:var(--who);background:var(--wash);min-width:0;display:flex;align-items:center;height:calc(var(--cal-lane) - 1px);justify-content:center;font-size:11px;font-weight:640;line-height:1;letter-spacing:0;gap:4px;padding:0 6px;--od-icon-size:11px;z-index:1}
+.trip-band{grid-row:var(--lane);pointer-events:none;color:var(--who);background:var(--wash);min-width:0;display:flex;align-items:center;height:calc(var(--cal-lane) - 2px);justify-content:center;font-size:11px;font-weight:640;line-height:1.35;letter-spacing:0;gap:4px;padding:0 6px;--od-icon-size:11px;z-index:1}
 .trip-band.begin{margin-left:3px;border-radius:10px 0 0 10px}
 .trip-band.end{margin-right:3px;border-top-right-radius:10px;border-bottom-right-radius:10px}
 .trip-band .mark{width:5px;height:5px}
@@ -590,7 +590,7 @@ p{font-size:var(--regular);line-height:1.5}
 #relationshipDays{display:grid;grid-template-columns:1fr 1fr;margin:0 16px;border-top:1px solid var(--line);padding:16px 0}
 #relationshipDays .od-stat{gap:4px;text-align:center;align-content:start}
 #relationshipDays .od-stat+.od-stat{border-left:1px solid var(--line)}
-#relationshipDays b{font-size:clamp(18px,5vw,22px);font-weight:640;letter-spacing:-.04em}
+#relationshipDays b{font-size:clamp(16px,4.4vw,19px);line-height:1.2;font-weight:640;letter-spacing:-.03em;padding:0 10px;text-wrap:balance}
 #relationshipDays span,#storageLabel,.us-anniversary{color:var(--muted);font-size:var(--small);font-weight:500}
 #appearanceOptions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:16px 12px}
 .theme-option{border-radius:14px;display:grid;justify-items:center;gap:8px;padding:4px 0;font-size:var(--label);font-weight:550}

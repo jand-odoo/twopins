@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { nearest, project, rubber } from '../data/motion';
+import { dragSheet, nearest, project } from '../data/motion';
 import type { Map as MapLibre } from 'maplibre-gl';
 import { Icon } from './Icon';
 import { Initials, Photo, PlaceRow, savedText } from './bits';
@@ -73,11 +73,18 @@ export function MapView(props: Props) {
   const [atMax, setAtMax] = useState(false);
   const [tray, setTrayState] = useState(1);
   const [trayMax, setTrayMax] = useState(600);
-  const [deckH, setDeckH] = useState(0);
+  const [deckH, setDeckH] = useState(0);       // camera's bottom padding in the overview (deck height, capped)
+  const [deckMax, setDeckMax] = useState(600);
+  const [deckStop, setDeckStop] = useState(0);
+  const deckStopRef = useRef(0);
+  const deckPx = useRef(0);
+  const deckGripRef = useRef<HTMLDivElement>(null);
+  const deckListRef = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState('');
   const [askDelete, setAskDelete] = useState<string | null>(null); // id of the place awaiting confirmation
   const [deleting, setDeleting] = useState(false);
   const [noteToDelete, setNoteToDelete] = useState<number | null>(null);
+  const [credits, setCredits] = useState(false);
   const [groups, setGroups] = useState<Group[]>([]);
   const trayRef = useRef(1);          // current stop, for the gesture handlers
   const pxRef = useRef(0);            // tray height on screen right now
@@ -191,14 +198,71 @@ export function MapView(props: Props) {
   }, [visible, placeKey, ready, !!selected]);
   useEffect(() => { if (!selected && mapRef.current) mapRef.current.setPadding(pad(deckH)); }, [deckH]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The list under the overview map: its height becomes the camera's bottom padding.
+  // --- The list under the overview map is a card you slide up (peek, half, full), like the calendar's day panel.
+  function deckStops(): [number, number, number] {
+    const full = atlasRef.current?.clientHeight ?? 800;
+    const nav = document.querySelector<HTMLElement>('.nav-zone');
+    const dock = nav ? nav.offsetHeight - 20 : 84;   // the tab bar floats over the card's bottom
+    const grip = deckGripRef.current?.offsetHeight ?? 56;
+    const first = deckListRef.current?.firstElementChild as HTMLElement | null;
+    const peek = Math.round(grip + (first ? first.offsetHeight + 12 : 0) + dock);
+    const top = Math.max(peek, full - 116);
+    const list = deckListRef.current, last = list?.lastElementChild as HTMLElement | null;
+    const content = list && last ? Math.round(last.offsetTop + last.offsetHeight + parseFloat(getComputedStyle(list).paddingBottom)) : peek;
+    const half = Math.max(peek, Math.min(top, Math.round(full * 0.52), content));
+    return [peek, half, Math.max(half, Math.min(top, content))];
+  }
+  function placeDeck(px: number, animate: boolean) {
+    deckPx.current = px;
+    const deck = deckRef.current, stage = stageRef.current;
+    const max = deckStops()[2];
+    if (deck) {
+      deck.style.transition = animate ? `transform ${TRAY_MS}ms ${TRAY_EASE}` : 'none';
+      deck.style.transform = `translate3d(0,${Math.max(0, max - px)}px,0)`;
+    }
+    if (stage) {
+      stage.style.setProperty('--map-bottom', Math.min(px, max) + 'px');
+      stage.style.setProperty('--map-motion', animate ? TRAY_MS + 'ms' : '0ms');
+      stage.classList.toggle('cramped', (atlasRef.current?.clientHeight ?? 800) - px < 230);
+    }
+  }
+  function goDeck(n: number) {
+    const s = deckStops();
+    deckStopRef.current = n;
+    setDeckStop(n); setDeckMax(s[2]);
+    placeDeck(s[n], true);
+    if (n !== 2) deckListRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    const padBottom = Math.min(s[n], s[1]);
+    setDeckH(padBottom);
+    if (live.current.visible && mapRef.current) mapRef.current.easeTo({ padding: pad(padBottom), duration: TRAY_MS });
+  }
+  // Back from a place, a new filter, or a resize: put the card back on its stop.
   useLayoutEffect(() => {
-    const deck = deckRef.current;
-    if (!deck) return;
-    const ro = new ResizeObserver(() => setDeckH(deck.offsetHeight));
-    ro.observe(deck);
+    if (selected || !deckRef.current) return;
+    const fit = () => {
+      const s = deckStops();
+      setDeckMax(s[2]);
+      placeDeck(s[deckStopRef.current], false);
+      setDeckH(Math.min(s[deckStopRef.current], s[1]));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    if (atlasRef.current) ro.observe(atlasRef.current);
     return () => ro.disconnect();
-  }, [selected?.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, placeKey, !!props.visits, !!props.here]);
+  useEffect(() => {
+    const el = deckRef.current;
+    if (!el || selected) return;
+    return dragSheet(el, {
+      grip: '#deckGrip', list: () => deckListRef.current, open: () => deckStopRef.current === 2,
+      current: () => deckPx.current, stops: deckStops,
+      move: px => placeDeck(px, false),
+      release: (px, v) => { const s = deckStops(); goDeck(nearest(s, project(Math.min(px, s[2]), v))); },
+      cancel: () => goDeck(deckStopRef.current),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected]);
 
   // Tray stops, as in the prototype: peek, half, nearly full.
   function stops(): [number, number, number] {
@@ -268,14 +332,6 @@ export function MapView(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id]);
 
-  // Overview: the map's controls sit above the list.
-  useLayoutEffect(() => {
-    if (selected || !stageRef.current) return;
-    stageRef.current.style.setProperty('--map-bottom', deckH + 'px');
-    stageRef.current.style.setProperty('--map-motion', '0ms');
-    stageRef.current.classList.remove('cramped');
-  }, [selected, deckH]);
-
   const liveClose = useRef(props.onClosePlace);
   liveClose.current = props.onClosePlace;
   // Dragging the tray: from the grip, from anywhere while it isn't fully open, or down from the top
@@ -283,68 +339,17 @@ export function MapView(props: Props) {
   useEffect(() => {
     const el = detailRef.current;
     if (!el) return;
-    type Drag = { x: number; y: number; px: number; grip: boolean; mode: 0 | 1 | -1; trail: { y: number; t: number }[]; last: number };
-    let d: Drag | null = null;
-    const begin = (x: number, y: number, t: number, target: HTMLElement) => {
-      d = target.closest('input, textarea, select, #detailHeart') ? null
-        : { x, y, px: pxRef.current, grip: !!target.closest('#grip'), mode: 0, trail: [{ y, t }], last: pxRef.current };
-    };
-    const follow = (x: number, y: number, t: number, e: Event) => {
-      if (!d || d.mode === -1) return;
-      const dy = y - d.y, dx = x - d.x;
-      if (d.mode === 0) {
-        const atTop = (infoRef.current?.scrollTop ?? 0) <= 0;
-        if (atTop && dy > 0 && e.cancelable) e.preventDefault(); // keep a pull-down ours from the first move
-        if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
-        if (Math.abs(dx) > Math.abs(dy) || !(d.grip || trayRef.current < 2 || (atTop && dy > 0))) { d.mode = -1; return; }
-        d.mode = 1;
-        el.classList.add('dragging');
-      }
-      if (e.cancelable) e.preventDefault();
-      d.trail.push({ y, t });
-      if (d.trail.length > 6) d.trail.shift();
-      const s = stops();
-      let px = d.px - dy;
-      if (px > s[2]) px = s[2] + rubber(px - s[2]);
-      d.last = Math.max(0, px);
-      placeTray(d.last, false);
-    };
-    const finish = (cancelled: boolean) => {
-      const was = d;
-      d = null;
-      if (!was || was.mode !== 1) return;
-      el.classList.remove('dragging');
-      if (cancelled) return goTray(trayRef.current, false);
-      const a = was.trail[0], b = was.trail[was.trail.length - 1];
-      const v = b.t > a.t ? -(b.y - a.y) / (b.t - a.t) : 0; // px/ms, + = up
-      const s = stops();
-      if (was.last < s[0] - 48 || (trayRef.current === 0 && v < -0.7 && was.last < s[0])) { liveClose.current(); return; }
-      goTray(nearest(s, project(Math.min(was.last, s[2]), v)));
-    };
-    const ts = (e: TouchEvent) => { if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY, e.timeStamp, e.target as HTMLElement); else d = null; };
-    const tm = (e: TouchEvent) => follow(e.touches[0].clientX, e.touches[0].clientY, e.timeStamp, e);
-    const te = (e: TouchEvent) => finish(e.type === 'touchcancel');
-    // Mouse: only the grip drags (as on a desktop browser).
-    const pd = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse' || e.button !== 0 || !(e.target as HTMLElement).closest('#grip')) return;
-      begin(e.clientX, e.clientY, e.timeStamp, e.target as HTMLElement);
-      const mm = (m: PointerEvent) => follow(m.clientX, m.clientY, m.timeStamp, m);
-      const mu = () => { removeEventListener('pointermove', mm); removeEventListener('pointerup', mu); finish(false); };
-      addEventListener('pointermove', mm);
-      addEventListener('pointerup', mu);
-    };
-    el.addEventListener('touchstart', ts, { passive: true });
-    el.addEventListener('touchmove', tm, { passive: false });
-    el.addEventListener('touchend', te);
-    el.addEventListener('touchcancel', te);
-    el.addEventListener('pointerdown', pd);
-    return () => {
-      el.removeEventListener('touchstart', ts);
-      el.removeEventListener('touchmove', tm);
-      el.removeEventListener('touchend', te);
-      el.removeEventListener('touchcancel', te);
-      el.removeEventListener('pointerdown', pd);
-    };
+    return dragSheet(el, {
+      grip: '#grip', list: () => infoRef.current, open: () => trayRef.current === 2, ignore: '#detailHeart',
+      current: () => pxRef.current, stops,
+      move: px => placeTray(px, false),
+      release: (px, v) => {
+        const s = stops();
+        if (px < s[0] - 48 || (trayRef.current === 0 && v < -0.7 && px < s[0])) liveClose.current();
+        else goTray(nearest(s, project(Math.min(px, s[2]), v)));
+      },
+      cancel: () => goTray(trayRef.current, false),
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id]);
 
@@ -449,21 +454,30 @@ export function MapView(props: Props) {
           <button type="button" aria-label="Zoom in" disabled={atMax} onClick={() => map?.zoomIn({ duration: 260 })}><Icon name="plus" /></button>
           <button type="button" aria-label="Zoom out" disabled={atMin} onClick={() => map?.zoomOut({ duration: 260 })}><Icon name="minus" /></button>
         </div>
-        <div className="credits"><a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
+        {/* Map data credits are required by the licence; folded into a small ⓘ until tapped. */}
+        <div className={'credits' + (credits ? ' open' : '')}>
+          <button type="button" aria-label={credits ? 'Hide map credits' : 'Map credits'} aria-expanded={credits} onClick={() => setCredits(!credits)}><Icon name="info" /></button>
+          {credits && <span><a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></span>}
+        </div>
         {unmapped && <div id="unmapped"><Icon name="pin" /><strong>{selected.area}</strong><span>No exact pin saved</span></div>}
       </div>
 
       {!selected && (
-        <div id="mapDeck" ref={deckRef} aria-label="Places on this map">
-          {mapped(places).length ? (
-            <div className="od-rail nearby" key={props.here ? 'nearest' : 'all'}>
-              {deck.map(p => visits
-                ? <PlaceRow key={p.id} place={p} subtitle={visits.subtitle(p)} onOpen={() => visits.onPick(p)} />
-                : <PlaceRow key={p.id} place={p} subtitle={[away(p) != null && inHongKong(props.here!) ? distanceText(away(p)!) : '', p.area, money(p)].filter(Boolean).join(' · ')} onOpen={() => props.onOpen(p)} />)}
+        <div id="mapDeck" ref={deckRef} aria-label="Places on this map" data-stop={deckStop} style={{ height: deckMax }}>
+          <div id="deckGrip" ref={deckGripRef}>
+            <button type="button" className="deck-handle" aria-label={deckStop === 2 ? 'Lower the list' : 'Show more places'}
+              onClick={() => goDeck(deckStop === 2 ? 0 : deckStop + 1)}><span className="grip-line" /></button>
+            <div className="deck-title od-row">
+              <b>{visits ? 'Places we’ve been' : mapped(places).length === 1 ? '1 place' : mapped(places).length + ' places'}</b>
+              <span className="hint od-fill">{props.here && !visits && mapped(places).length > 1 ? 'Nearest first' : ''}</span>
             </div>
-          ) : (
-            <div className="map-empty"><b>{places.length ? 'No pins for these places' : 'No matching places'}</b><button className="choose" type="button" onClick={props.onClearFilters}>Clear filters</button></div>
-          )}
+          </div>
+          <div className="od-scroll" id="deckList" ref={deckListRef}>
+            {mapped(places).length ? deck.map(p => visits
+              ? <PlaceRow key={p.id} place={p} subtitle={visits.subtitle(p)} onOpen={() => visits.onPick(p)} />
+              : <PlaceRow key={p.id} place={p} subtitle={[away(p) != null && inHongKong(props.here!) ? distanceText(away(p)!) : '', p.area, money(p)].filter(Boolean).join(' · ')} onOpen={() => props.onOpen(p)} />)
+              : <div className="map-empty"><b>{places.length ? 'No pins for these places' : 'No matching places'}</b><button className="choose" type="button" onClick={props.onClearFilters}>Clear filters</button></div>}
+          </div>
         </div>
       )}
 

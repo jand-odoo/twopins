@@ -67,9 +67,22 @@ export function nextLinked(events: CalEvent[], placeId: string) {
 export const upcomingDates = (events: CalEvent[]) => events.filter(e => isOuting(e) && !e.memory && e.end >= hkDay()).sort(orderEvents);
 export const memories = (events: CalEvent[]) => events.filter(e => e.memory).sort((a, b) => orderEvents(b, a));
 
+/** Calendar span between two days as years, months and days, e.g. "1 year 3 months 5 days". */
+export function spanText(from: string, to: string) {
+  const [y1, m1, d1] = from.split('-').map(Number), [y2, m2, d2] = to.split('-').map(Number);
+  let months = (y2 - y1) * 12 + (m2 - m1);
+  if (d2 < d1) months--;
+  // Step whole months from `from` (clamping to month end), then count the days left.
+  const ay = y1 + Math.floor((m1 - 1 + months) / 12), am = ((m1 - 1 + months) % 12 + 12) % 12;
+  const anchor = new Date(Date.UTC(ay, am, Math.min(d1, new Date(Date.UTC(ay, am + 1, 0)).getUTCDate())));
+  const d = Math.round((Date.UTC(y2, m2 - 1, d2) - anchor.getTime()) / 864e5);
+  const part = (n: number, unit: string) => (n ? n + ' ' + unit + (n === 1 ? '' : 's') : '');
+  return [part(Math.floor(months / 12), 'year'), part(months % 12, 'month'), part(d, 'day')].filter(Boolean).join(' ') || '0 days';
+}
+
 export function timeLeft(e: CalEvent) {
-  const delta = daysBetween(hkDay(), e.start);
-  return delta < 0 ? 'Underway' : delta === 0 ? 'Today' : delta === 1 ? 'Tomorrow' : 'In ' + delta + ' days';
+  const today = hkDay(), delta = daysBetween(today, e.start);
+  return delta < 0 ? 'Underway' : delta === 0 ? 'Today' : delta === 1 ? 'Tomorrow' : 'In ' + spanText(today, e.start);
 }
 
 export function anniversaryInfo(since: string, today = hkDay()) {
@@ -79,8 +92,7 @@ export function anniversaryInfo(since: string, today = hkDay()) {
   let next = inYear(year);
   if (next < today || next === since) next = inYear(year + 1);
   const remaining = daysBetween(today, next);
-  const format = (n: number) => n.toLocaleString('en-HK') + (n === 1 ? ' day' : ' days');
-  return { elapsed: format(elapsed), remaining: remaining ? format(remaining) : 'Today', next };
+  return { elapsed: spanText(since, today), days: elapsed, remaining: remaining ? spanText(today, next) : 'Today', next };
 }
 
 export const photoUrl = (id: string) => '/api/photos/' + encodeURIComponent(id);

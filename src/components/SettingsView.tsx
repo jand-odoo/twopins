@@ -55,8 +55,8 @@ export function SettingsView({ anniversary, appearance, onAppearance, onBack, on
           </button>
           {stats && (
             <div id="relationshipDays">
-              <div className="od-stat"><b className="od-nowrap">{stats.elapsed}</b><span>Together</span></div>
-              <div className="od-stat"><b className="od-nowrap">{stats.remaining}</b><span>{stats.remaining === 'Today' ? 'Our anniversary' : 'Until anniversary'}</span></div>
+              <div className="od-stat"><b>{stats.elapsed}</b><span>Together</span></div>
+              <div className="od-stat"><b>{stats.remaining}</b><span>{stats.remaining === 'Today' ? 'Our anniversary' : 'Until anniversary'}</span></div>
             </div>
           )}
         </div>

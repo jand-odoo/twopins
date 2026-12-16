@@ -67,3 +67,77 @@ export const nearest = (stops: number[], px: number) =>
 
 /** Rubber-band resistance past an edge, like iOS. */
 export const rubber = (over: number) => Math.sign(over) * Math.pow(Math.abs(over), 0.7);
+
+export interface SheetDrag {
+  grip: string;                         // selector: dragging here always moves the sheet
+  list: () => HTMLElement | null;       // the sheet's scrolling content
+  open: () => boolean;                  // fully open: the list scrolls; pull down from its top to lower
+  current: () => number;                // sheet height now
+  stops: () => number[];                // snap heights, low to high
+  move: (px: number) => void;           // follow the finger
+  release: (px: number, velocity: number) => void; // velocity in px/ms, + = up
+  cancel: () => void;
+  ignore?: string;                      // selector: never start a drag here
+}
+
+/** Drag a bottom sheet by touch (anywhere unless it's fully open) or by mouse (grip only). Returns a cleanup. */
+export function dragSheet(el: HTMLElement, cfg: SheetDrag): () => void {
+  type D = { x: number; y: number; px: number; grip: boolean; mode: 0 | 1 | -1; trail: { y: number; t: number }[]; last: number };
+  let d: D | null = null;
+  const begin = (x: number, y: number, t: number, target: HTMLElement) => {
+    d = target.closest('input, textarea, select' + (cfg.ignore ? ', ' + cfg.ignore : '')) ? null
+      : { x, y, px: cfg.current(), grip: !!target.closest(cfg.grip), mode: 0, trail: [{ y, t }], last: cfg.current() };
+  };
+  const follow = (x: number, y: number, t: number, e: Event) => {
+    if (!d || d.mode === -1) return;
+    const dy = y - d.y, dx = x - d.x;
+    if (d.mode === 0) {
+      const atTop = (cfg.list()?.scrollTop ?? 0) <= 0;
+      if (cfg.open() && atTop && dy > 0 && e.cancelable) e.preventDefault(); // keep a pull-down ours from the first move
+      if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
+      if (Math.abs(dx) > Math.abs(dy) || !(d.grip || !cfg.open() || (atTop && dy > 0))) { d.mode = -1; return; }
+      d.mode = 1;
+      el.classList.add('dragging');
+    }
+    if (e.cancelable) e.preventDefault();
+    d.trail.push({ y, t });
+    if (d.trail.length > 6) d.trail.shift();
+    const s = cfg.stops(), top = s[s.length - 1];
+    let px = d.px - dy;
+    if (px > top) px = top + rubber(px - top);
+    d.last = Math.max(0, px);
+    cfg.move(d.last);
+  };
+  const finish = (cancelled: boolean) => {
+    const was = d;
+    d = null;
+    if (!was || was.mode !== 1) return;
+    el.classList.remove('dragging');
+    if (cancelled) return cfg.cancel();
+    const a = was.trail[0], b = was.trail[was.trail.length - 1];
+    cfg.release(was.last, b.t > a.t ? -(b.y - a.y) / (b.t - a.t) : 0);
+  };
+  const ts = (e: TouchEvent) => { if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY, e.timeStamp, e.target as HTMLElement); else d = null; };
+  const tm = (e: TouchEvent) => follow(e.touches[0].clientX, e.touches[0].clientY, e.timeStamp, e);
+  const te = (e: TouchEvent) => finish(e.type === 'touchcancel');
+  const pd = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || !(e.target as HTMLElement).closest(cfg.grip)) return;
+    begin(e.clientX, e.clientY, e.timeStamp, e.target as HTMLElement);
+    const mm = (m: PointerEvent) => follow(m.clientX, m.clientY, m.timeStamp, m);
+    const mu = () => { removeEventListener('pointermove', mm); removeEventListener('pointerup', mu); finish(false); };
+    addEventListener('pointermove', mm);
+    addEventListener('pointerup', mu);
+  };
+  el.addEventListener('touchstart', ts, { passive: true });
+  el.addEventListener('touchmove', tm, { passive: false });
+  el.addEventListener('touchend', te);
+  el.addEventListener('touchcancel', te);
+  el.addEventListener('pointerdown', pd);
+  return () => {
+    el.removeEventListener('touchstart', ts);
+    el.removeEventListener('touchmove', tm);
+    el.removeEventListener('touchend', te);
+    el.removeEventListener('touchcancel', te);
+    el.removeEventListener('pointerdown', pd);
+  };
+}

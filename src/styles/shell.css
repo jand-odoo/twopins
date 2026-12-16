@@ -43,10 +43,11 @@ body {
 .placeholder { height: 100%; display: grid; place-content: center; text-align: center; gap: 8px; padding: 0 var(--space) 120px; }
 .placeholder .od-icon { margin: 0 auto 8px; color: var(--cherry); --od-icon-size: 40px; }
 
-/* Home-screen app: iOS already keeps the web view clear of the home indicator,
-   so the dock needs only a small lift (Flux does the same). */
+/* Home-screen app: the web view runs under the home indicator (and without
+   viewport-fit=cover env() reads 0), so lift the dock and bottom padding clear of it. */
 @media (display-mode: standalone) {
-  .nav-zone { padding-bottom: 6px; }
+  :root { --phone-safe-bottom: max(env(safe-area-inset-bottom), 30px); }
+  .nav-zone { padding-bottom: 28px; }
 }
 
 /* The status bar is a flat --paper colour; fade the design's pink glow in from
@@ -161,3 +162,29 @@ button, .place-row, .map-marker, .tab { -webkit-user-select: none; user-select: 
   transition: transform var(--in) var(--bounce), background-color .2s ease, color .2s ease, box-shadow .2s ease;
 }
 button:active { transition-duration: 110ms; }
+/* Map list: a card you slide up (peek / half / full) over the map. */
+#atlas #mapDeck { background: var(--surface); border-radius: 28px 28px 0 0; box-shadow: 0 -6px 28px #18233814, 0 -1px 2px var(--ambient);
+  display: grid; grid-template-rows: auto minmax(0,1fr); padding-bottom: 0; will-change: transform; transform: translate3d(0,100%,0); contain: layout paint; }
+#mapDeck.dragging { transition: none !important; }
+#deckGrip { padding: 0 var(--space) 8px; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.deck-handle { width: 100%; height: 26px; align-items: flex-start; padding-top: 10px; }
+.deck-handle:active { transform: none; }
+.deck-title { min-height: 26px; --od-gap: 12px; }
+.deck-title b { font-size: 17px; font-weight: 650; letter-spacing: -.03em; white-space: nowrap; }
+.deck-title .hint { text-align: right; font-size: var(--small); }
+#deckList { padding: 0 var(--space) calc(100px + var(--phone-safe-bottom)); scrollbar-width: none; }
+#deckList::-webkit-scrollbar { display: none; }
+#mapDeck[data-stop="0"] #deckList, #mapDeck[data-stop="1"] #deckList { overflow-y: hidden; touch-action: none; }
+#deckList .place-row { background: none; box-shadow: none; border-radius: 0; padding: 10px 0; min-height: 0; width: 100%; border-bottom: 1px solid var(--line); }
+#deckList .place-row:last-child { border-bottom: 0; }
+#deckList .map-empty { padding: 8px 0; }
+#deckList .place-row { transition: opacity .2s ease; }
+#mapDeck[data-stop="0"]:not(.dragging) #deckList .place-row:nth-child(n+2) { opacity: 0; }
+/* Map credits: a small ⓘ that opens the required attribution. */
+#mapStage .credits { left: 8px; bottom: 8px; padding: 0; background: none; border-radius: 0; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 80px); }
+.credits button { width: 28px; height: 28px; border-radius: 50%; color: color-mix(in srgb, var(--ink) 60%, transparent); background: color-mix(in srgb, var(--control) 70%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); --od-icon-size: 16px; flex: none; }
+.credits span { font-size: 10px; line-height: 1.3; background: var(--control); color: var(--ink); border-radius: 10px; padding: 4px 8px; box-shadow: var(--map-shadow); }
+.credits.open button { color: var(--ink); }
+/* Find me stays the same colour as the zoom buttons. */
+#findMe, #findMe[aria-pressed=true] { color: var(--ink); }
