@@ -354,10 +354,16 @@ async function app(request: Request, env: Env, path: string, me: User): Promise<
     return fail(405, 'Method not allowed');
   }
 
-  const m = path.match(/^places\/([^/]+)(?:\/(heart|saves|comments)(?:\/(\d+))?)?$/);
+  const m = path.match(/^places\/([^/]+)(?:\/(heart|saves|comments|archive)(?:\/(\d+))?)?$/);
   if (!m) return fail(404, 'Not found');
   const [, placeId, sub, commentId] = m;
   if (!(await exists(db, 'places', placeId))) return fail(404, 'No such place');
+
+  // PUT /api/places/:id/archive -> hide it from the feed and map; DELETE -> bring it back.
+  if (sub === 'archive' && !commentId && (method === 'PUT' || method === 'DELETE')) {
+    await db.prepare(`UPDATE places SET archived_at = ${method === 'PUT' ? `strftime('%Y-%m-%dT%H:%M:%fZ','now')` : 'NULL'} WHERE id = ?`).bind(placeId).run();
+    return reply({ ok: true });
+  }
 
   // PATCH /api/places/:id -> update fields (status etc.).
   if (method === 'PATCH' && !sub) {

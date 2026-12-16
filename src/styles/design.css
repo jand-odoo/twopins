@@ -670,3 +670,26 @@ button.mood-face:active{transform:scale(.94)}
 .mood-pick[aria-checked=true]{background:var(--blush);color:var(--jam);box-shadow:inset 0 0 0 2px var(--jam)}
 .mood-words{margin:18px 0 14px}
 [data-theme=dark] .mood-photo{color:color-mix(in srgb,var(--who) 30%,#0b0b10)}
+
+/* Tidy up the feed: hold a card and they all wiggle with a − to archive (like the iPhone home screen). */
+.place{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+#places.editing .place{animation:wiggle .26s ease-in-out infinite alternate;animation-delay:calc(var(--i,0) * -.07s);transform-origin:50% 40%}
+#places.editing .place:nth-child(even){animation-direction:alternate-reverse}
+@keyframes wiggle{from{rotate:-1.1deg}to{rotate:1.1deg}}
+.archive-badge{position:absolute;z-index:3;top:-7px;left:-7px;width:28px;height:28px;display:grid;place-items:center;border-radius:50%;
+  color:var(--ink);background:color-mix(in srgb,var(--surface) 82%,transparent);backdrop-filter:blur(12px) saturate(150%);-webkit-backdrop-filter:blur(12px) saturate(150%);
+  box-shadow:0 2px 8px rgb(0 0 0 / .18),inset 0 0 0 .5px rgb(0 0 0 / .08);--od-icon-size:15px;animation:badge-in .2s cubic-bezier(.3,1.4,.5,1)}
+.archive-badge::before{content:"";position:absolute;inset:-8px}
+.archive-badge .od-icon{stroke-width:2.6}
+@keyframes badge-in{from{scale:.2;opacity:0}}
+.place{transition:scale .22s ease-in,opacity .22s ease-in}
+.place.leaving{scale:.4;opacity:0}
+.done-pill{height:38px;padding:0 20px;border-radius:var(--pill);background:var(--jam);color:var(--paper);font-weight:650;box-shadow:var(--button-shadow)}
+[data-theme=dark] .done-pill{color:#240812}
+.archived-note{margin:-4px 2px 12px}
+.archived-actions{gap:6px;margin-top:6px}
+.archived-actions button{flex:1;min-height:34px;border-radius:12px;font-size:var(--small);font-weight:620;background:var(--well);color:var(--ink);transition:background .15s,color .15s}
+.archived-actions .forever{color:var(--jam)}
+.archived-actions .forever.sure{background:var(--jam);color:var(--paper)}
+[data-theme=dark] .archived-actions .forever.sure{color:#240812}
+@media (prefers-reduced-motion:reduce){#places.editing .place{animation:none}.place,.place.leaving{transition:none}}

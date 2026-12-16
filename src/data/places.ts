@@ -20,6 +20,7 @@ export interface Place {
   notes?: string;
   status?: string;
   sourceUrl?: string;
+  archived?: boolean;     // hidden from the feed and map; shown under Filters › Status › Archived
   detail: string;
   savedBy: Person[];
   liked: boolean; // my heart
@@ -69,6 +70,8 @@ export const activeFilters = (f: Filters) => { const init = initialFilters(); re
 export const budgetLimit: Record<string, number> = { Free: 0, 'HK$50': 50, 'HK$100': 100, 'HK$200': 200, 'HK$500': 500 };
 
 function statusMatches(p: Place, wanted: string) {
+  if (wanted === 'Archived') return !!p.archived;
+  if (p.archived) return false;
   const s = statusOf(p);
   if (wanted === 'All') return true;
   if (wanted === 'To do') return s === 'idea' || s === 'shortlisted' || s === 'planned';

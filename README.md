@@ -10,7 +10,7 @@ Design source: `design/prototype.html` (Open Design export) and brief: `design/b
 - Cloudflare Pages + Functions (project `twopins`), D1 (data), R2 (photo files, private bucket `twopins-photos`), Cloudflare Access (login wall)
 
 ## What's in the app
-- **Places**: cards, search, filters (area, budget, status, expiring soon, activity, mood, deals, liked), add a place, "ends soon" badge
+- **Places**: cards, search, filters (area, budget, status, expiring soon, activity, mood, deals, liked), add a place, "ends soon" badge; hold a card to archive places (they wiggle with a −), then restore or delete them under Filters › Status › Archived (`PUT|DELETE /api/places/:id/archive`; Muse sees `archived_at`)
 - **Map**: pins and clusters; place detail with hearts, status, notes, plan a date, mark as visited, view memory
 - **Calendar**: shared month view (you, partner, together), multi-day bands, day agenda; whole-day plans (no times) picked with a range calendar, hold and drag to reorder a day
 - **Us**: our two faces with today's mood (tap yours to share one; `POST /api/mood`), next date, favourites, memories timeline with photos and ratings, "Our Hong Kong" map of visits, milestones, recent notes

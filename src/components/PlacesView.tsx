@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from './Icon';
 import { Initials, Photo, savedText } from './bits';
 import { daysLeft, expiringSoon, initialFilters, money, type Filters, type Place } from '../data/places';
@@ -25,7 +25,12 @@ interface Props {
   onClear: () => void;
   museBusy: boolean;
   onAskMuse: () => void;
+  onArchive: (p: Place) => void;
+  onRestore: (p: Place) => void;
+  onDeleteForever: (p: Place) => void;
 }
+
+const HOLD_MS = 450;
 
 export function PlacesView(p: Props) {
   const init = initialFilters();
@@ -33,6 +38,67 @@ export function PlacesView(p: Props) {
   const refineOn = p.filters.liked || p.filters.kind !== 'All' || p.filters.mood !== 'Any' || p.filters.status !== init.status || p.filters.expiring;
   const [beat, setBeat] = useState<string | null>(null);
   const themeLabel = p.dark ? 'Switch to light mode' : 'Switch to dark mode';
+  const archivedView = p.filters.status === 'Archived';
+  // Hold a card to tidy up, like the iPhone home screen: cards wiggle and get a − to archive.
+  const [editing, setEditing] = useState(false);
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const grid = useRef<HTMLElement>(null);
+  const live = useRef({ editing, archivedView });
+  live.current = { editing, archivedView };
+  const stopEditing = () => setEditing(false);
+  if (editing && (archivedView || !p.shown.length)) setEditing(false);
+
+  useEffect(() => {
+    const el = grid.current;
+    if (!el) return;
+    let timer = 0, x0 = 0, y0 = 0, held = false;
+    const cancel = () => { clearTimeout(timer); timer = 0; };
+    const down = (e: PointerEvent) => {
+      if (live.current.editing || live.current.archivedView || !(e.target as HTMLElement).closest('.place')) return;
+      x0 = e.clientX; y0 = e.clientY; held = false;
+      timer = window.setTimeout(() => { held = true; timer = 0; setEditing(true); }, HOLD_MS);
+    };
+    const move = (e: PointerEvent) => { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) cancel(); };
+    // The click that ends a hold must not open the place.
+    const click = (e: MouseEvent) => { if (held) { held = false; e.preventDefault(); e.stopPropagation(); } };
+    const menu = (e: Event) => { if ((e.target as HTMLElement).closest('.place')) e.preventDefault(); };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', cancel);
+    el.addEventListener('pointercancel', cancel);
+    el.closest('#browse')?.addEventListener('scroll', cancel, { passive: true });
+    el.addEventListener('click', click, true);
+    el.addEventListener('contextmenu', menu);
+    return () => {
+      cancel();
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', cancel);
+      el.removeEventListener('pointercancel', cancel);
+      el.closest('#browse')?.removeEventListener('scroll', cancel);
+      el.removeEventListener('click', click, true);
+      el.removeEventListener('contextmenu', menu);
+    };
+  }, [p.shown.length > 0]);
+
+  useEffect(() => {
+    if (!editing) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setEditing(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [editing]);
+
+  useEffect(() => {
+    if (!confirm) return;
+    const t = setTimeout(() => setConfirm(null), 3000);
+    return () => clearTimeout(t);
+  }, [confirm]);
+
+  const archive = (place: Place) => {
+    setLeaving(place.id);
+    setTimeout(() => { setLeaving(null); p.onArchive(place); }, 220);
+  };
 
   return (
     <div className="od-scroll" id="browse">
@@ -53,13 +119,14 @@ export function PlacesView(p: Props) {
           </svg>
           <span className="brand-name">Two Pins</span>
         </h1>
+        {editing ? <button type="button" className="done-pill od-fixed" onClick={stopEditing}>Done</button> : (
         <div className="header-tools od-row od-fixed">
           <button type="button" className="round" id="askMuse" aria-busy={p.museBusy}
             aria-label={p.museBusy ? 'Checking new reels' : 'Check new reels'} title="Check new reels"
             onClick={p.onAskMuse}><Icon name="refresh" /></button>
           <button type="button" className="round" id="theme" aria-label={themeLabel} title={themeLabel} onClick={p.onTheme}><Icon name={p.dark ? 'sun' : 'moon'} /></button>
           <button type="button" id="add" className="round primary" aria-label="Add a place" onClick={p.onAdd}><Icon name="plus" /></button>
-        </div>
+        </div>)}
       </header>
       <div className="od-row searchline">
         <label className="searchbox od-row od-fill">
@@ -74,10 +141,19 @@ export function PlacesView(p: Props) {
         <button className="chip" type="button" id="promo" aria-pressed={p.filters.deals} onClick={() => p.onFilters({ ...p.filters, deals: !p.filters.deals })}><Icon name="tag" />Deals</button>
       </div>
       {p.shown.length > 0 ? (
-        <section className="od-grid" id="places" aria-label="Saved places">
-          {p.shown.map(place => (
-            <article className="place" key={place.id}>
-              <button type="button" className="od-tile open" aria-label={`View ${place.name}. ${savedText(place)}`} onClick={() => p.onOpen(place)}>
+        <>
+        {archivedView && <p className="archived-note hint">Hidden from the feed and map. Restore a place, or delete it for good.</p>}
+        <section className={'od-grid' + (editing ? ' editing' : '')} id="places" ref={grid} aria-label={archivedView ? 'Archived places' : 'Saved places'}
+          onClick={e => { if (editing && !(e.target as HTMLElement).closest('.archive-badge')) stopEditing(); }}>
+          {p.shown.map((place, i) => (
+            <article className={'place' + (leaving === place.id ? ' leaving' : '')} key={place.id} style={{ '--i': i % 4 } as CSSProperties}>
+              {editing && (
+                <button type="button" className="archive-badge" aria-label={'Archive ' + place.name} onClick={e => { e.stopPropagation(); archive(place); }}>
+                  <Icon name="minus" />
+                </button>
+              )}
+              <button type="button" className="od-tile open" aria-label={`View ${place.name}. ${savedText(place)}`} tabIndex={editing ? -1 : undefined}
+                onClick={() => { if (!editing) p.onOpen(place); }}>
                 <span className="shot">
                   <Photo place={place} />
                   {(place.deal || expiringSoon(place)) && (
@@ -91,19 +167,39 @@ export function PlacesView(p: Props) {
                   <span className="location"><Icon name="pin" /><span className="od-truncate">{place.area}</span></span>
                 </span>
               </button>
-              <button type="button" className={'heart' + (beat === place.id ? ' beat' : '')} aria-pressed={place.liked} aria-label={`Like ${place.name}`}
-                onClick={() => { setBeat(place.liked ? null : place.id); p.onLike(place); }}>
-                <Icon name="heart" />
-              </button>
+              {!editing && !archivedView && (
+                <button type="button" className={'heart' + (beat === place.id ? ' beat' : '')} aria-pressed={place.liked} aria-label={`Like ${place.name}`}
+                  onClick={() => { setBeat(place.liked ? null : place.id); p.onLike(place); }}>
+                  <Icon name="heart" />
+                </button>
+              )}
+              {archivedView && (
+                <div className="archived-actions od-row">
+                  <button type="button" className="restore" onClick={() => p.onRestore(place)}>Restore</button>
+                  <button type="button" className={'forever' + (confirm === place.id ? ' sure' : '')} aria-live="polite"
+                    onClick={() => (confirm === place.id ? (setConfirm(null), p.onDeleteForever(place)) : setConfirm(place.id))}>
+                    {confirm === place.id ? 'Tap to delete' : 'Delete'}
+                  </button>
+                </div>
+              )}
             </article>
           ))}
         </section>
+        </>
       ) : (
-        <section className="od-stack" id="empty">
-          <h2>No matching places</h2>
-          <p className="hint">Try a different search or clear your filters.</p>
-          <button type="button" className="action secondary" id="clear" onClick={p.onClear}>Clear all</button>
-        </section>
+        archivedView ? (
+          <section className="od-stack" id="empty">
+            <h2>Nothing archived</h2>
+            <p className="hint">Hold a place in your feed to archive it.</p>
+            <button type="button" className="action secondary" id="clear" onClick={() => p.onFilters({ ...p.filters, status: initialFilters().status })}>Back to places</button>
+          </section>
+        ) : (
+          <section className="od-stack" id="empty">
+            <h2>No matching places</h2>
+            <p className="hint">Try a different search or clear your filters.</p>
+            <button type="button" className="action secondary" id="clear" onClick={p.onClear}>Clear all</button>
+          </section>
+        )
       )}
     </div>
   );

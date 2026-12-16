@@ -25,7 +25,7 @@ export function FilterSheet({ anchor, places, filters, query, onApply, onChange,
   const opts: Record<Key, [string, (string | boolean)[]]> = {
     area: ['Location', ['All HK', ...new Set(places.map(p => p.area))]],
     budget: ['Budget per person', ['Any', ...Object.keys(budgetLimit)]],
-    status: ['Status', ['To do', 'All', ...Object.values(statusNames)]],
+    status: ['Status', ['To do', 'All', ...Object.values(statusNames), 'Archived']],
     expiring: ['Expiring soon', [false, true]],
     kind: ['Activity', ['All', 'Eat', 'Do', 'See']],
     mood: ['Mood', ['Any', ...new Set(places.map(p => p.mood).filter(Boolean))]],

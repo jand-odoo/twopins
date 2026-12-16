@@ -64,7 +64,7 @@ export function UsView(props: Props) {
   const plans = upcomingDates(events), next = plans[0];
   const more = events.filter(e => isOuting(e) && !e.memory && e !== next).sort((a, b) => orderEvents(b, a));
   const album = memories(events);
-  const liked = places.filter(p => (mode === 'Both' ? p.liked && p.partnerLiked : mode === 'You' ? p.liked : p.partnerLiked));
+  const liked = places.filter(p => !p.archived && (mode === 'Both' ? p.liked && p.partnerLiked : mode === 'You' ? p.liked : p.partnerLiked));
   const visited = [...new Set(album.map(e => byId(e.place)).filter((p): p is Place => !!p && p.lat != null))];
   const recentNotes = [...props.notes].filter(n => byId(n.placeId)).sort((a, b) => (b.at ?? '').localeCompare(a.at ?? '')).slice(0, 4);
 

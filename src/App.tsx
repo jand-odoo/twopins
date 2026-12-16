@@ -197,6 +197,10 @@ export default function App() {
     }
   });
 
+  const setArchived = (id: string, on: boolean) => attempt(
+    () => setPlaces(list => list.map(x => (x.id === id ? { ...x, archived: on } : x))),
+    () => setPlaces(list => list.map(x => (x.id === id ? { ...x, archived: !on } : x))),
+    () => api.archive(id, on));
   const setLiked = (id: string, liked: boolean) => setPlaces(list => list.map(x => (x.id === id ? { ...x, liked } : x)));
   const toggleLike = (p: Place) => attempt(() => setLiked(p.id, !p.liked), () => setLiked(p.id, p.liked), () => api.heart(p.id, !p.liked));
   const startOver = () => { setFilters(initialFilters()); setQuery(''); document.getElementById('browse')?.scrollTo(0, 0); };
@@ -269,7 +273,11 @@ export default function App() {
             onAdd={() => setSheet({ kind: 'add' })}
             onTheme={() => setAppearance(theme === 'dark' ? 'light' : 'dark')}
             onLike={toggleLike} onOpen={p => openPlace(p)} onClear={startOver}
-            museBusy={museBusy} onAskMuse={askMuse} />
+            museBusy={museBusy} onAskMuse={askMuse}
+            onArchive={pl => { setArchived(pl.id, true); announce('Archived. Find it in Filters › Archived'); }}
+            onRestore={pl => { setArchived(pl.id, false); announce('Restored to your places'); }}
+            onDeleteForever={pl => attempt(() => setPlaces(list => list.filter(x => x.id !== pl.id)), () => setPlaces(list => [...list, pl]),
+              async () => { await api.removePlace(pl.id); announce('Deleted for good'); })} />
         )}
         {tab === 'calendar' && (
           <CalendarView events={events} places={places} day={calDay} onDay={setCalDay}

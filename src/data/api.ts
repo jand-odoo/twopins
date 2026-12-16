@@ -7,7 +7,7 @@ interface Row {
   id: string; name: string; area: string; address: string | null; lat: number | null; lng: number | null; approx: number;
   category: string; label: string | null; mood: string | null; price_per_person_hkd: number | null; price_from: number;
   price_note: string | null; deal: string | null; hours: string | null; valid_until: string | null; booking: string | null;
-  description: string | null; notes: string | null; image_url: string | null; image_alt: string | null; image_w: number | null; image_h: number | null;
+  description: string | null; notes: string | null; archived_at: string | null; image_url: string | null; image_alt: string | null; image_w: number | null; image_h: number | null;
   source_url: string | null; status: string;
 }
 interface EventRow {
@@ -74,7 +74,7 @@ export async function load(): Promise<Loaded> {
       price: r.price_per_person_hkd, from: !!r.price_from, deal: r.deal ?? undefined,
       priceNote: r.price_note ?? undefined, hours: r.hours ?? undefined, booking: r.booking ?? undefined,
       validUntil: r.valid_until ?? undefined, notes: r.notes ?? undefined, status: r.status, sourceUrl: r.source_url ?? undefined,
-      detail: r.description ?? '', savedBy: [...new Set(by(b.saves, r.id))],
+      detail: r.description ?? '', archived: !!r.archived_at, savedBy: [...new Set(by(b.saves, r.id))],
       liked: hearts.includes('me'), partnerLiked: hearts.includes('partner'),
       image: r.image_url ? { src: r.image_url, width: r.image_w ?? 800, height: r.image_h ?? 600, alt: r.image_alt ?? r.name } : undefined,
       lat: r.lat ?? undefined, lng: r.lng ?? undefined, address: r.address ?? undefined, label: r.label ?? undefined,
@@ -102,6 +102,7 @@ const memoryBody = (m: Memory) => ({ note: m.note, rating: m.rating || null, pho
 
 export const api = {
   heart: (id: string, on: boolean) => call(on ? 'PUT' : 'DELETE', `places/${enc(id)}/heart`),
+  archive: (id: string, on: boolean) => call(on ? 'PUT' : 'DELETE', `places/${enc(id)}/archive`),
   removePlace: (id: string) => call('DELETE', `places/${enc(id)}`),
   status: (id: string, status: string) => call('PATCH', `places/${enc(id)}`, { status }),
   note: (id: string, body: string) => call<{ id: number }>('POST', `places/${enc(id)}/comments`, { body }),
