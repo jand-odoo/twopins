@@ -1,0 +1,43 @@
+/* Real-device shell: replaces the prototype's mock iPhone frame.
+   The design CSS reads --phone-safe-top/bottom; here they come from the device. */
+:root {
+  --phone-safe-top: max(env(safe-area-inset-top), 12px);
+  --phone-safe-bottom: max(env(safe-area-inset-bottom), 12px);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  overflow: hidden;
+  font-family: var(--type);
+  color: var(--ink);
+  background: var(--phone-stage-bg);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+#root { height: 100%; }
+
+/* .phone-content is the app root, as in the prototype. On wide screens it
+   stays phone-width and centred so the layout matches the design. */
+.phone-content {
+  position: fixed;
+  inset: 0;
+  margin: 0 auto;
+  max-width: 480px;
+  overflow: hidden;
+  padding-top: var(--phone-safe-top);
+  overscroll-behavior: none;
+}
+@media (min-width: 481px) {
+  .phone-content { box-shadow: 0 0 0 1px var(--line), 0 20px 60px #0000001a; }
+}
+
+/* MapLibre replaces the prototype's canvas renderer inside #mapStage. */
+#terrain { position: absolute; inset: 0; }
+#terrain .maplibregl-canvas { outline: none; }
+#terrain .maplibregl-ctrl-attrib { display: none; }
+#pins { z-index: 1; }
+.map-tools, .magnify { z-index: 2; }
+.credits { z-index: 2; }
+
+.placeholder { height: 100%; display: grid; place-content: center; text-align: center; gap: 8px; padding: 0 var(--space) 120px; }
+.placeholder .od-icon { margin: 0 auto 8px; color: var(--cherry); --od-icon-size: 40px; }

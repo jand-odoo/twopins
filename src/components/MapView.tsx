@@ -1,0 +1,320 @@
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties } from 'react';
+import type { Map as MapLibre } from 'maplibre-gl';
+import { Icon } from './Icon';
+import { Initials, Photo, PlaceRow, savedText } from './bits';
+import { mapStyle } from '../map/style';
+import { money, people, type Note, type Place } from '../data/places';
+
+interface Props {
+  visible: boolean;
+  overview: boolean; // the Map tab is the current tab (not just showing a place)
+  places: Place[]; // places matching the current filters
+  selected: Place | null;
+  backLabel: string;
+  theme: 'light' | 'dark';
+  notes: Note[];
+  onOpen: (p: Place) => void;
+  onClosePlace: () => void;
+  onBack: () => void;
+  onFilters: () => void;
+  onClearFilters: () => void;
+  onLike: (p: Place) => void;
+  onNote: (p: Place, text: string) => void;
+  onToast: (msg: string) => void;
+}
+
+const MIN_ZOOM = 9.4, MAX_ZOOM = 17.3;
+const cap = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+const mapped = (list: Place[]) => list.filter(p => p.lat != null && p.lng != null);
+
+export function MapView(props: Props) {
+  const { visible, places, selected, theme } = props;
+  const stageRef = useRef<HTMLDivElement>(null);
+  const terrainRef = useRef<HTMLDivElement>(null);
+  const atlasRef = useRef<HTMLElement>(null);
+  const gripRef = useRef<HTMLDivElement>(null);
+  const infoRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MapLibre | null>(null);
+  const savedView = useRef<{ center: [number, number]; zoom: number } | null>(null);
+  const [ready, setReady] = useState(false);
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  const [zoom, setZoom] = useState(10);
+  const [tray, setTrayState] = useState(1);
+  const [trayPx, setTrayPx] = useState(340);
+  const [note, setNote] = useState('');
+  const drag = useRef<{ start: number; h: number } | null>(null);
+
+  // Create the map the first time the atlas becomes visible.
+  useEffect(() => {
+    if (!visible || mapRef.current || !terrainRef.current) return;
+    let cancelled = false;
+    import('../map/loadMap').then(({ default: maplibregl }) => {
+      if (cancelled || !terrainRef.current) return;
+      const map = new maplibregl.Map({
+        container: terrainRef.current,
+        style: mapStyle(theme),
+        center: [114.06, 22.283], zoom: 9.7,
+        minZoom: MIN_ZOOM, maxZoom: MAX_ZOOM,
+        maxBounds: [[113.5, 21.9], [114.7, 22.7]],
+        attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false,
+      });
+      map.touchZoomRotate.disableRotation();
+      map.keyboard.disableRotation();
+      map.on('move', () => { tick(); setZoom(map.getZoom()); });
+      map.once('load', () => setReady(true));
+      mapRef.current = map;
+      if (import.meta.env.DEV || location.search.includes('debug')) (window as unknown as { __map: MapLibre }).__map = map;
+      tick();
+    });
+    return () => { cancelled = true; };
+  }, [visible, theme]);
+
+  // Theme switch restyles the map.
+  const styled = useRef(theme);
+  useEffect(() => {
+    if (!mapRef.current || styled.current === theme) return;
+    styled.current = theme;
+    mapRef.current.setStyle(mapStyle(theme));
+  }, [theme]);
+
+  // Keep the canvas sized to its stage (tab switches, tray drags).
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const ro = new ResizeObserver(() => { mapRef.current?.resize(); tick(); });
+    ro.observe(stage);
+    return () => ro.disconnect();
+  }, []);
+
+  const fitTo = useCallback((points: Place[], animate = true) => {
+    const map = mapRef.current;
+    if (!map) return;
+    const list = mapped(points.length ? points : places);
+    if (!list.length) return;
+    const duration = animate ? 450 : 0;
+    if (list.length === 1) {
+      map.easeTo({ center: [list[0].lng!, list[0].lat!], zoom: list[0].zoom ?? 15, duration });
+      return;
+    }
+    const lngs = list.map(p => p.lng!), lats = list.map(p => p.lat!);
+    map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]],
+      { padding: { top: 80, bottom: 80, left: 58, right: 58 }, maxZoom: 16.7, duration });
+  }, [places]);
+
+  // Overview: fit the matching places whenever the map opens or filters change.
+  const placeKey = places.map(p => p.id).join(',');
+  useEffect(() => {
+    if (visible && !selected && mapRef.current) {
+      if (savedView.current) {
+        mapRef.current.jumpTo(savedView.current);
+        savedView.current = null;
+      } else fitTo(places, false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, placeKey, ready, !!selected]);
+
+  // Focus on a selected place; remember the overview camera to return to.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!selected || !map) return;
+    if (!savedView.current && props.overview) {
+      const c = map.getCenter();
+      savedView.current = { center: [c.lng, c.lat], zoom: map.getZoom() };
+    }
+    setTray(1);
+    infoRef.current?.scrollTo(0, 0);
+    if (selected.lat != null) requestAnimationFrame(() => fitTo([selected]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id, ready]);
+
+  // Tray stops, as in the prototype: peek, half, nearly full.
+  function stops() {
+    const full = atlasRef.current?.clientHeight ?? 800;
+    const safe = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--phone-safe-bottom')) || 20;
+    const tiny = (gripRef.current?.offsetHeight ?? 120) + Math.max(20, safe);
+    const large = Math.max(tiny, full - Math.min(158, full * 0.25));
+    return [tiny, Math.min(large - 20, Math.max(tiny + 92, Math.min(360, full * 0.49))), large];
+  }
+  function setTray(n: number) { setTrayState(n); setTrayPx(stops()[n]); if (n !== 2) infoRef.current?.scrollTo(0, 0); }
+  useLayoutEffect(() => {
+    if (!selected || !atlasRef.current) return;
+    const ro = new ResizeObserver(() => { if (!drag.current) setTrayPx(stops()[tray]); });
+    ro.observe(atlasRef.current);
+    return () => ro.disconnect();
+  });
+
+  // Pins: grouped by screen distance, like the prototype.
+  const map = mapRef.current;
+  type Group = { x: number; y: number; members: Place[] };
+  const groups: Group[] = [];
+  if (map && ready) {
+    const shown = selected ? mapped([selected]) : mapped(places);
+    const near = map.getZoom() >= 16 ? 48 : 76;
+    for (const p of shown) {
+      const pt = map.project([p.lng!, p.lat!]);
+      const g = groups.find(g => Math.abs(g.x - pt.x) < near && Math.abs(g.y - pt.y) < 46);
+      if (g && map.getZoom() < MAX_ZOOM) {
+        const n = g.members.length;
+        g.x = (g.x * n + pt.x) / (n + 1); g.y = (g.y * n + pt.y) / (n + 1); g.members.push(p);
+      } else groups.push({ x: pt.x, y: pt.y, members: [p] });
+    }
+  }
+  function openGroup(g: Group) {
+    if (g.members.length === 1) return props.onOpen(g.members[0]);
+    const before = map!.getZoom();
+    fitTo(g.members, false);
+    map!.easeTo({ zoom: cap(Math.max(before + 1, map!.getZoom()), MIN_ZOOM, MAX_ZOOM), duration: 350 });
+  }
+
+  const focused = !!selected;
+  const unmapped = selected && selected.lat == null;
+  const both = selected && selected.liked && selected.partnerLiked;
+  const placeNotes = selected ? props.notes.filter(n => n.placeId === selected.id) : [];
+
+  function post() {
+    if (!selected) return;
+    const text = note.trim();
+    if (!text) return;
+    props.onNote(selected, text);
+    setNote('');
+    setTray(2);
+    requestAnimationFrame(() => infoRef.current?.scrollTo(0, infoRef.current.scrollHeight));
+  }
+
+  return (
+    <section id="atlas" ref={atlasRef} aria-label="Hong Kong map" hidden={!visible}
+      className={[focused && 'focused', unmapped && 'no-location'].filter(Boolean).join(' ')}
+      style={{ '--tray': trayPx + 'px' } as CSSProperties}>
+      <div id="mapStage" ref={stageRef}>
+        <div id="terrain" ref={terrainRef} aria-label="Hong Kong street map" />
+        <div id="pins">
+          {groups.map(g => {
+            const p = g.members[0], many = g.members.length > 1;
+            const style = { transform: `translate(${g.x}px,${g.y}px) translate(-50%,${selected ? '-100%' : '-50%'})` };
+            if (selected) return <div key={p.id} className="map-marker selected-pin" aria-hidden="true" style={style}><span><Icon name="pin" /></span></div>;
+            return (
+              <button key={g.members.map(m => m.id).join('-')} type="button" className={'map-marker ' + (many ? 'cluster' : 'single')} style={style}
+                aria-label={many ? `Zoom into ${g.members.length} places` : p.name} onClick={() => openGroup(g)}>
+                <span>{many ? g.members.length : money(p) || <Icon name="pin" />}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="map-tools">
+          <button className="round" id="mapBack" type="button" aria-label={selected ? 'Back to ' + props.backLabel : 'Back to Places'}
+            onClick={() => (selected ? props.onClosePlace() : props.onBack())}><Icon name="back" /></button>
+          {selected ? (
+            <button className="area-focus" id="centerMap" type="button" aria-label={'Recenter on ' + selected.name} onClick={() => fitTo([selected])}>
+              <Icon name="focus" /><span className="od-truncate">{selected.area}</span>
+            </button>
+          ) : (
+            <button className="area-focus" id="centerMap" type="button" aria-label="Fit all matching places" onClick={() => fitTo(places)}>
+              <Icon name="focus" /><span>{mapped(places).length} {mapped(places).length === 1 ? 'place' : 'places'}</span>
+            </button>
+          )}
+          {selected ? (
+            <button className="round" id="mapExtra" type="button" aria-label={tray === 0 ? 'Show details' : 'Collapse details'} onClick={() => setTray(tray === 0 ? 1 : 0)}>
+              <Icon name={tray === 0 ? 'lessMap' : 'moreMap'} />
+            </button>
+          ) : (
+            <button className="round" id="mapExtra" type="button" aria-label="Filter places" onClick={props.onFilters}><Icon name="sliders" /></button>
+          )}
+        </div>
+        <div className="magnify">
+          <button type="button" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => map?.zoomIn()}><Icon name="plus" /></button>
+          <button type="button" aria-label="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={() => map?.zoomOut()}><Icon name="minus" /></button>
+        </div>
+        <div className="credits"><a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
+        {unmapped && <div id="unmapped"><Icon name="pin" /><strong>{selected.area}</strong><span>No exact pin saved</span></div>}
+      </div>
+
+      {!selected && (
+        <div id="mapDeck" aria-label="Places on this map">
+          {mapped(places).length ? (
+            <div className="od-rail nearby">
+              {mapped(places).map(p => <PlaceRow key={p.id} place={p} subtitle={[p.area, money(p)].filter(Boolean).join(' · ')} onOpen={() => props.onOpen(p)} />)}
+            </div>
+          ) : (
+            <div className="map-empty"><b>{places.length ? 'No pins for these places' : 'No matching places'}</b><button className="choose" type="button" onClick={props.onClearFilters}>Clear filters</button></div>
+          )}
+        </div>
+      )}
+
+      {selected && (
+        <section id="detail" aria-label="Place details">
+          <div id="grip" ref={gripRef}
+            onPointerDown={e => {
+              if ((e.target as HTMLElement).closest('#detailHeart') || e.button !== 0) return;
+              drag.current = { start: e.clientY, h: trayPx };
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={e => {
+              if (!drag.current) return;
+              const s = stops();
+              setTrayPx(cap(drag.current.h + (drag.current.start - e.clientY), s[0], s[2]));
+            }}
+            onPointerUp={e => {
+              if (!drag.current) return;
+              const dy = drag.current.start - e.clientY, s = stops();
+              const dist = s.map(v => Math.abs(v - drag.current!.h - dy));
+              const nearest = dist.indexOf(Math.min(...dist));
+              drag.current = null;
+              if (Math.abs(dy) < 5) setTray(tray === 2 ? 1 : tray + 1);
+              else setTray(nearest === tray && Math.abs(dy) > 30 ? cap(tray + Math.sign(dy), 0, 2) : nearest);
+            }}
+            onPointerCancel={() => { drag.current = null; setTray(tray); }}>
+            <button id="handle" type="button" aria-label={tray === 2 ? 'Collapse details' : 'Expand place details'}
+              onClick={e => { if (e.detail === 0) setTray(tray === 2 ? 1 : tray + 1); }}><span /></button>
+            <div className="od-row summary">
+              <div className="mini"><Photo place={selected} /></div>
+              <div className="od-field od-fill"><h2 className="od-clamp-2">{selected.name}</h2><span className="od-truncate hint">{selected.area} · {selected.label || selected.kind}</span></div>
+              <button className="round od-fixed" id="detailHeart" type="button" aria-label="Like this place" aria-pressed={selected.liked} onClick={() => like(selected)}><Icon name="heart" /></button>
+            </div>
+          </div>
+          <div className="od-scroll" id="info" ref={infoRef} inert={tray === 0} style={{ visibility: tray === 0 && !drag.current ? 'hidden' : 'visible' }}>
+            <div className="od-row meta-line">
+              <strong>{money(selected) || 'Price varies'}</strong>
+              {selected.deal && <b className="offer">{selected.deal}</b>}
+              <span className="od-fill" />
+              <button type="button" id="interest" className={both ? 'mutual' : ''} aria-pressed={selected.liked} aria-label="Toggle like" onClick={() => like(selected)}>
+                <Icon name={both ? 'us' : 'heart'} />
+                {both ? 'Both love it' : selected.liked ? 'You like this' : selected.partnerLiked ? people.partner.name + ' likes this' : 'Like this place'}
+              </button>
+            </div>
+            <p className="description">{selected.detail}</p>
+            <div className="od-row place-actions">
+              <a className="action secondary od-fill" target="_blank" rel="noopener"
+                href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(selected.lat != null ? `${selected.lat},${selected.lng}` : `${selected.name}, ${selected.area}, Hong Kong`)}>
+                <Icon name="route" />Google Maps
+              </a>
+              <button type="button" className="action primary od-fill" onClick={() => props.onToast('Planning dates comes with the Calendar')}><Icon name="calendar" />Plan a date</button>
+            </div>
+            <div className="extras od-stack">
+              <div className="od-row saved-by"><Initials place={selected} /><span>{savedText(selected)}</span></div>
+              <h3>Location</h3>
+              <p>{selected.address || selected.area}{selected.approx ? ' · Approximate pin' : ''}</p>
+              {selected.dealNote && <div className="note dealnote"><strong>{selected.dealNote.split('|')[0]}</strong><br />{selected.dealNote.split('|')[1]}</div>}
+              {(selected.id === 'wheel' || selected.id === 'museum') && selected.price && <p className="hint">HK${2 * selected.price} for two adults.</p>}
+              <h3>Our notes</h3>
+              <div className="od-stack thread">
+                {placeNotes.length ? placeNotes.map((n, i) => <p key={i}><b>{people[n.who].name}</b>{n.text}</p>) : <p className="hint">No notes yet.</p>}
+              </div>
+              <label className="write-note od-row">
+                <input className="od-fill" maxLength={350} aria-label="Add a note" placeholder="Add a note…" value={note}
+                  onChange={e => setNote(e.target.value)}
+                  onFocus={() => { if (tray !== 2) setTray(2); }}
+                  onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); post(); } }} />
+                <button type="button" id="post" className="primary round" aria-label="Save note" onClick={post}><Icon name="send" /></button>
+              </label>
+            </div>
+          </div>
+        </section>
+      )}
+    </section>
+  );
+
+  function like(p: Place) {
+    props.onLike(p);
+    if (!p.liked && p.partnerLiked) props.onToast('You both love this place');
+  }
+}

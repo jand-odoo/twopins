@@ -1,0 +1,2587 @@
+<!doctype html>
+<!--
+  Open Design · OD Next handheld shell — iPhone (Dynamic Island, left silent/volume keys, right power key).
+  Presentation shell for a phone-app prototype: keep the handset markup and
+  CSS, put the product inside the APP CONTENT slot (`.phone-content`). The
+  shell sets no typography, palette, spacing, or navigation for the app.
+  Derived from the Open Design mobile-app template (Apache-2.0).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex,nofollow"><title>Two Pins · Us</title>
+  <style>
+/* OD-LAYOUT-PRIMITIVES v1 — structure only: display, flex/grid, overflow, wrapping, ratio, geometry.
+   Put this @layer first; product CSS outside the layer wins ordinary layout rules.
+   Native hidden and closed-dialog states take precedence over component display rules. */
+@layer od-layout {
+  [hidden]:not([hidden="until-found" i]) { display: none !important; }
+  dialog:not([open]) { display: none !important; }
+
+  :where(.od-stack,.od-row,.od-row-top,.od-cluster,.od-grid,.od-field,.od-stat,.od-cell,.od-tile) > :where(*) { min-width: 0; }
+
+  /* containers */
+  .od-stack   { display: flex; flex-direction: column; gap: var(--od-gap, 8px); }
+  .od-row     { display: flex; align-items: center; gap: var(--od-gap, 8px); }
+  .od-row-top { display: flex; align-items: flex-start; gap: var(--od-gap, 8px); }
+  .od-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--od-gap, 8px); }
+  .od-fill    { flex: 1 1 0; min-width: 0; }
+  .od-fixed   { flex: none; }
+  .od-grid    { display: grid; gap: var(--od-gap, 12px); grid-template-columns: repeat(var(--od-cols, 3), minmax(0, 1fr)); }
+
+  /* stacked information: each piece is its own line — never sibling inline spans */
+  .od-stat, .od-field, .od-cell { display: grid; gap: var(--od-gap, 2px); }
+  :where(.od-stat,.od-field,.od-cell) > :where(*) { display: block; }
+  .od-tile { display: grid; grid-template-rows: auto 1fr; }
+  :where(.od-tile) > :where(*) { display: block; }
+
+  /* media keeps its intrinsic ratio by default; never a distorted or cropped
+     cover by accident. height:auto lets the ratio win over an <img height="…">
+     attribute. Cropping to a uniform box is an explicit opt-in: set --od-ratio
+     AND add .od-media-cover together (per the core rule, only where a crop is
+     deliberate — tile thumbs, decorative fills — never on full-frame content). */
+  .od-media { display: block; width: 100%; height: auto; aspect-ratio: var(--od-ratio, auto); }
+  .od-media-cover { object-fit: cover; }
+
+  /* functional inline SVG icons opt into bounded geometry; content SVGs keep their own */
+  .od-icon { display: inline-block; inline-size: var(--od-icon-size, 1em); block-size: var(--od-icon-size, 1em); flex: none; }
+
+  /* data text only — authored copy is rewritten to its budget instead */
+  .od-truncate { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .od-clamp-2, .od-clamp-3 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .od-clamp-2 { -webkit-line-clamp: 2; }
+  .od-clamp-3 { -webkit-line-clamp: 3; }
+  .od-lines-2 { min-height: calc(2 * 1.4em); }   /* block-level reservation for a shared baseline */
+  .od-nowrap  { white-space: nowrap; }           /* 数字+单位 · 价格+起 · 日期+星期 */
+  .od-keep    { word-break: keep-all; overflow-wrap: anywhere; } /* CJK labels break at spaces / <wbr> first */
+
+  /* screen skeleton (optional): bars take their own space, the middle scrolls — no padding guessed for chrome */
+  .od-screen { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
+  .od-scroll { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+
+  /* horizontal rail: the next item peeks at the edge; trailing room survives overflow */
+  .od-rail { display: flex; gap: var(--od-gap, 8px); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none;
+             padding-inline: var(--od-rail-pad, 16px); scroll-padding-inline: var(--od-rail-pad, 16px); }
+  .od-rail::-webkit-scrollbar { display: none; }
+  :where(.od-rail) > :where(*) { flex: none; scroll-snap-align: start; }
+  :where(.od-rail) > :where(:last-child) { margin-inline-end: var(--od-rail-pad, 16px); }
+
+  .od-spacer { flex: none; visibility: hidden; pointer-events: none; }
+  .od-touch  { min-width: 44px; min-height: 44px; }
+}
+:root [hidden]:where(:not([hidden="until-found" i])) { display: none; }
+/* /OD-LAYOUT-PRIMITIVES v1 */
+
+    /* Native hidden remains authoritative over component flex/grid styles. */
+    [hidden]:not([hidden="until-found" i]) { display: none !important; }
+
+    :root {
+      --phone-screen-width: 393px;
+      --phone-screen-height: 852px;
+      --phone-bezel: 12px;
+      --phone-outer-radius: 60px;
+      --phone-screen-radius: 48px;
+      --phone-safe-top: 59px;
+      --phone-safe-bottom: 34px;
+      --phone-system-fg: #111214;
+      --phone-screen-bg: #f7f7f8;
+      --phone-stage-bg: #e9ebee;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 32px;
+      background:
+        radial-gradient(circle at 50% 16%, rgba(255,255,255,.92), transparent 34%),
+        var(--phone-stage-bg, #e9ebee);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      color: #17181a;
+    }
+
+    .phone-frame {
+      position: relative;
+      width: calc(var(--phone-screen-width, 393px) + var(--phone-bezel, 12px) * 2);
+      height: calc(var(--phone-screen-height, 852px) + var(--phone-bezel, 12px) * 2);
+      padding: var(--phone-bezel, 12px);
+      border-radius: var(--phone-outer-radius, 60px);
+      background:
+        linear-gradient(145deg, rgba(255,255,255,.18), transparent 17%),
+        linear-gradient(160deg, #3a3a3d 0%, #1d1d20 47%, #09090b 100%);
+      box-shadow:
+        inset 0 0 0 1px rgba(255,255,255,.13),
+        inset 0 0 0 2px rgba(0,0,0,.9),
+        0 34px 70px -20px rgba(0,0,0,.55),
+        0 12px 28px -12px rgba(0,0,0,.36);
+      isolation: isolate;
+    }
+
+    .phone-frame::before,
+    .phone-frame::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      top: 102px;
+      bottom: 102px;
+      width: 3px;
+      border-radius: 3px;
+      background: linear-gradient(
+        to bottom,
+        transparent,
+        rgba(255,255,255,.13) 12%,
+        transparent 22%,
+        transparent 78%,
+        rgba(255,255,255,.08) 90%,
+        transparent
+      );
+    }
+    .phone-frame::before { left: -1px; }
+    .phone-frame::after { right: -1px; }
+
+    .hardware-button {
+      position: absolute;
+      width: 4px;
+      border-radius: 3px;
+      background: linear-gradient(90deg, #050506, #242428 58%, #08080a);
+      box-shadow: inset 0 1px rgba(255,255,255,.08);
+    }
+    .hardware-button.silent { left: -3px; top: 175px; height: 34px; }
+    .hardware-button.volume-up { left: -3px; top: 225px; height: 62px; }
+    .hardware-button.volume-down { left: -3px; top: 299px; height: 62px; }
+    .hardware-button.power { right: -3px; top: 252px; height: 104px; }
+
+    .phone-screen {
+      position: relative;
+      width: var(--phone-screen-width, 393px);
+      height: var(--phone-screen-height, 852px);
+      overflow: hidden;
+      border-radius: var(--phone-screen-radius, 48px);
+      background: var(--phone-screen-bg, #f7f7f8);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.06);
+    }
+
+    .phone-content {
+      position: absolute;
+      inset: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      padding-top: var(--phone-safe-top, 59px);
+      padding-bottom: var(--phone-safe-bottom, 34px);
+      background: var(--phone-screen-bg, #f7f7f8);
+    }
+    .phone-content::-webkit-scrollbar { display: none; }
+
+    .dynamic-island {
+      position: absolute;
+      z-index: 20;
+      top: 11px;
+      left: 50%;
+      width: 126px;
+      height: 37px;
+      transform: translateX(-50%);
+      border-radius: 999px;
+      background: #000;
+      box-shadow: inset 0 -1px 1px rgba(255,255,255,.05);
+      pointer-events: none;
+    }
+
+    .status-bar {
+      position: absolute;
+      z-index: 15;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--phone-safe-top, 59px);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      padding: 18px 27px 0;
+      color: var(--phone-system-fg, #111214);
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -.01em;
+      pointer-events: none;
+    }
+    .status-icons { display: inline-flex; align-items: center; gap: 6px; }
+    .status-icons svg { display: block; width: 17px; height: 11px; fill: currentColor; }
+    .status-icons .battery { width: 25px; }
+
+    .home-indicator {
+      position: absolute;
+      z-index: 20;
+      left: 50%;
+      bottom: 8px;
+      width: 134px;
+      height: 5px;
+      transform: translateX(-50%);
+      border-radius: 999px;
+      background: var(--phone-system-fg, #111214);
+      opacity: .9;
+      pointer-events: none;
+    }
+
+    /* Presentation scaling: keep the whole handset visible on short viewports. */
+    @media (max-height: 939px) { .phone-frame { zoom: 0.9; } }
+    @media (max-height: 851px) { .phone-frame { zoom: 0.82; } }
+    @media (max-height: 781px) { .phone-frame { zoom: 0.74; } }
+    @media (max-height: 711px) { .phone-frame { zoom: 0.66; } }
+    /* Narrow viewports: the handset chrome collapses and the screen fills the
+       viewport, so the app behaves like a real phone page instead of
+       scrolling sideways. */
+    @media (max-width: 480px) {
+      body { padding: 0; display: block; }
+      .phone-frame { width: 100%; height: 100dvh; padding: 0; border-radius: 0; background: none; box-shadow: none; zoom: 1; }
+      .phone-frame::before, .phone-frame::after, .hardware-button { display: none; }
+      .phone-screen { width: 100%; height: 100%; border-radius: 0; }
+    }
+@font-face{font-family:"Instrument Sans";src:url("assets/font/instrumentsans.woff2") format("woff2");font-weight:400 700;font-display:swap}
+:root{
+ --paper:#f7f7f9;--white:#fff;--surface:#fff;--ink:#19191d;--muted:#66666f;
+ --cherry:#d92d52;--jam:#c61d45;--blush:#fce8ed;--lemon:#fce568;--ticket:#372c06;
+ --line:#e6e6ec;--well:#ededf1;--lip:rgba(255,255,255,.93);
+ --space:20px;--gap:12px;--radius:20px;--pill:100px;--small:13px;--label:14px;--regular:16px;--head:22px;--fast:180ms;--in:260ms;
+ --native:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
+ --type:"Instrument Sans",var(--native);
+ --control-inset:4px;--chip-inset:6px;--heart-inset:8px;--bar-width:344px;
+ --display:var(--type);--display-weight:660;--display-space:-.05em;--place-size:16px;
+ --place-weight:620;--place-space:-.028em;--baseline:0px;--word:28px;
+ --sheen:rgba(255,255,255,.92);--lower:rgba(49,36,61,.09);--edge:rgba(255,255,255,.56);
+ --control:rgba(255,255,255,.82);--field:rgba(230,229,236,.62);--tint:rgba(255,174,192,.19);
+ --ambient:#32112410;--cast:#2418310a;--soft:0 1px 2px var(--ambient),0 4px 10px var(--cast),inset 0 1px 1px var(--sheen),inset 0 -1px 1px var(--lower);
+ --glass:rgba(250,250,254,.64);--pressed:rgba(255,230,237,.84);
+ --lift:0 2px 5px var(--ambient),0 10px 24px #23112822,0 20px 52px #21142910;
+ --lens:inset 0 0 0 1px var(--edge),inset 1px 1.5px 1px var(--sheen),inset -1px -2px 2px var(--lower);
+ --smoke:#1010169e;--highlight:inset 0 0 0 1px #ffffff38,inset 0 1px 1px #ffffff47,0 2px 6px #130e1a21;
+ --photo:0 1px 2px var(--ambient),0 5px 12px -5px #22111d32;
+ --button-face:linear-gradient(165deg,#fa5574 0%,var(--cherry) 55%,#c51942);
+ --button-shadow:inset 0 1px 1px #ffafc4,inset 0 -1px 2px #9b073569,0 3px 8px #bd113732;
+ --ui-weight:570;--bounce:cubic-bezier(.19,1.28,.38,1);
+ --phone-screen-bg:var(--paper);--phone-system-fg:var(--ink);--phone-stage-bg:#e9e9ee;
+ color-scheme:light
+}
+:root[data-theme=dark]{
+ color-scheme:dark;--paper:#0e0e11;--surface:#202024;--ink:#f5f5f7;--muted:#b4b4bd;
+ --cherry:#ff5277;--jam:#ff6885;--blush:#4c2430;--lemon:#ffe77a;--well:#25252b;
+ --line:#36363e;--glass:rgba(30,29,37,.72);--lip:rgba(255,255,255,.17);--phone-stage-bg:#222226;
+ --pressed:rgba(80,29,46,.88);--jam:#ff90a8;
+ --sheen:rgba(255,255,255,.22);--lower:rgba(0,0,0,.32);--edge:rgba(255,255,255,.12);
+ --control:rgba(52,50,57,.86);--field:rgba(40,38,45,.88);--tint:rgba(167,33,66,.21);
+ --ambient:#0006;--cast:#0002;--lift:0 8px 32px #0009;
+ --button-face:linear-gradient(165deg,#ff8da2,var(--cherry) 65%,#f83d68)
+}
+body{background:radial-gradient(ellipse at 50% 36%,var(--paper),var(--phone-stage-bg) 76%);font-family:var(--type);-webkit-font-smoothing:antialiased}
+.phone-content{background:radial-gradient(ellipse 99% 220px at 2% 0%,var(--tint),transparent 95%),var(--paper);color:var(--ink);padding-bottom:0;overflow:hidden;display:grid;grid-template-rows:minmax(0,1fr);--od-icon-size:20px;isolation:isolate;letter-spacing:-.015em}
+.phone-content :is(h1,h2,h3,p){margin:0}
+button,input,select{font:inherit;color:inherit;letter-spacing:inherit;border:0;background:none;padding:0;margin:0}
+button{cursor:pointer;display:flex;justify-content:center;align-items:center;gap:8px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform var(--in) var(--bounce),background-color var(--fast) ease-out}
+button:active{transform:scale(.954);transition-duration:110ms;transition-timing-function:ease-out}
+button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--jam);outline-offset:2px}
+i[data-icon],span[data-icon]{display:inline-flex;align-items:center;justify-content:center;flex:none}
+.od-icon{stroke-linecap:round;stroke-linejoin:round;stroke-width:1.85;stroke:currentColor;fill:none;vertical-align:middle}
+#browse{scrollbar-width:none;padding:0 var(--space) calc(100px + var(--phone-safe-bottom));scroll-padding:12px 0 132px}
+#browse::-webkit-scrollbar,.sheet::-webkit-scrollbar{display:none}
+.top{min-height:48px;justify-content:space-between;gap:8px}
+.brand{gap:7px;line-height:1.1;white-space:nowrap;letter-spacing:var(--display-space);font-size:var(--word);font-weight:var(--display-weight);font-family:var(--display);font-optical-sizing:auto}
+.brand svg{width:36px;height:36px;flex:none;color:var(--cherry)}
+.brand-name{display:block;padding-top:var(--baseline)}
+:root:not([data-theme="dark"]) .brand-name{color:#0a0a0b}
+.header-tools{gap:8px}
+#theme:before,#add:before,#refine:before{content:"";position:absolute;inset:var(--control-inset);z-index:-1;background:var(--control);border-radius:var(--pill);box-shadow:var(--soft)}
+#theme,#add,#refine{position:relative;isolation:isolate;background:none;box-shadow:none;--od-icon-size:18px}
+#add:before{background:var(--button-face);box-shadow:var(--button-shadow)}
+.round{width:44px;height:44px;border-radius:50%;background:var(--control);box-shadow:var(--soft);--od-icon-size:21px}
+.primary{background:var(--button-face);color:var(--white);box-shadow:var(--button-shadow)}
+[data-theme=dark] .primary{color:#20070e}
+#add{--od-icon-size:20px}
+.primary .od-icon{stroke-width:2.15}
+.action.primary{background:var(--jam);color:var(--white)}
+[data-theme=dark] .action.primary{color:#240812}
+.searchline{margin:8px 0;gap:8px}
+.searchbox{height:44px;background:none;border-radius:var(--pill);padding:0 14px;color:var(--muted);box-shadow:none;gap:8px;position:relative;isolation:isolate;--od-icon-size:17px}
+.searchbox:before{content:"";position:absolute;inset:var(--control-inset) 0;z-index:-1;border-radius:inherit;background:var(--field);box-shadow:inset 0 1px 2px var(--lower),0 1px 1px var(--sheen)}
+.searchbox:focus-within:before{box-shadow:0 0 0 2px var(--cherry)}
+.searchbox input{width:100%;min-width:0;outline:none!important;color:var(--ink);appearance:none;font-size:var(--regular);font-weight:430}
+input::placeholder{color:var(--muted);opacity:1;font-size:var(--label)}
+.searchbox .od-icon{stroke-width:1.85}
+.filters{display:grid;grid-template-columns:1.1fr 1.13fr .91fr;gap:8px;margin-bottom:12px}
+.chip{gap:6px;position:relative;font-size:var(--small);font-weight:var(--ui-weight);min-height:44px;min-width:0;--od-icon-size:14px}
+.chip:before{content:"";position:absolute;inset:var(--chip-inset) 0;border-radius:var(--pill);background:var(--control);box-shadow:var(--soft);z-index:-1}
+.chip{isolation:isolate}
+.chip .od-icon{stroke-width:1.8}.chip .arrow{color:var(--muted)}
+.chip .arrow{--od-icon-size:13px}
+.chip[aria-pressed=true]{color:var(--jam)}
+.chip[aria-pressed=true]:before,#refine.active:before{background:var(--blush);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cherry) 26%,transparent)}
+#refine.active{color:var(--jam)}
+#promo[aria-pressed=true]:before{background:var(--lemon);box-shadow:var(--soft)}
+#promo[aria-pressed=true]{color:var(--ticket)}
+.chip span{min-width:0}
+#places{--od-cols:2;gap:16px var(--gap)}
+.place{position:relative;min-width:0}
+.open{width:100%;text-align:left;display:grid;gap:8px;align-content:start;grid-template-columns:minmax(0,1fr);border-radius:var(--radius) var(--radius) 8px 8px}
+.shot{display:block;position:relative;overflow:hidden;isolation:isolate;border-radius:var(--radius);background:var(--well);box-shadow:var(--photo)}
+.shot .od-media{--od-ratio:1.16;object-position:var(--focal,50% 50%);transition:transform var(--in) ease-out}
+.shot:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 1px 1px #ffffff44,inset 0 -1px 2px #07021416,inset 0 0 0 1px #1513180b;pointer-events:none}
+.saved-people{display:inline-grid;grid-auto-flow:column;grid-auto-columns:16px;align-items:center;padding-right:6px;isolation:isolate;pointer-events:none}
+.shot .saved-people{position:absolute;bottom:10px;right:10px}
+.saved-initial{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:11px;font-weight:650;letter-spacing:0;line-height:1;color:var(--who);background:color-mix(in srgb,var(--wash) 94%,transparent);border:1px solid rgba(255,255,255,.88);box-shadow:0 1px 4px #11112226;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.saved-initial+.saved-initial{z-index:1}
+.saved-by{font-size:var(--small);font-weight:530;color:var(--muted);line-height:1.45;gap:8px}
+#duplicateInfo{color:var(--jam);font-size:var(--small)}
+@media(max-width:350px){.shot .saved-people{right:6px}.shot .cost{left:6px;padding-inline:6px;font-size:11px}}
+.badge,.cost{position:absolute;left:10px;display:flex;align-items:center;border-radius:var(--pill);font-size:12px;line-height:1.2;min-height:22px;padding:4px 8px;font-weight:660;letter-spacing:-.02em;box-shadow:0 2px 8px #15122612}
+.cost{bottom:10px;background:var(--smoke);color:white;backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);box-shadow:var(--highlight);font-variant-numeric:tabular-nums;font-weight:600;font-size:12px;letter-spacing:-.015em}
+.badge{top:10px;background:var(--lemon);color:var(--ticket);box-shadow:inset 0 1px 1px #fffaba,0 2px 6px #51230920;font-weight:670;font-size:11px;letter-spacing:.01em;gap:4px;--od-icon-size:13px}
+.badge .od-icon{stroke-width:2.2}
+.heart{position:absolute;right:2px;top:2px;width:44px;height:44px;color:var(--white);--od-icon-size:16px;isolation:isolate;border-radius:var(--pill)}
+.heart:before{content:'';position:absolute;inset:var(--heart-inset);background:var(--smoke);box-shadow:var(--highlight);backdrop-filter:blur(12px) saturate(1.4);-webkit-backdrop-filter:blur(12px) saturate(1.4);border-radius:50%;z-index:-1}
+.heart[aria-pressed=true] .od-icon{color:#d92d52;fill:currentColor}
+.heart[aria-pressed=true]:before{background:rgba(255,251,252,.91);box-shadow:var(--highlight)}
+.heart.beat .od-icon{animation:beat var(--in) ease-out}
+.caption{padding:var(--baseline) 2px 0;gap:3px}
+.title{font-size:var(--place-size);line-height:1.14;font-family:var(--display);font-weight:var(--place-weight);letter-spacing:var(--place-space)}
+.location{display:flex!important;gap:4px;align-items:center;color:var(--muted);font-size:var(--small);line-height:1.4;font-weight:455;--od-icon-size:12px}
+.location span{min-width:0}
+.location .od-icon{stroke-width:1.9}
+.nav-zone{position:absolute;bottom:0;left:0;width:100%;padding:20px var(--space) max(24px,calc(var(--phone-safe-bottom) - 6px));pointer-events:none;display:flex;justify-content:center;background:linear-gradient(transparent,color-mix(in srgb,var(--paper) 24%,transparent) 65%,var(--paper))}
+.dock{pointer-events:auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%;max-width:var(--bar-width);border-radius:var(--pill);padding:4px;background:var(--glass);backdrop-filter:saturate(175%) blur(17px);-webkit-backdrop-filter:saturate(175%) blur(17px);box-shadow:var(--lens),var(--lift)}
+.tab{flex-direction:column;gap:2px;min-height:48px;border-radius:var(--pill);font-size:11px;font-weight:570;line-height:1.2;--od-icon-size:20px}
+.tab[aria-current=page]{background:var(--pressed);color:var(--jam);box-shadow:inset 0 1px 1px var(--lip),0 1px 3px var(--ambient)}
+#home[aria-current=page] .od-icon{fill:currentColor;stroke-width:1.2}
+.tab[aria-current=page]:not(#home) .od-icon{stroke-width:2.15}
+#empty{padding:52px 0;text-align:center;gap:12px;align-items:center}
+h2{font:var(--display-weight) var(--head)/1.25 var(--display);letter-spacing:var(--place-space);overflow-wrap:anywhere}
+p{font-size:var(--regular);line-height:1.5}
+.hint{color:var(--muted);font-size:var(--label);font-weight:550}
+.action{border-radius:var(--pill);font-weight:630;min-height:44px;font-size:var(--regular);padding:0 16px}
+.secondary{color:var(--ink);background:var(--well)}
+.shade{grid-template-rows:minmax(0,1fr);position:absolute;inset:0;z-index:4;background:#09091347;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);display:grid;align-items:end;animation:fade var(--fast) ease-out}
+.sheet{border-radius:32px 32px 0 0;background:var(--surface);box-shadow:0 -4px 32px #10101812;max-height:calc(100% - var(--phone-safe-top) - 12px);overflow:auto;scrollbar-width:none;overscroll-behavior:contain;padding:20px var(--space) calc(var(--phone-safe-bottom) + 8px);animation:up var(--in) ease-out}
+.sheet-top{justify-content:space-between;gap:12px;margin-bottom:16px}
+.sheet-top .round{background:var(--well);box-shadow:none}
+.group{border:0;padding:0;margin:0;min-width:0}
+.group legend,.edit label{font-size:var(--label);font-weight:750;margin:0 0 8px;padding:0}
+.choose{border-radius:var(--pill);padding:0 14px;min-height:44px;background:var(--well);font-size:var(--label);font-weight:570}
+.choose[aria-pressed=true]{background:var(--blush);color:var(--jam);box-shadow:inset 0 0 0 1px var(--cherry)}
+.sheet-body{--od-gap:16px}
+.od-cluster{--od-gap:8px}
+.sheet-body .od-row{--od-gap:8px}
+.edit input,.edit select{width:100%;min-height:46px;background:var(--well);border-radius:16px;padding:8px 12px;font-size:var(--regular)}
+.error{color:var(--jam);font-size:var(--label)}
+.note{background:var(--well);padding:12px 16px;border-radius:16px;font-size:var(--label);line-height:1.55}
+.dealnote{background:#fff8d6;color:var(--ticket)}
+.price{font-weight:800;font-size:20px;letter-spacing:-.04em}
+#toast{position:absolute;bottom:calc(var(--phone-safe-bottom) + 80px);left:var(--space);right:var(--space);width:fit-content;max-width:calc(100% - 2 * var(--space));margin:auto;z-index:3;background:var(--ink);color:var(--surface);box-shadow:var(--lift);padding:12px 20px;text-align:center;border-radius:20px;font-size:var(--label);font-weight:650;pointer-events:none;animation:up var(--fast) ease-out}
+.empty-photo{background:var(--blush);display:grid;place-items:center;aspect-ratio:1.16;color:var(--jam);--od-icon-size:48px}
+@keyframes fade{from{opacity:0}}
+@keyframes up{from{opacity:0;transform:translateY(16px)}}
+@keyframes beat{40%{transform:scale(1.24)}}
+@media(hover:hover){
+ .open:hover .od-media{transform:scale(1.04)}
+ .open:hover .title,.tab:hover,.chip:not(#promo):hover,.round:not(.primary):hover{color:var(--jam)}
+ .heart:hover{transform:scale(1.07)}
+ .heart:active{transform:scale(.94)}
+ .primary:hover{background:#c61d45;color:white}
+ .choose:hover,.secondary:hover{box-shadow:inset 0 0 0 1px var(--cherry)}
+ #promo:hover:before{background:var(--lemon)}
+ #promo:hover{color:var(--ticket)}
+}
+@media(max-width:374px){.header-tools{gap:8px}.brand{gap:4px}.brand svg{width:35px}.brand-name{font-size:24px}:root{--space:12px;--gap:8px;--word:26px;--radius:20px}.chip{gap:4px;font-size:12px}.filters{gap:4px}.badge{padding-inline:7px;left:8px}.badge .od-icon{display:none}.title{font-size:15px}.status-bar{padding-inline:16px}}
+@media(max-width:340px){.brand svg{width:30px}.brand-name{font-size:22px}.header-tools{gap:6px}}
+@media(prefers-reduced-transparency:reduce){.dock,.cost,.heart:before{backdrop-filter:none;-webkit-backdrop-filter:none}.dock{background:var(--surface)}.cost,.heart[aria-pressed=false]:before{background:#282830}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
+
+/* Location and shared collection */
+:root{--pin-red:#d92d52;--pin-text:#fff;--map-shadow:0 3px 10px #16223526,0 1px 2px #16182b18;--info-radius:28px}
+#atlas{display:grid;min-height:0;height:100%;grid-template-rows:minmax(0,1fr) auto;background:var(--paper);isolation:isolate}
+#atlas.focused{grid-template-rows:minmax(0,1fr) var(--tray,340px)}
+#mapStage{position:relative;min-height:0;overflow:hidden;background:var(--well);isolation:isolate}
+#terrain{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#terrain:active{cursor:grabbing}
+#terrain:focus-visible{outline-offset:-4px}
+#pins{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.map-marker{display:grid;position:absolute;top:0;left:0;place-items:center;min-width:44px;min-height:44px;pointer-events:auto;transition:none;border-radius:var(--pill);padding:0}
+.map-marker span{font-weight:700;display:flex;align-items:center;justify-content:center;border-radius:var(--pill);white-space:nowrap;box-shadow:var(--map-shadow);font-size:12px;background:var(--surface);padding:7px 10px;min-height:32px;--od-icon-size:18px}
+.cluster span{min-width:40px;min-height:40px;color:var(--pin-text);background:var(--pin-red);border:3px solid white;font-size:var(--label);box-shadow:0 0 0 6px #d92d521e,var(--map-shadow)}
+.map-marker:focus-visible span,.map-marker:hover span{box-shadow:0 0 0 3px var(--cherry),var(--map-shadow)}
+.selected-pin{pointer-events:none;min-width:0;min-height:0}
+.selected-pin span{position:relative;padding:0;background:none;box-shadow:none;--od-icon-size:49px;filter:drop-shadow(0 4px 4px #52112538);animation:pinIn .32s var(--bounce) both}
+.selected-pin .od-icon{fill:var(--pin-red);stroke:white;stroke-width:1.35}
+.selected-pin:before{content:"";position:absolute;bottom:0;left:50%;width:48px;height:16px;transform:translateX(-50%);background:#d92d5233;box-shadow:0 0 0 6px #d92d5216;border:1px solid #d92d5266;border-radius:50%}
+@keyframes pinIn{from{opacity:0;transform:translateY(-12px) scale(.8)}}
+.map-tools{position:absolute;top:12px;left:16px;right:16px;display:flex;gap:8px;justify-content:space-between;pointer-events:none}
+.map-tools button,.magnify{pointer-events:auto;background:var(--control);backdrop-filter:blur(18px) saturate(155%);-webkit-backdrop-filter:blur(18px) saturate(155%);box-shadow:var(--lens),var(--map-shadow)}
+.map-tools button{flex:none;--od-icon-size:19px}
+.area-focus{max-width:calc(100% - 108px);font-weight:640;min-height:44px;min-width:0;padding:0 16px;font-size:var(--label);border-radius:var(--pill)}
+.magnify{position:absolute;right:16px;bottom:32px;border-radius:var(--pill);display:grid;gap:8px}
+.magnify button{height:44px;width:44px;border-radius:50%}
+.magnify button:disabled{opacity:.4;cursor:default}
+.credits{position:absolute;bottom:0;left:0;font-size:10px;background:var(--control);color:var(--ink);border-radius:0 8px 0 0;padding:3px 6px}
+.credits a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+#mapStage{container-type:size}
+@container (height < 220px){.magnify{display:none}}
+#atlas.no-location :is(.magnify,#pins,#terrain,.credits,#centerMap){display:none}
+#unmapped{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0 68px;text-align:center;overflow-wrap:anywhere;font-size:var(--label)}
+#unmapped .od-icon{color:var(--cherry);--od-icon-size:24px}
+#mapDeck{background:var(--paper);padding-bottom:calc(68px + var(--phone-safe-bottom));min-width:0}
+.nearby{padding-block:16px;--od-gap:12px;--od-rail-pad:var(--space)}
+.place-row{--od-gap:12px;padding:12px;min-height:76px;background:var(--surface);text-align:left;justify-content:flex-start;border-radius:var(--radius);width:100%;--od-icon-size:17px}
+.place-row .od-field{--od-gap:4px}
+.place-row>.od-icon{color:var(--muted)}
+.mini{display:block;width:60px;height:60px;flex:none;border-radius:16px;overflow:hidden;background:var(--well)}
+.mini .od-media{--od-ratio:1}
+.mini .empty-photo{aspect-ratio:1;--od-icon-size:24px}
+.nearby .place-row{width:calc(100% - 24px);box-shadow:var(--soft)}
+.nearby .place-row:only-child{width:100%}
+.map-empty{padding:16px;display:flex;gap:8px;align-items:center;justify-content:space-between}
+#detail{min-height:0;border-radius:var(--info-radius) var(--info-radius) 0 0;background:var(--surface);overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr);position:relative;box-shadow:0 -6px 28px #18233814;animation:up var(--in) ease-out}
+#atlas.focused #mapStage{border-bottom:0}
+#atlas.focused{background:var(--well)}
+#grip{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;padding:32px var(--space) 12px}
+#grip:active{cursor:grabbing}
+#handle{cursor:grab;position:absolute;top:0;left:calc(50% - 50px);width:100px;height:44px;align-items:flex-start;padding-top:12px}
+#handle span{height:5px;width:40px;border-radius:8px;background:color-mix(in srgb,var(--muted) 38%,var(--surface))}
+.summary{--od-gap:12px}
+.summary .mini{height:72px;width:72px;border-radius:18px}
+.summary .od-field{--od-gap:4px}
+.summary h2{line-height:1.1}
+#detailHeart{background:var(--well);box-shadow:none}
+#detailHeart[aria-pressed=true]{color:var(--cherry);background:var(--blush)}
+#detailHeart[aria-pressed=true] .od-icon{fill:currentColor}
+#info{position:relative;min-height:0;scrollbar-width:none;padding:0 var(--space) calc(var(--phone-safe-bottom) + 16px);overflow-wrap:anywhere}
+.meta-line{min-height:40px;flex-wrap:wrap}
+.meta-line strong{font-size:18px;letter-spacing:-.03em}
+.offer{background:var(--lemon);padding:4px 8px;color:var(--ticket);font-size:11px;border-radius:var(--pill)}
+#interest{min-height:44px;display:flex;gap:5px;align-items:center;font-size:var(--small);font-weight:550;color:var(--muted);--od-icon-size:16px}
+#interest.mutual{color:var(--jam)}
+#info .description{font-size:15px;color:var(--ink);line-height:1.48;margin:4px 0 16px}
+.place-actions .action{display:flex;min-height:44px;gap:6px;text-decoration:none;font-size:var(--label);--od-icon-size:17px;align-items:center;justify-content:center;padding-inline:8px;white-space:nowrap}
+.extras{border-top:1px solid var(--line);padding-top:16px;margin-top:20px;--od-gap:10px}
+.extras h3{font-size:17px;font-weight:650;letter-spacing:-.03em}
+.extras p{font-size:15px}
+.extras p+h3,.extras div+h3{padding-top:8px}
+.thread p,.message{background:var(--well);border-radius:16px;padding:12px 14px;font-size:var(--label);line-height:1.45}
+.thread p b,.message b{display:block;color:var(--jam);font-weight:620;font-size:var(--small);margin-bottom:4px}
+.write-note{background:var(--well);border-radius:var(--pill);padding:4px 4px 4px 16px}
+.write-note input{font-size:var(--regular)}
+.remove-date{color:var(--jam);min-height:44px}
+.date-stamp{display:flex;align-items:center;gap:8px;color:var(--jam);font-weight:620}
+#together{padding:4px var(--space) calc(104px + var(--phone-safe-bottom));scrollbar-width:none}
+.us-head{padding:4px 0 12px}
+.us-head h1{font-family:var(--display);font-weight:var(--display-weight);letter-spacing:var(--display-space);font-size:var(--word)}
+.couple{display:grid;grid-template-columns:28px 38px}
+.couple i{font-style:normal;font-size:var(--label);font-weight:650;width:38px;height:38px;border:2px solid var(--paper);border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--paper)}
+.couple i+i{background:var(--blush);color:var(--cherry);--od-icon-size:16px}
+.couple .od-icon{fill:currentColor}
+.us-block{--od-gap:12px;margin:16px 0 28px}
+.us-block h2{font-size:20px}
+.inspire{background:var(--blush);color:var(--jam);border-radius:var(--radius);padding:20px 16px;gap:12px;text-align:left;--od-icon-size:22px}
+.inspire .od-field{gap:4px}
+.inspire b{font-weight:650;font-size:var(--regular)}
+.inspire span span{font-size:var(--small);color:var(--ink)}
+.switcher{padding:4px;background:var(--well);border-radius:var(--pill)}
+.switcher button{min-height:44px;font-size:var(--label);font-weight:600;border-radius:var(--pill)}
+.switcher [aria-pressed=true]{color:var(--jam);background:var(--surface);box-shadow:var(--soft)}
+.us-rows{background:var(--surface);border-radius:var(--radius);box-shadow:var(--soft)}
+.us-rows .place-row+.place-row{border-top:1px solid var(--line);border-radius:0}
+.us-rows .place-row:last-child{border-bottom-left-radius:var(--radius);border-bottom-right-radius:var(--radius)}
+.us-rows>p{padding:16px}
+.message{text-align:left;display:block;overflow-wrap:anywhere;background:var(--surface)}
+.preview-note{padding-inline:4px}
+#info::-webkit-scrollbar,#together::-webkit-scrollbar{display:none}
+#toast{z-index:3}
+@media(hover:hover){.place-row:hover,.message:hover,.switcher button:hover,.map-tools button:hover,.magnify button:enabled:hover,.place-actions a:hover,.inspire:hover{color:var(--jam);box-shadow:var(--soft),inset 0 0 0 1px var(--cherry)}}
+@media(max-width:350px){.summary .mini{height:56px;width:56px}.summary h2{font-size:19px}.place-actions .action{font-size:13px}.meta-line strong{font-size:16px}}
+@media(prefers-reduced-motion:reduce){.selected-pin span,#detail{animation:none}}
+
+/* Two individual schedules and a shared calendar */
+:root{
+ --my-color:#116b6a;--my-soft:#ddf3ee;--partner-color:#695199;--partner-soft:#ede7fa;
+ --cal-space:16px;--cal-cell:50px;--cal-lane:16px;--cal-nav:calc(var(--phone-safe-bottom) + 80px);
+ --cal-line:color-mix(in srgb,var(--line) 70%, transparent);
+}
+:root[data-theme=dark]{
+ --my-color:#8bdbcc;--my-soft:#173b38;--partner-color:#d4b9ff;--partner-soft:#392c50
+}
+[data-person=me]{--who:var(--my-color);--wash:var(--my-soft)}
+[data-person=partner]{--who:var(--partner-color);--wash:var(--partner-soft)}
+[data-person=both]{--who:var(--jam);--wash:var(--blush)}
+#schedule{position:relative;height:100%;min-height:0;isolation:isolate;container-type:size;--sheet-edge:28px}
+#monthScroll{height:100%;scrollbar-width:none;overscroll-behavior:contain;padding:0 var(--cal-space) calc(var(--agenda-space,240px) + 8px)}
+#monthScroll::-webkit-scrollbar,#agendaList::-webkit-scrollbar{display:none}
+.cal-head{padding-inline:4px;min-height:48px}
+.cal-head h1{font-family:var(--display);font-size:var(--word);font-weight:var(--display-weight);letter-spacing:var(--display-space);line-height:1.2}
+#today,#newEvent{isolation:isolate;position:relative;min-height:44px;background:none;box-shadow:none;font-size:var(--label);font-weight:610;--od-icon-size:20px}
+#today{color:var(--jam);padding-inline:16px;border-radius:100px}
+#today:before,#newEvent:before{position:absolute;content:"";inset:4px 0;background:var(--control);border-radius:var(--pill);z-index:-1;box-shadow:var(--soft)}
+#newEvent:before{inset:4px;background:var(--button-face);box-shadow:var(--button-shadow)}
+.month-panel{margin-top:12px;border-radius:var(--radius);background:var(--surface);box-shadow:var(--soft);padding:4px 8px 0}
+.month-step{padding-left:8px;min-height:48px}
+.month-step h2{font-weight:630;letter-spacing:-.035em;font-size:20px}
+.month-step h2 span{color:var(--muted);font-weight:450}
+.month-step button{border-radius:50%;height:44px;width:44px;color:var(--ink);--od-icon-size:18px}
+.weekdays,.cal-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:center;text-align:center}
+.weekdays{font-size:11px;line-height:24px;letter-spacing:.02em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.cal-week{position:relative;grid-template-rows:var(--cal-cell) repeat(var(--tracks,0),var(--cal-lane));padding:2px 0;border-bottom:1px solid var(--cal-line)}
+.cal-week.no-track{grid-template-rows:var(--cal-cell)}
+.cal-week.has-band{--cal-cell:44px}
+.cal-day{grid-row:1/-1;align-self:stretch;display:grid;justify-items:center;align-content:start;gap:1px;min-height:44px;min-width:0;border-radius:12px;padding-top:2px;font-size:15px;font-weight:550;letter-spacing:-.015em;font-variant-numeric:tabular-nums}
+.cal-day .num{width:30px;height:30px;display:grid;place-items:center;border-radius:50%}
+.cal-day.off .num{color:var(--muted);font-weight:400;font-size:var(--small)}
+.cal-day[aria-current=date] .num{box-shadow:inset 0 0 0 1px var(--cherry);color:var(--jam);font-weight:680}
+.cal-day[aria-pressed=true] .num{background:var(--jam);color:var(--paper);box-shadow:var(--button-shadow);font-weight:650}
+.cal-day:focus-visible{outline-offset:-2px}
+.indications{display:flex;align-items:center;justify-content:center;gap:4px;min-height:10px}
+.mark{width:7px;height:7px;background:var(--who);color:var(--who);border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:none}
+[data-person=partner] .mark,.mark[data-person=partner]{transform:rotate(45deg);border-radius:2px}
+[data-person=both] .mark,.mark[data-person=both]{background:none;transform:none;width:11px;height:11px;--od-icon-size:11px}
+.mark .od-icon{fill:currentColor;stroke-width:1.4}
+.indications .mark:not([data-person=both]){width:6px;height:6px}
+.trip-band{grid-row:var(--lane);pointer-events:none;color:var(--who);background:var(--wash);min-width:0;display:flex;align-items:center;height:calc(var(--cal-lane) - 1px);justify-content:center;font-size:11px;font-weight:640;line-height:1;letter-spacing:0;gap:4px;padding:0 6px;--od-icon-size:11px;z-index:1}
+.trip-band.begin{margin-left:3px;border-radius:10px 0 0 10px}
+.trip-band.end{margin-right:3px;border-top-right-radius:10px;border-bottom-right-radius:10px}
+.trip-band .mark{width:5px;height:5px}
+.trip-band[data-person=both] .mark{width:10px;height:10px}
+.trip-band span{min-width:0}
+#legend{display:flex;align-items:center;justify-content:center;gap:24px;min-height:40px;font-size:12px;font-weight:550}
+#legend span{display:flex;align-items:center;gap:6px}
+#agenda{position:absolute;bottom:0;left:0;width:100%;border-radius:var(--sheet-edge) var(--sheet-edge) 0 0;background:var(--surface);height:var(--agenda-space,240px);display:grid;grid-template-rows:auto minmax(0,1fr);box-shadow:0 -6px 28px #20152a0a,0 -1px 2px var(--ambient);overflow:hidden;z-index:2}
+#agendaGrip{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:10px var(--space) 12px;min-height:64px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#agendaGrip:active{transform:none;cursor:grabbing}
+#agendaGrip:focus-visible{outline-offset:-4px}
+.grip-line{width:36px;height:4px;background:color-mix(in srgb,var(--muted) 35%,var(--surface));border-radius:var(--pill);align-self:center}
+.day-intro{flex-wrap:wrap}
+#dayTitle{font-size:19px;font-family:var(--display);font-weight:630;letter-spacing:-.035em;flex:1 0 auto;text-align:left}
+#dayStatus{font-size:var(--small);color:var(--muted);font-weight:530}
+#agendaArrow{--od-icon-size:15px;color:var(--muted);transform:rotate(180deg)}
+#agendaGrip[aria-expanded=true] #agendaArrow{transform:none}
+#agendaList{padding:0 var(--space) var(--cal-nav);scrollbar-width:none;overscroll-behavior:contain}
+.schedule-row{display:flex;align-items:center;gap:8px;min-height:66px;border-bottom:1px solid var(--cal-line)}
+.event-link{min-width:0;flex:1;display:flex;justify-content:flex-start;text-align:left;gap:12px;padding:8px 0;min-height:52px}
+.ev-art{height:40px;width:40px;flex:none;border-radius:14px;background:var(--wash);color:var(--who);display:grid;place-items:center;--od-icon-size:19px;overflow:hidden}
+.ev-art .od-media{--od-ratio:1}
+.ev-art .empty-photo{--od-icon-size:20px}
+.ev-copy{gap:4px}
+.ev-copy strong{font-size:15px;line-height:1.2;font-weight:640;letter-spacing:-.022em}
+.ev-copy small{font-size:var(--small);color:var(--muted);font-weight:470}
+.ev-copy small b{color:var(--who);font-weight:580}
+.ev-copy .ev-note{font-size:var(--small);color:var(--muted);line-height:1.4;white-space:pre-line;overflow-wrap:anywhere}
+.edit-entry{width:44px;height:44px;--od-icon-size:17px;color:var(--muted);border-radius:50%}
+.add-entry{color:var(--jam);font-weight:620;min-height:44px;font-size:var(--label);--od-icon-size:17px}
+.day-open{padding:12px 0;gap:4px}
+.day-open p,.data-hint{font-size:var(--small);color:var(--muted)}
+.next-event{width:100%;text-align:left;gap:12px;padding:10px 12px;background:var(--well);border-radius:16px;--od-icon-size:16px}
+.next-event .ev-copy{gap:3px}
+.next-event .next-label{font-size:12px;line-height:1.3;font-weight:600;color:var(--muted)}
+.next-event>.od-icon{color:var(--muted)}
+@media(hover:hover){.next-event:hover strong{color:var(--jam)}}
+.data-hint{padding:12px 0 4px;line-height:1.5}
+.calendar-form{display:grid;gap:16px}
+.calendar-form label,.calendar-form legend{font-size:var(--label);line-height:1.4;font-weight:610}
+.calendar-form .od-field{gap:6px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.calendar-form .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.calendar-form :is(input:not([type=checkbox]),select,textarea){margin:0;min-width:0;max-width:100%;width:100%;font:450 var(--regular)/1.35 var(--type);border:0;color:var(--ink);background:var(--well);border-radius:14px;padding:10px 12px;min-height:44px}
+.calendar-form input[type=date],.calendar-form input[type=time]{padding-inline:8px;font-size:15px;appearance:none;-webkit-appearance:none}
+.calendar-form textarea{resize:vertical;outline-color:var(--jam)}
+.calendar-form .owners{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.owner{min-height:44px;gap:5px;font-size:var(--small);font-weight:600;background:var(--well);border-radius:14px}
+.owner[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px var(--who);color:var(--who);background:var(--wash)}
+.all-day{display:flex;align-items:center;min-height:44px;justify-content:space-between}
+.all-day input{appearance:none;-webkit-appearance:none;cursor:pointer;background:#82828d;width:46px;height:28px;border-radius:18px;display:flex;align-items:center;padding:3px}
+.all-day input:checked{background:var(--jam)}
+.all-day input:after{content:"";width:22px;height:22px;border-radius:50%;background:var(--surface);box-shadow:var(--soft);transition:transform var(--fast)}
+.all-day input:checked:after{transform:translateX(18px)}
+.event-problem{padding:12px;background:var(--blush);border-radius:16px;font-size:var(--label);overflow-wrap:anywhere}
+.event-problem b{display:block;color:var(--jam);margin-bottom:4px}
+.calendar-form .remove-date{justify-self:center;font-weight:580;font-size:var(--label)}
+.calendar-form .action{width:100%}
+.calendar-form .action.remove-confirm{color:var(--jam);background:var(--blush)}
+@container (height < 750px){
+ .cal-week{--cal-cell:44px;padding:0}
+ #legend{min-height:32px}
+ .month-panel{margin-top:6px}
+ .month-step{min-height:44px}
+}
+@media(max-width:374px){:root{--cal-space:8px}.month-panel{padding-inline:4px}.calendar-form .pair{gap:8px}.calendar-form input[type=date]{font-size:14px}}
+@media(hover:hover){
+ .month-step button:hover,.edit-entry:hover{background:var(--well);color:var(--jam)}
+ .cal-day:not([aria-pressed=true]):hover .num{background:var(--blush);color:var(--jam)}
+ .event-link:hover strong,.add-entry:hover{text-decoration:underline;text-underline-offset:3px}
+}
+
+#schedule .cal-day{touch-action:manipulation}
+#schedule .month-step [data-icon=left]{--od-icon-size:18px}
+#schedule .day-intro{max-width:100%}
+#schedule .day-intro #dayTitle{min-width:0}
+#schedule .agenda-sample{font-size:12px;color:var(--muted)}
+.calendar-form .action{min-width:0}
+.calendar-form .od-stack{--od-gap:8px}
+#sheet .calendar-form .owners .owner{font-size:13px}
+@media(max-width:350px){#sheet .calendar-form .owners .owner{font-size:12px;gap:3px}.dock{gap:4px}}
+@media(prefers-reduced-motion:reduce){.calendar-form .all-day input:after{transition:none}}
+/* Us · shared dates and saved places */
+#together{min-width:0;scroll-padding:12px 0 128px;--pair-glass:rgba(255,255,255,.91);--photo-ink:#231f23;--photo-cherry:#ce2047;--us-title:20px;--us-caption:13px;--us-card:24px}
+#together .us-head{padding:4px 0 16px;min-height:56px}
+.us-pair{position:relative;display:grid;grid-template-columns:27px 36px;padding-right:2px}
+.us-pair i{display:grid;place-items:center;border-radius:50%;width:36px;height:36px;box-shadow:0 0 0 2px var(--paper),var(--soft);font-size:var(--label);font-weight:650;font-style:normal;color:var(--paper);background:var(--ink)}
+.us-pair i+i{background:var(--blush);color:var(--jam)}
+.us-pair b,.love-emblem,.when-pill,.hero-arrow{display:flex;align-items:center;justify-content:center;border-radius:var(--pill);box-shadow:var(--highlight);backdrop-filter:blur(14px) saturate(145%);-webkit-backdrop-filter:blur(14px) saturate(145%)}
+.us-pair b{position:absolute;bottom:-2px;left:23px;width:17px;height:17px;color:var(--white);background:var(--pin-red);--od-icon-size:10px;box-shadow:0 0 0 1.5px var(--paper)}
+:is(.us-pair,.cover-label,.love-emblem,.visited-pin,.saved-stars,.star-on) .od-icon{fill:currentColor}
+.next-outing{background:var(--surface);box-shadow:var(--soft),var(--photo);border-radius:var(--us-card);overflow:clip}
+.outing-cover{display:flex;isolation:isolate;position:relative;flex-direction:column;align-items:stretch;justify-content:space-between;gap:44px;width:100%;min-height:196px;overflow:clip;text-align:left;padding:16px;border-radius:var(--us-card) var(--us-card) 16px 16px;color:var(--white);background:#752b41}
+.outing-cover:focus-visible,.love-tile:focus-visible{outline-offset:-3px}
+.outing-cover>.od-media,.date-art,.outing-cover:after{position:absolute;top:0;left:0;width:100%;height:100%;z-index:-2;pointer-events:none}
+.outing-cover:after{content:"";z-index:-1;background:linear-gradient(180deg,#0b0a148f,transparent 42%,#08061335 52%,#060411de)}
+.date-art{display:grid;place-items:center;background:radial-gradient(ellipse at 72% 40%,#da6b7c,#77213e);color:#ffffff52;--od-icon-size:92px}
+.cover-top,.cover-bottom,.section-line,.outing-controls,.cover-line,.cover-label{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.cover-bottom{align-items:flex-end;gap:12px}
+.cover-bottom .od-field{grid-template-columns:minmax(0,1fr);gap:5px}
+.cover-label,.cover-bottom{text-shadow:0 1px 5px #0007}
+.cover-label,.cover-line{justify-content:flex-start;font-size:var(--label);font-weight:570;--od-icon-size:16px;gap:5px}
+.cover-label{font-weight:650;letter-spacing:-.02em;gap:7px}
+.when-pill,.love-emblem{background:var(--pair-glass);color:var(--photo-cherry)}
+.when-pill{font-size:var(--us-caption);font-weight:660;min-height:28px;padding:4px 12px}
+.cover-bottom strong{font-size:clamp(22px,6.5vw,26px);font-weight:630;line-height:1.1;letter-spacing:-.045em}
+.hero-arrow{flex:none;background:#ffffff30;--od-icon-size:17px;width:32px;height:32px}
+.outing-controls{padding:4px 16px;flex-wrap:wrap;row-gap:0}
+.outing-controls button,.other-outings button,.us-text,.visit-line{font-size:var(--label);font-weight:600;min-height:44px;--od-icon-size:17px;gap:6px;color:var(--jam)}
+.outing-controls button:first-child{color:var(--ink);font-weight:560}
+.other-outings{font-size:var(--label);padding:4px}
+.other-outings summary{padding:10px 0;cursor:pointer;color:var(--muted);font-weight:550}
+.other-outings button:first-child{color:var(--ink);text-align:left;justify-content:flex-start}
+.other-outings .od-field{min-width:0}
+.us-section{margin-top:20px;min-width:0;--od-gap:12px}
+.us-section h2{font-size:var(--us-title);font-weight:650;letter-spacing:-.04em;line-height:1.2}
+.section-line{margin-bottom:8px;flex-wrap:wrap;row-gap:0}
+.fav-tabs{display:flex;align-items:center;position:relative;isolation:isolate}
+.fav-tabs:before{content:"";position:absolute;left:0;top:4px;width:100%;height:36px;background:var(--field);box-shadow:inset 0 1px 3px var(--cast);border-radius:var(--pill);z-index:-1}
+.fav-tabs button{min-height:44px;min-width:44px;letter-spacing:-.018em;font-size:var(--us-caption);font-weight:570}
+.fav-tabs button:first-child{padding-left:3px}
+.fav-tabs button:last-child{padding-right:3px}
+.fav-tabs span{display:flex;align-items:center;justify-content:center;min-height:30px;min-width:44px;padding:4px 10px;border-radius:var(--pill)}
+.fav-tabs button[aria-pressed=true] span{color:var(--jam);background:var(--surface);box-shadow:var(--soft);font-weight:650}
+.love-rail{--od-gap:12px;--od-rail-pad:0px;padding-bottom:2px}
+.love-tile{display:grid;grid-template-columns:minmax(0,1fr);width:calc((100% - var(--od-gap))/2);gap:2px;text-align:left;border-radius:16px 16px 0 0}
+.love-shot{position:relative;display:block;border-radius:16px;overflow:clip;box-shadow:var(--photo);margin-bottom:6px}
+.love-shot :is(.od-media,.empty-photo){aspect-ratio:1.48;--od-icon-size:32px}
+.love-emblem{position:absolute;right:8px;top:8px;width:24px;height:24px;--od-icon-size:14px}
+.love-name{font-size:var(--place-size);letter-spacing:var(--place-space);font-weight:var(--place-weight)}
+.love-tile .hint,.preview-note{font-size:var(--us-caption);font-weight:500}
+#together .preview-note{margin-top:16px;line-height:1.5}
+@media(max-width:365px){.fav-tabs span{padding-inline:6px}.outing-controls{padding-inline:12px}.outing-controls button{font-size:var(--small)}}
+/* Scrapbook */
+.scrapbook .section-line{margin:0}
+.example-line{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:var(--small);font-weight:500}
+.example-line button{min-height:44px;color:var(--jam);font-weight:580}
+.timeline{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:minmax(0,1fr)}
+.timeline li{padding:0 0 16px 24px;position:relative;isolation:isolate}
+.timeline li:last-child{padding-bottom:0}
+.timeline li:before,.timeline li:after{position:absolute;content:"";top:16px;left:6px;background:var(--line);width:2px;height:100%;z-index:-1}
+.timeline li:last-child:before{display:none}
+.timeline li:after{width:8px;height:8px;left:3px;border-radius:50%;background:var(--cherry);box-shadow:0 0 0 4px var(--paper)}
+.moment{display:grid;width:100%;grid-template-columns:32% minmax(0,1fr);padding:8px;gap:12px;background:var(--surface);border-radius:var(--radius);box-shadow:var(--soft);text-align:left;align-items:stretch}
+.moment-shot{display:block;position:relative;border-radius:14px;overflow:clip;min-height:104px}
+.moment-shot>*{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover}
+.moment-caption{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:4px 4px 4px 0;align-content:center}
+.moment-caption b{font-weight:650;font-size:var(--regular);letter-spacing:-.025em}
+.moment-date,.moment-note,.album-map small{font-size:var(--small);font-weight:500;color:var(--muted);line-height:1.4}
+.moment-date{font-size:12px;font-weight:560}
+.saved-stars{display:flex;gap:2px;color:var(--jam);--od-icon-size:13px}
+.no-memories{background:var(--surface);box-shadow:var(--soft);border-radius:var(--radius);padding:16px 16px 4px;display:grid;gap:4px;justify-items:start}
+.no-memories p{color:var(--muted);font-size:var(--label);line-height:1.5}
+.album-map{display:grid;gap:4px;grid-template-columns:minmax(0,1fr)}
+.album-map small,.album-map a{color:var(--muted);font-size:11px}
+.album-map small{text-align:right}
+#showMap{width:100%;position:relative;overflow:clip;border-radius:var(--radius);background:var(--well);box-shadow:var(--photo)}
+#albumCanvas{display:block;min-width:0;width:100%;height:168px}
+#showMap span{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:6px;--od-icon-size:16px;font-size:var(--small);font-weight:620;box-shadow:var(--lens),var(--map-shadow);padding:8px 12px;border-radius:var(--pill);background:var(--control);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.visited-pin{color:var(--jam)}
+.milestone{padding:12px 16px;font-size:var(--label);font-weight:500;line-height:1.5;overflow-wrap:anywhere}
+.milestone+.milestone{border-top:1px solid var(--line)}
+.milestone b{font-weight:640;color:var(--jam);display:block}
+.recap{display:grid;gap:4px;overflow-wrap:anywhere}
+.recap strong{font-size:var(--head);font-weight:650;letter-spacing:-.04em}
+.recap span{font-size:var(--label);color:var(--muted)}
+.upload-line,.rate-row{display:flex;align-items:center;gap:16px}
+.upload-line .mini{height:76px;width:76px;border-radius:16px}
+.upload-line .mini>*{width:100%;height:100%;object-fit:cover}
+.upload-line .od-field{justify-items:start;--od-gap:0}
+.rate-row{gap:0;flex-wrap:wrap}
+.rate-row button{width:44px;height:44px;--od-icon-size:26px;color:var(--muted)}
+.rate-row button.star-on{color:var(--jam)}
+.rate-row .hint{padding-left:8px;font-size:var(--small)}
+#storeMemory:disabled{opacity:.6}
+.memory-reading{--od-gap:16px}
+.memory-reading p{line-height:1.5;font-size:var(--regular);white-space:pre-wrap;overflow-wrap:anywhere}
+.reading-photo{overflow:clip;border-radius:var(--radius);background:var(--well)}
+.reading-photo img{max-height:44dvh;object-fit:contain}
+.reading-photo .empty-photo{aspect-ratio:2.5}
+.memory-reading .saved-stars{--od-icon-size:18px}
+.visit-line{background:var(--blush);border-radius:var(--pill)}
+#forgetCheck .od-row{margin-top:12px}
+/* Profile & Settings */
+#settings{
+ --portrait-diameter:84px;--profile-gap:24px;--mini-paper:#f5f5f8;--mini-ink:#36343d;
+ --mini-rose:#f6b2bc;--mini-lake:#b1cfdd;--mini-bar:#fffffff5;--mini-button:#d92d52;
+ min-width:0;padding:0 var(--space) calc(108px + var(--phone-safe-bottom));scroll-padding:16px 0 124px;
+ scrollbar-width:none;background:radial-gradient(ellipse 74% 168px at 58% 118px,var(--tint),transparent);
+}
+#settings::-webkit-scrollbar{display:none}
+.profile-top{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:8px;min-height:52px}
+.profile-top h1{text-align:center;font-size:19px;font-weight:650;letter-spacing:-.036em;text-wrap:balance}
+#profileBack{position:relative;isolation:isolate;color:var(--ink);background:none;box-shadow:none;--od-icon-size:18px}
+#profileBack:before{content:"";position:absolute;inset:4px;z-index:-1;border-radius:50%;background:var(--control);box-shadow:var(--lens),var(--photo)}
+.people{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);align-items:start;padding:24px 8px 4px;max-width:360px;margin:auto}
+.person-choice{width:100%;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:12px;border-radius:var(--radius)}
+.profile-name{font-size:17px;font-weight:630;letter-spacing:-.025em}
+.portrait-holder{position:relative;display:block}
+.person-portrait{
+ --face-light:#53535d;--face-dark:#19191e;--face-text:#fff;
+ width:var(--portrait-diameter,88px);aspect-ratio:1;display:grid;place-items:center;
+ border-radius:50%;font-size:32px;font-weight:600;letter-spacing:-.04em;line-height:1;
+ background:linear-gradient(155deg,var(--face-light),var(--face-dark) 86%);color:var(--face-text);
+ box-shadow:inset 0 1px 3px #ffffff4a,inset 0 -2px 4px #170e1b14,0 0 0 4px var(--surface),0 5px 12px var(--ambient),0 12px 24px var(--cast)
+}
+.person-portrait[data-person=partner]{--face-light:#ffe5ec;--face-dark:#ffb9c9;--face-text:#ac163b}
+.person-portrait img,.us-pair img{display:block;width:100%;aspect-ratio:1;height:auto;object-fit:cover;border-radius:50%}
+.person-portrait[data-double=true]{font-size:26px}
+.profile-pencil{position:absolute;bottom:0;right:0;display:grid;place-items:center;border-radius:50%;background:var(--surface);color:var(--ink);box-shadow:var(--soft),var(--photo);width:28px;height:28px;--od-icon-size:14px}
+.profile-pencil .od-icon{stroke-width:2.1}
+.pair-join{height:var(--portrait-diameter);display:flex;align-items:center;gap:5px;color:var(--cherry);--od-icon-size:20px}
+.pair-join:before,.pair-join:after{content:"";flex:1;border-top:2px dotted color-mix(in srgb,currentColor 38%,transparent)}
+.pair-join .od-icon{fill:currentColor}
+.pref-group{margin-top:var(--profile-gap)}
+#settings .pref-group h2{font-size:18px;font-weight:640;line-height:1.25;letter-spacing:-.035em;margin:0 0 10px 4px}
+.pref-surface{background:var(--surface);border-radius:var(--radius);box-shadow:var(--soft)}
+.pref-row{width:100%;min-height:64px;--od-gap:12px;border-radius:inherit;padding:12px 16px;text-align:left;font-size:var(--regular);font-weight:580}
+.pref-row .od-field{--od-gap:4px}
+.pref-line{display:flex;align-items:center;justify-content:space-between;gap:4px 8px;flex-wrap:wrap}
+.pref-glyph{display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:var(--blush);color:var(--jam);--od-icon-size:21px}
+.pref-next{color:var(--muted);--od-icon-size:16px}
+#sinceText{font-size:var(--label);color:var(--jam);white-space:nowrap}
+#relationshipDays{display:grid;grid-template-columns:1fr 1fr;margin:0 16px;border-top:1px solid var(--line);padding:16px 0}
+#relationshipDays .od-stat{gap:4px;text-align:center;align-content:start}
+#relationshipDays .od-stat+.od-stat{border-left:1px solid var(--line)}
+#relationshipDays b{font-size:clamp(18px,5vw,22px);font-weight:640;letter-spacing:-.04em}
+#relationshipDays span,#storageLabel,.us-anniversary{color:var(--muted);font-size:var(--small);font-weight:500}
+#appearanceOptions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:16px 12px}
+.theme-option{border-radius:14px;display:grid;justify-items:center;gap:8px;padding:4px 0;font-size:var(--label);font-weight:550}
+.theme-option[aria-pressed=true]{color:var(--jam);font-weight:650}
+.theme-tick{color:transparent;display:flex;align-items:center;justify-content:center;width:20px;height:20px;border:1.5px solid color-mix(in srgb,var(--muted) 45%,var(--surface));border-radius:50%;--od-icon-size:13px}
+.theme-tick .od-icon{stroke-width:3}
+[aria-pressed=true] .theme-tick{color:var(--white);background:var(--pin-red);border-color:var(--pin-red)}
+.theme-swatch{position:relative;display:block;width:58px;aspect-ratio:29/36;border-radius:12px;overflow:clip;box-shadow:0 1px 4px var(--ambient),0 0 0 1px var(--line);margin-bottom:4px}
+[aria-pressed=true] .theme-swatch{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--cherry)}
+.theme-screen{position:absolute;left:0;top:0;width:100%;height:100%;background:var(--mini-paper);display:grid;grid-template-columns:1fr 1fr;grid-template-rows:8px 1fr 1fr 8px;gap:4px;padding:6px}
+.theme-screen.night{--mini-paper:#232329;--mini-ink:#f3f1f6;--mini-rose:#ab5069;--mini-lake:#487187;--mini-bar:#484751;--mini-button:#ff6686}
+.theme-screen i{display:block;border-radius:4px;background:var(--mini-rose)}
+.theme-screen i:nth-child(3),.theme-screen i:nth-child(4){background:var(--mini-lake)}
+.theme-screen i:nth-child(4),.theme-screen i:nth-child(5){opacity:.68}
+.theme-screen i:first-child{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;background:none}
+.theme-screen i:first-child:before,.theme-screen i:first-child:after{content:"";display:block;border-radius:6px;width:44%;height:4px;background:var(--mini-ink)}
+.theme-screen i:first-child:after{background:var(--mini-button);height:6px;width:6px}
+.theme-screen i:last-child{display:flex;align-items:center;justify-content:space-evenly;grid-column:1/-1;background:var(--mini-bar);margin-inline:4px;box-shadow:0 1px 4px #18182624}
+.theme-screen i:last-child b{border-radius:50%;width:4px;height:4px;background:var(--mini-ink);opacity:.55}
+.theme-screen i:last-child b:first-child{background:var(--mini-button);opacity:1}
+[data-appearance=system] .night{clip-path:inset(0 0 0 50%)}
+#localPrivacy .pref-glyph{background:var(--well);color:var(--ink);--od-icon-size:19px}
+#openSettings{min-height:44px;gap:0;border-radius:var(--pill)}
+#openSettings b{bottom:1px}
+#openSettings i[data-double=true]{font-size:11px}
+.saved-initial[data-double=true]{font-size:9px;letter-spacing:-.04em}
+.us-anniversary{display:block;margin-top:2px;color:var(--jam);font-weight:580}
+.profile-form .od-field{gap:6px}
+.profile-form .od-field .hint,.profile-form .hint{font-size:var(--small);font-weight:480;line-height:1.5}
+.profile-form .portrait-editor{display:grid;justify-items:center;gap:12px;padding-top:4px}
+.photo-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.profile-form .photo-actions button{font-size:var(--label);font-weight:570}
+.profile-form .choose{gap:6px;--od-icon-size:17px}
+.profile-form .error{line-height:1.45;font-weight:530}
+.profile-form button:disabled{opacity:.55}
+#profileInitial{text-transform:uppercase}
+.privacy-copy{line-height:1.5;--od-gap:16px}
+.privacy-copy h3{font-size:var(--regular);letter-spacing:-.02em;font-weight:650}
+.privacy-copy p{font-size:15px;color:var(--muted);overflow-wrap:anywhere}
+#legend{flex-wrap:wrap;gap:4px 16px}
+#legend [data-person=partner],.ev-copy small,.saved-by,.owner,#dayStatus{overflow-wrap:anywhere}
+@media(hover:hover){.theme-option:hover,.person-choice:hover,.pref-row:hover{color:var(--jam)}.person-choice:hover .profile-pencil{color:var(--jam);background:var(--blush)}}
+@media(max-width:360px){#settings{--portrait-diameter:72px;--profile-gap:20px}.people{padding-inline:0}.pref-row{padding-inline:12px;--od-gap:8px}.theme-swatch{width:50px}}
+
+.person-portrait,#openSettings i{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#openSettings i{overflow:clip}
+#legend [data-person=partner]{max-width:45%}
+#legend .mark{flex:none}
+#settings .pref-glyph{flex:none}
+#settings .pref-row:focus-visible,.profile-form .choose:focus-visible{outline-offset:2px}
+
+</style>
+</head>
+<body>
+  <div class="phone-frame" data-phone-shell data-platform="iphone">
+    <span class="hardware-button silent" aria-hidden="true"></span>
+    <span class="hardware-button volume-up" aria-hidden="true"></span>
+    <span class="hardware-button volume-down" aria-hidden="true"></span>
+    <span class="hardware-button power" aria-hidden="true"></span>
+
+    <section class="phone-screen" data-phone-screen>
+      <main class="phone-content" data-phone-content>
+        <!-- APP CONTENT START -->
+<div class="od-scroll" id="browse">
+  <header class="top od-row">
+    <h1 class="brand od-row">
+      <svg width="36" height="36" viewBox="0 0 48 32" fill="currentColor" aria-hidden="true" focusable="false">
+        <defs>
+          <path id="pushpin" d="M-5.4-2.6H5.4a2.6 2.6 0 0 1 0 5.2h-.9v4.5L8 11.6a1.5 1.5 0 0 1-1.2 2.4H2.2L1.3 25 0 26.825-1.3 25-2.2 14h-4.6A1.5 1.5 0 0 1-8 11.6l3.5-4.5V2.6h-.9a2.6 2.6 0 0 1 0-5.2Z"/>
+        </defs>
+        <use href="#pushpin" transform="translate(9 8) rotate(-34)"/>
+        <use href="#pushpin" transform="translate(39 8) rotate(34)"/>
+      </svg>
+      <span class="brand-name">Two Pins</span>
+    </h1>
+    <div class="header-tools od-row od-fixed">
+      <button type="button" class="round" id="theme" aria-label="Switch to dark mode" title="Switch to dark mode" data-icon="moon"></button>
+      <button type="button" id="add" class="round primary" aria-label="Add a place" data-icon="plus"></button>
+    </div>
+  </header>
+  <div class="od-row searchline">
+    <label class="searchbox od-row od-fill"><span data-icon="search"></span><input type="search" aria-label="Search places" id="search" placeholder="Search places" autocomplete="off"></label>
+    <button type="button" class="round od-fixed" id="refine" aria-label="All filters" data-icon="sliders"></button>
+  </div>
+  <div class="filters" aria-label="Quick filters">
+    <button class="chip" type="button" id="area" aria-pressed="false"><i data-icon="pin"></i><span class="od-truncate">All HK</span><i data-icon="chevron" class="arrow"></i></button>
+    <button class="chip" type="button" id="budget" aria-pressed="false"><i data-icon="wallet"></i><span class="od-truncate">Budget</span><i data-icon="chevron" class="arrow"></i></button>
+    <button class="chip" type="button" id="promo" aria-pressed="false"><i data-icon="tag"></i>Deals</button>
+  </div>
+  <section class="od-grid" id="places" aria-label="Saved places"></section>
+  <section class="od-stack" id="empty" hidden>
+    <h2>No matching places</h2>
+    <p class="hint">Try a different search or clear your filters.</p>
+    <button type="button" class="action secondary" id="clear">Clear all</button>
+  </section>
+</div>
+<section class="od-scroll" id="settings" aria-labelledby="profileHeading" hidden>
+  <header class="profile-top">
+    <button class="round" id="profileBack" type="button" aria-label="Back to Us" data-icon="left"></button>
+    <h1 id="profileHeading">Profile &amp; Settings</h1>
+  </header>
+  <div class="people" id="profilePair" role="group" aria-label="Edit our profiles"></div>
+  <section class="pref-group" aria-labelledby="ourRelationship">
+    <h2 id="ourRelationship">Our relationship</h2>
+    <div class="pref-surface">
+      <button type="button" class="pref-row od-row" id="ourAnniversary">
+        <span class="pref-glyph" data-icon="specialDay"></span>
+        <span class="pref-line od-fill"><span>Anniversary</span><span id="sinceText"></span></span>
+        <span class="pref-next" data-icon="right"></span>
+      </button>
+      <div id="relationshipDays" hidden></div>
+    </div>
+  </section>
+  <section class="pref-group" aria-labelledby="chooseAppearance">
+    <h2 id="chooseAppearance">Appearance</h2>
+    <div id="appearanceOptions" class="pref-surface" role="group" aria-labelledby="chooseAppearance"></div>
+  </section>
+  <div class="pref-group pref-surface">
+    <button type="button" class="pref-row od-row" id="localPrivacy">
+      <span class="pref-glyph" data-icon="privacy"></span>
+      <span class="od-field od-fill"><span>Privacy &amp; storage</span><span id="storageLabel"></span></span>
+      <span class="pref-next" data-icon="right"></span>
+    </button>
+  </div>
+</section>
+<section class="od-scroll" id="together" aria-label="Us" hidden></section>
+<section id="schedule" aria-label="Shared calendar" hidden>
+  <div id="monthScroll" class="od-scroll">
+    <header class="cal-head od-row">
+      <h1 class="od-fill">Calendar</h1>
+      <button id="today" type="button">Today</button>
+      <button id="newEvent" class="round primary" type="button" aria-label="Add an event" data-icon="plus"></button>
+    </header>
+    <div class="month-panel">
+      <div class="month-step od-row">
+        <h2 id="monthLabel" class="od-fill" aria-live="polite"></h2>
+        <button type="button" id="previousMonth" aria-label="Previous month" data-icon="left"></button>
+        <button type="button" id="nextMonth" aria-label="Next month" data-icon="right"></button>
+      </div>
+      <div class="weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+      <div id="monthDays" aria-labelledby="monthLabel" role="group"></div>
+      <div id="legend">
+        <span data-person="me"><i class="mark"></i>You</span>
+        <span data-person="partner"><i class="mark"></i>Partner</span>
+        <span data-person="both"><i class="mark" data-icon="heart"></i>Together</span>
+      </div>
+    </div>
+  </div>
+  <section id="agenda" aria-labelledby="dayTitle">
+    <button id="agendaGrip" type="button" aria-expanded="false" aria-controls="agendaList">
+      <span class="grip-line"></span>
+      <span class="od-row day-intro"><span id="dayTitle"></span><span id="dayStatus"></span><span id="agendaArrow" data-icon="chevron"></span></span>
+    </button>
+    <div class="od-scroll" id="agendaList"></div>
+  </section>
+</section>
+<section id="atlas" aria-label="Hong Kong map" hidden>
+  <div id="mapStage">
+    <canvas id="terrain" tabindex="0" aria-label="Hong Kong street map. Drag or use arrow keys to pan."></canvas>
+    <div id="pins"></div>
+    <div class="map-tools">
+      <button class="round" id="mapBack" type="button" data-icon="back" aria-label="Back"></button>
+      <button class="area-focus" id="centerMap" type="button"></button>
+      <button class="round" id="mapExtra" type="button"></button>
+    </div>
+    <div class="magnify">
+      <button id="zoomIn" data-icon="plus" type="button" aria-label="Zoom in"></button>
+      <button id="zoomOut" data-icon="minus" type="button" aria-label="Zoom out"></button>
+    </div>
+    <div class="credits"><a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
+    <div id="unmapped" hidden></div>
+  </div>
+  <div id="mapDeck" aria-label="Places on this map"></div>
+  <section id="detail" aria-label="Place details" hidden>
+    <div id="grip">
+      <button id="handle" type="button" aria-label="Expand place details"><span></span></button>
+      <div class="od-row summary">
+        <div class="mini" id="placePic"></div>
+        <div class="od-field od-fill"><h2 class="od-clamp-2" id="placeName"></h2><span class="od-truncate hint" id="placeMeta"></span></div>
+        <button class="round od-fixed" id="detailHeart" type="button" aria-label="Like this place" data-icon="heart"></button>
+      </div>
+    </div>
+    <div class="od-scroll" id="info"></div>
+  </section>
+</section>
+<footer class="nav-zone">
+  <nav class="dock" aria-label="Main">
+    <button type="button" class="tab" id="home" aria-current="page"><i data-icon="grid"></i><span>Places</span></button>
+    <button type="button" class="tab" id="map"><i data-icon="map"></i><span>Map</span></button>
+    <button type="button" class="tab" id="calendar"><i data-icon="calendar"></i><span>Calendar</span></button>
+    <button type="button" class="tab" id="us"><i data-icon="us"></i><span>Us</span></button>
+  </nav>
+</footer>
+<div role="status" aria-live="polite" id="toast" hidden></div>
+<div class="shade" id="shade" hidden>
+  <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="od-row sheet-top">
+      <h2 id="sheetTitle"></h2><button type="button" class="round od-fixed" aria-label="Close" id="close" data-icon="close"></button>
+    </div>
+    <div class="od-stack sheet-body" id="content"></div>
+  </section>
+</div>
+<script src="assets/map/hong-kong.js"></script>
+<script>
+const find = id => document.getElementById(id);
+const icons = {
+  privacy:'<rect x="4.5" y="10" width="15" height="11.5" rx="3"/><path d="M7.5 10V7a4.5 4.5 0 1 1 9 0v3M12 15v2"/>',
+  specialDay:'<rect x="3" y="5" width="18" height="16" rx="4"/><path d="M7 3v4m10-4v4M3 10h18"/><path fill="currentColor" stroke="none" d="M12 19s-3.7-2.45-3.7-4.5c0-2.3 2.7-2.8 3.7-1.15 1.1-1.65 3.7-1.15 3.7 1.15C15.7 16.55 12 19 12 19Z"/>',
+  checkmark:'<path d="m4 12 5 5L20 6"/>',
+  star:'<path d="m12 2.5 2.9 6.1 6.6.9-4.8 4.6 1.2 6.7-5.9-3.2-5.9 3.2 1.2-6.7-4.8-4.6 6.6-.9Z"/>',
+  tick:'<circle cx="12" cy="12" r="9.3"/><path d="m7.7 12.2 2.9 2.9 5.8-6.1"/>',
+  camera:'<path d="M3 9a2 2 0 0 1 2-2h2l2-3h6l2 3h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><circle cx="12" cy="13" r="4"/>',
+  plane:'<path d="m3 10 7 1 7-7q3-3 4-1t-1 4l-7 6 1 7-2 1-3-6-4 3-1 3-1-1 0-3 3-4-5-1Z"/>',
+  pen:'<path d="m4 16 12-12a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  left:'<path d="m15 5-7 7 7 7"/>',
+  back:'<path d="M19 12H5m7 7-7-7 7-7"/>',
+  right:'<path d="m9 5 7 7-7 7"/>',
+  minus:'<path d="M5 12h14"/>',
+  send:'<path d="M12 20V4m-7 7 7-7 7 7"/>',
+  focus:'<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/>',
+  moreMap:'<path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/>',
+  lessMap:'<path d="M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="4"/><path d="M7 3v4m10-4v4M3 10h18M8 15h2"/>',
+  route:'<path d="m3 10 17-7-7 17-2-8z"/>',
+  pin:'<path d="M20 10c0 5-5.5 10-8 12-2.5-2-8-7-8-12a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+  plus:'<path d="M5 12h14M12 5v14"/>',
+  moon:'<path d="M20.8 13.4A9.3 9.3 0 0 1 10.6 3.2 9 9 0 1 0 20.8 13.4Z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  search:'<circle cx="10.4" cy="10.4" r="7.6"/><path d="m16 16 5.2 5.2"/>',
+  sliders:'<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
+  chevron:'<path d="m6 9 6 6 6-6"/>',
+  wallet:'<path d="M20 8V6a2 2 0 0 0-2-2H5a2.5 2.5 0 0 0 0 5h15a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 20 20H5a2.5 2.5 0 0 1-2.5-2.5v-11M17 14.5h.3"/>',
+  tag:'<path d="M3 4.5A1.5 1.5 0 0 1 4.5 3H12l9 9a2 2 0 0 1 0 2.8L14.8 21a2 2 0 0 1-2.8 0l-9-9Z"/><circle cx="7.8" cy="7.8" r="1.1"/>',
+  heart:'<path d="M12 21S2 14.9 2 8.3C2 3 8.5 1 12 6.3 15.5 1 22 3 22 8.3 22 14.9 12 21 12 21Z"/>',
+  grid:'<rect x="2.5" y="2.5" width="7.7" height="7.7" rx="2"/><rect x="13.8" y="2.5" width="7.7" height="7.7" rx="2"/><rect x="2.5" y="13.8" width="7.7" height="7.7" rx="2"/><rect x="13.8" y="13.8" width="7.7" height="7.7" rx="2"/>',
+  map:'<path d="m2.5 5.5 6.3-3 6.4 3 6.3-3v16l-6.3 3-6.4-3-6.3 3ZM8.8 2.5v16m6.4-13v16"/>',
+  us:'<circle cx="9" cy="8" r="3.6"/><path d="M2 20v-1.2c0-3 2.8-5 7-5s7 2 7 5V20M16 4.6a3.5 3.5 0 0 1 0 6.8m2 3c2.8.7 4 2.3 4 4.9"/>',
+  close:'<path d="m6 6 12 12M6 18 18 6"/>'
+};
+const icon = name => '<svg class="od-icon" aria-hidden="true" viewBox="0 0 24 24">'+icons[name]+'</svg>';
+document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML=icon(el.dataset.icon));
+const esc = str => String(str).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
+// Sample human contributors. Saving and liking are independent actions.
+const contributors={me:{initial:'J',name:'Jonathan'},partner:{initial:'P',name:'Partner'}};
+function savers(p){
+ const keys=Object.keys(contributors).filter(key=>p.savedBy?.includes(key));
+ return keys.length?keys:['me']
+}
+function savedText(p){
+ const ids=savers(p);
+ return ids.length===2?'Saved by both of you':'Saved by '+contributors[ids[0]].name
+}
+function initials(p){
+ return '<span class="saved-people" aria-hidden="true">'+savers(p).map(key=>'<span class="saved-initial" data-double="'+(Array.from(contributors[key].initial).length>1)+'" data-person="'+key+'">'+esc(contributors[key].initial)+'</span>').join('')+'</span>'
+}
+const items = [
+ {id:'cable',savedBy:['me', 'partner'],name:'Ngong Ping 360',area:'Tung Chung',kind:'Do',price:165,deal:'50% OFF',liked:true,alt:'Ngong Ping 360 Crystal Cabin',detail:'HKID required for the local adult fare. Crystal cabin up, standard cabin down. Offer ends 10 Jan 2027.',terms:'HK$165 per adult · HK$330 for two',mood:'Scenic'},
+ {id:'bake',savedBy:['partner'],name:'Bakehouse',area:'Wan Chai',kind:'Eat',price:14,from:true,alt:'Pastries from the Bakehouse bakery menu',detail:'Sourdough egg tarts from HK$14 each. Other pastries and drinks are priced separately.',mood:'Chill'},
+ {id:'museum',savedBy:['me'],name:'M+ Museum',area:'West Kowloon',kind:'See',price:120,alt:'M+ museum building in West Kowloon',detail:'General admission for one adult. Special exhibitions may have separate ticket prices.',mood:'Indoors'},
+ {id:'wheel',savedBy:['partner'],name:'Observation Wheel',area:'Central',kind:'Do',price:20,liked:true,alt:'Hong Kong Observation Wheel at the harbourfront',detail:'Standard adult ticket for the Hong Kong Observation Wheel. Private gondolas cost extra.',mood:'Scenic'},
+ {id:'dinner',savedBy:['partner'],name:'Ho Lee Fook',area:'SoHo',kind:'Eat',price:null,alt:'A dish at Ho Lee Fook',detail:'Cantonese dinner on Elgin Street. The total depends on what you order.',mood:'Indoors'},
+ {id:'market',savedBy:['me'],name:'Harbour Christmas Market',area:'Central',kind:'See',price:0,alt:'Harbour Christmas Market at Anchor Plaza',detail:'Anchor Plaza, opposite Central Piers 9 and 10. Entry is free. Food and shopping are extra.',mood:'Chill'},
+ {id:'view',savedBy:['me'],name:'Viewing Platform',area:'Ngong Ping',kind:'See',price:null,alt:'Ngong Ping viewing platform',detail:'A stop for mountain views near Ngong Ping Village. Check travel costs separately.',mood:'Scenic'},
+ {id:'coffee',savedBy:['me', 'partner'],name:'Fineprint',area:'SoHo',kind:'Eat',price:null,liked:true,alt:'Espresso at Fineprint',detail:'Stop for coffee on Peel Street. Prices vary by drink.',mood:'Chill'}
+];
+const sizes={"cable": [800, 600], "bake": [960, 640], "museum": [960, 640], "wheel": [960, 639], "dinner": [960, 626], "coffee": [960, 720], "market": [720, 960], "view": [800, 600]};
+const initial=()=>({area:'All HK',budget:'Any',kind:'All',deals:false,liked:false,mood:'Any'});
+let filters=initial(),draft={},timer,returnTo;
+const budgetLimit={'Free':0,'HK$50':50,'HK$100':100,'HK$200':200,'HK$500':500};
+const money=item=>item.price===0?'Free':item.price===null?'':(item.from?'From ':'')+'HK$'+item.price;
+function selectItems(f){
+ const q=find('search').value.toLowerCase().trim();
+ return items.filter(p=>(f.area==='All HK'||p.area===f.area)&&(f.budget==='Any'||(p.price!==null&&p.price<=budgetLimit[f.budget]))&&(f.kind==='All'||p.kind===f.kind)&&(!f.deals||p.deal)&&(!f.liked||p.liked)&&(f.mood==='Any'||p.mood===f.mood)&&[p.name,p.kind,p.mood,p.area,p.detail].join(' ').toLowerCase().includes(q));
+}
+function photo(p){
+ if(!sizes[p.id])return '<span class="empty-photo">'+icon('pin')+'</span>';
+ return '<img class="od-media od-media-cover" width="'+sizes[p.id][0]+'" height="'+sizes[p.id][1]+'" alt="'+esc(p.alt)+'" src="assets/places/'+p.id+'.webp">';
+}
+function card(p){
+ return '<article class="place">'+
+ '<button type="button" data-open="'+p.id+'" id="open-'+p.id+'" class="od-tile open" aria-label="View '+esc(p.name)+'. '+esc(savedText(p))+'">'+
+ '<span class="shot">'+photo(p)+(p.deal?'<span class="badge od-nowrap">'+icon('tag')+p.deal+'</span>':'')+
+ (money(p)?'<span class="cost od-nowrap">'+money(p)+'</span>':'')+initials(p)+'</span>'+
+ '<span class="od-field caption"><span class="title od-truncate">'+esc(p.name)+'</span>'+
+ '<span class="location">'+icon('pin')+'<span class="od-truncate">'+esc(p.area)+'</span></span></span></button>'+
+ '<button type="button" data-like="'+p.id+'" class="heart" id="like-'+p.id+'" aria-pressed="'+!!p.liked+'" aria-label="Like '+esc(p.name)+'">'+icon('heart')+'</button></article>';
+}
+function render(){
+ const shown=selectItems(filters);
+ find('places').innerHTML=shown.map(card).join('');
+ find('places').hidden=!shown.length;
+ find('empty').hidden=!!shown.length;
+ for(const key of ['area','budget']){
+  const btn=find(key), selected=filters[key]!==initial()[key];
+  btn.setAttribute('aria-pressed',selected);
+  btn.querySelector('span').textContent=key==='area'?filters.area:selected?filters.budget:'Budget';
+ }
+ find('promo').setAttribute('aria-pressed',filters.deals);
+ find('refine').classList.toggle('active',filters.liked||filters.kind!=='All'||filters.mood!=='Any');
+}
+function announce(msg){
+ clearTimeout(timer);find('toast').textContent=msg;find('toast').hidden=false;
+ timer=setTimeout(()=>find('toast').hidden=true,2400);
+}
+function startOver(){
+ filters=initial();find('search').value='';render();find('browse').scrollTop=0;
+}
+function show(title,markup,anchor){
+ returnTo=anchor;find('sheetTitle').textContent=title;find('content').innerHTML=markup;
+ find('shade').hidden=false;atlas.inert=true;together.inert=true;profilePanel.inert=true;schedule.inert=true;find('browse').inert=true;document.querySelector('.nav-zone').inert=true;
+ find('toast').hidden=true;find('sheet').scrollTop=0;find('close').focus({preventScroll:true});
+}
+function closeSheet(){
+ find('shade').hidden=true;atlas.inert=false;together.inert=false;profilePanel.inert=false;schedule.inert=false;find('browse').inert=false;document.querySelector('.nav-zone').inert=false;
+ (find(returnTo)||find('refine')).focus({preventScroll:true});
+}
+find('close').onclick=closeSheet;
+find('shade').onclick=e=>{if(e.target===find('shade'))closeSheet()};
+document.addEventListener('keydown',e=>{
+ if(find('shade').hidden)return;
+ if(e.key==='Escape'){e.preventDefault();closeSheet();return}
+ if(e.key==='Tab'){
+  const controls=Array.from(find('sheet').querySelectorAll('button,input,select,textarea')).filter(n=>!n.disabled&&n.getClientRects().length),first=controls[0],last=controls[controls.length-1];
+  if(document.activeElement===last&&!e.shiftKey){e.preventDefault();first.focus()}
+  else if(document.activeElement===first&&e.shiftKey){e.preventDefault();last.focus()}
+ }
+});
+find('search').oninput=()=>{render();find('browse').scrollTop=0};
+find('clear').onclick=()=>{startOver();find('search').focus()};
+find('promo').onclick=()=>{filters.deals=!filters.deals;render()};
+find('places').onclick=e=>{
+ const btn=e.target.closest('button');if(!btn)return;
+ const p=items.find(item=>item.id===(btn.dataset.like||btn.dataset.open));if(!p)return;
+ if(btn.dataset.like){
+  p.liked=!p.liked;
+  if(filters.liked&&!p.liked){render();find('refine').focus({preventScroll:true});announce('Removed from liked places')}
+  else {btn.setAttribute('aria-pressed',!!p.liked);btn.classList.toggle('beat',p.liked)}
+  return;
+ }
+ openPlace(p,btn.id);
+};
+const action=(id,label,cls='primary')=>'<button type="button" class="action '+cls+'" id="'+id+'">'+label+'</button>';
+function sections(){
+ return {area:['Location',['All HK',...new Set(items.map(p=>p.area))]],budget:['Budget per person',['Any',...Object.keys(budgetLimit)]],kind:['Activity',['All','Eat','Do','See']],mood:['Mood',['Any','Scenic','Chill','Indoors']],deals:['Promotions',[false,true]],liked:['Favourites',[false,true]]};
+}
+function labelFor(k,v){
+ if(k==='deals')return v?'Deals only':'All places';
+ if(k==='liked')return v?'Liked only':'All places';
+ if(k==='budget'&&budgetLimit[v])return 'Up to '+v;
+ return esc(v);
+}
+function filterSheet(anchor){
+ draft={...filters};
+ const opts=sections(), keys=anchor==='refine'||anchor==='mapExtra'?Object.keys(opts):[anchor];
+ const groups=keys.map(k=>'<fieldset class="group"><legend>'+opts[k][0]+'</legend><div class="od-cluster">'+opts[k][1].map((v,i)=>'<button type="button" class="choose" aria-pressed="'+(draft[k]===v)+'" data-key="'+k+'" data-index="'+i+'">'+labelFor(k,v)+'</button>').join('')+'</div></fieldset>').join('');
+ const footer='<div class="od-row">'+action('reset','Reset','secondary')+action('apply','','primary od-fill')+'</div>';
+ show(anchor==='refine'||anchor==='mapExtra'?'Filters':anchor==='area'?'Choose an area':'Set a budget',groups+footer,anchor);
+ function update(){
+  find('content').querySelectorAll('button[data-key]').forEach(b=>{
+   const k=b.dataset.key;b.setAttribute('aria-pressed',opts[k][1][Number(b.dataset.index)]===draft[k]);
+  });
+  const n=selectItems(draft).length;find('apply').textContent='Show '+n+(n===1?' place':' places');
+ }
+ find('content').querySelectorAll('button[data-key]').forEach(b=>b.onclick=()=>{
+  const k=b.dataset.key;draft[k]=opts[k][1][Number(b.dataset.index)];update();
+ });
+ find('reset').onclick=()=>{keys.forEach(k=>draft[k]=initial()[k]);update()};
+ find('apply').onclick=()=>{filters={...draft};render();find('browse').scrollTop=0;closeSheet();if(tab==='map')overview(true)};
+ update();
+}
+for(const key of ['refine','area','budget'])find(key).onclick=()=>filterSheet(key);
+find('add').onclick=()=>{
+ show('Add a place','<div class="edit od-stack">'+
+ '<div class="od-field"><label for="name">Place name (required)</label><input id="name" maxlength="80" required></div>'+
+ '<div class="od-field"><label for="district">Area (required)</label><input id="district" maxlength="50" required></div>'+
+ '<div class="od-field"><label for="savedBy">Saved by</label><select id="savedBy"><option value="me">'+esc(contributors.me.name)+'</option><option value="partner">'+esc(contributors.partner.name)+'</option><option value="both">Both of us</option></select></div>'+
+ '<p id="duplicateInfo" role="status" hidden></p>'+
+ '<div class="od-stack" id="newDetails"><div class="od-field"><label for="kind">Activity</label><select id="kind"><option>Eat</option><option>Do</option><option>See</option></select></div>'+
+ '<div class="od-field"><label for="amount">Price per person in HK$</label><input type="number" min="0" max="999999" inputmode="numeric" id="amount"></div></div>'+
+ '<p class="error" role="alert" id="errors" hidden></p><p class="hint">New places stay here until you reload the preview.</p>'+
+ action('save','Save place')+'</div>','add');
+ const key=s=>s.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+ const match=()=>items.find(p=>key(p.name)===key(find('name').value)&&key(p.area)===key(find('district').value));
+ const incoming=()=>find('savedBy').value==='both'?['me','partner']:[find('savedBy').value];
+ function updateMatch(){
+  const existing=match(),prompt=find('duplicateInfo');
+  find('newDetails').hidden=!!existing;prompt.hidden=!existing;
+  const changed=existing&&incoming().some(id=>!savers(existing).includes(id));
+  if(existing)prompt.textContent=changed?'Already here. We’ll show both initials and keep the existing details.':savedText(existing)+'. This place is already in the collection.';
+  find('save').textContent=existing?(changed?'Keep both initials':'Show existing place'):'Save place'
+ }
+ for(const id of ['name','district','savedBy'])find(id).oninput=updateMatch;
+ function save(){
+  const name=find('name').value.trim(),area=find('district').value.trim(),value=find('amount').value;
+  const existing=match();
+  const bad=!name?'name':!area?'district':!existing&&!find('amount').validity.valid?'amount':'';
+  if(bad){
+   find('errors').textContent=bad==='amount'?'Enter a whole number from 0 to 999999.':bad==='district'?'Enter the area.':'Enter the place name.';
+   find('errors').hidden=false;find(bad).focus();return;
+  }
+  if(existing){
+   const old=savers(existing);
+   existing.savedBy=[...new Set([...old,...incoming()])];
+   if(!existing.pt){
+    for(const event of events)if(event.customPlace?.id===existing.id)event.customPlace.savedBy=existing.savedBy;
+    if(events.some(e=>e.customPlace?.id===existing.id))saveCalendar();
+   }
+   startOver();closeSheet();
+   const existingCard=find('open-'+existing.id);
+   existingCard.scrollIntoView({block:'nearest'});existingCard.focus({preventScroll:true});
+   announce(existing.savedBy.length>old.length?'Saved by both of you':'Already saved');
+   return
+  }
+  items.unshift({id:'new'+Date.now().toString(36),savedBy:incoming(),area,name,kind:find('kind').value,price:value===''?null:Number(value),detail:'Added manually in this preview.',mood:''});
+  startOver();closeSheet();announce('Place added');
+ }
+ find('save').onclick=save;
+ find('content').querySelectorAll('input').forEach(field=>field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();save()}});
+};
+// Offline map in Web Mercator. The map camera is in normalised world coordinates.
+const atlas=find('atlas'), terrain=find('terrain'), paint=terrain.getContext('2d');
+const detail=find('detail'), stage=find('mapStage'), savedTiles=window.hkTiles||{};
+const cap=(v,min,max)=>Math.max(min,Math.min(max,v));
+function project(lat,lon){return {x:(lon+180)/360,y:(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2}}
+const geos={
+ cable:[22.28997,113.93873,'Tung Chung Cable Car Terminal, 11 Tat Tung Road','Cable car',15.9],
+ bake:[22.275873,114.171402,'14 Tai Wong Street East, Wan Chai','Bakery',16.9],
+ museum:[22.30135,114.15865,'38 Museum Drive, West Kowloon','Art museum',15.6],
+ wheel:[22.285314,114.161773,'33 Man Kwong Street, Central','Harbour views',16],
+ dinner:[22.283006,114.152541,'1–5 Elgin Street, SoHo','Cantonese',17.5],
+ market:[22.28603,114.16224,'Anchor Plaza, opposite Central Piers 9 and 10','Market',16.6,true],
+ view:[22.259034,113.903477,'Lantau Trail near Ngong Ping Village','Lookout',15.6,true],
+ coffee:[22.282673,114.15274,'38 Peel Street, SoHo','Café',17.5]
+};
+for(const item of items){
+ const [lat,lon,address,label,zoom,approx]=geos[item.id];
+ Object.assign(item,{lat,lon,address,label,zoom,approx,pt:project(lat,lon),notes:[]});
+}
+let camera={...project(22.283,114.06),z:10.7}, overviewCamera=null, selected=null, tab='home', previousFocus, historyScroll=0;
+const zoomMin=10.4,zoomMax=18.3,edgeNW=project(22.345,113.863),edgeSE=project(22.222,114.214);
+const unit=()=>256*2**camera.z;
+let visitsMap=false;
+const mapChoices=()=>visitsMap?mappedVisits():selectItems(filters).filter(p=>p.pt);
+const onMap=()=>selected?[selected]:mapChoices();
+function cameraTo(points){
+ if(!points.length)points=items.filter(p=>p.pt);
+ if(points.length===1){
+  camera={...points[0].pt,z:points[0].zoom||16};
+ }else{
+  const xs=points.map(p=>p.pt.x),ys=points.map(p=>p.pt.y),x1=Math.min(...xs),x2=Math.max(...xs),y1=Math.min(...ys),y2=Math.max(...ys);
+  camera={x:(x1+x2)/2,y:(y1+y2)/2,z:cap(Math.log2(Math.min(Math.max(90,stage.clientWidth-116)/(x2-x1||.000001),Math.max(90,stage.clientHeight-160)/(y2-y1||.000001))/256),zoomMin,17.7)};
+ }
+ redraw();
+}
+const colors={
+ light:{land:'#f1f0ec',forest:'#b9dfbd',park:'#c8e7cc',sea:'#a9d7f1',bld:'#e2dfdb',stream:'#9fd1ee',rail:'#c4c4ce',lane:'#fafaf8',street:'#fff',casing:'#d7d6d2',artery:'#fff4cc',cable:'#8f96a4',text:'#475261',minor:'#66707a',halo:'#ffffffeb',blue:'#326488',dot:'#6384aa'},
+ dark:{land:'#2a2d33',forest:'#1c433d',park:'#244841',sea:'#142f45',bld:'#363b44',stream:'#1a3c53',rail:'#696479',lane:'#424852',street:'#545c69',casing:'#20252c',artery:'#897961',cable:'#98a4bb',text:'#e9edf2',minor:'#c9cfd9',halo:'#1b1c23e0',blue:'#9bcced',dot:'#9cbfe9'}
+};
+const namedSpots=[
+ [22.237,113.947,'Lantau Island',10,13],[22.316,114.167,'Kowloon',10,13],[22.24,114.178,'Hong Kong Island',10,13],
+ [22.295,114.174,'Victoria Harbour',12,15],[22.2888,114.1623,'Victoria Harbour',15,17],
+ [22.29,113.9421,'Citygate Outlets',14,18.5],[22.2892,113.9411,'Tung Chung Station',15,18.5],
+ [22.2951,113.938,'Tung Chung Bay',14,16.9],[22.2555,113.9037,'Ngong Ping Village',14,18.5],
+ [22.2541,113.905,'Tian Tan Buddha',14,18.5],[22.2986,114.1588,'Art Park',15,18.5],
+ [22.2839,114.159,'Hong Kong Station',15,18.5],[22.28182,114.158,'Central Station',15,18.5],
+ [22.2776,114.1731,'Wan Chai Station',15,18.5],[22.2815,114.153,'SoHo',15,18.5],
+ [22.2866,114.1601,'Central Piers',14,18.5],[22.2862,114.1626,'Pier 9',16,18.5]
+].map(([lat,lon,name,lo,hi])=>({...project(lat,lon),name,lo,hi}));
+let frame;
+function redraw(){
+ if(frame)return;
+ frame=requestAnimationFrame(()=>{frame=0;if(!atlas.hidden)drawMap()});
+}
+function drawMap(){
+ paintSurface(stage,terrain,paint,camera,null)
+}
+function paintSurface(stage,terrain,paint,camera,preview){
+ const w=stage.clientWidth,h=stage.clientHeight;
+ if(!w||!h||(selected&&!selected.pt))return;
+ camera.x=cap(camera.x,edgeNW.x,edgeSE.x);camera.y=cap(camera.y,edgeNW.y,edgeSE.y);
+ const z=camera.z, scale=256*2**z,ratio=Math.min(window.devicePixelRatio||1,2.5),c=colors[document.documentElement.dataset.theme||'light'];
+ if(terrain.width!==Math.round(w*ratio)||terrain.height!==Math.round(h*ratio)){
+  terrain.width=Math.round(w*ratio);terrain.height=Math.round(h*ratio)
+ }
+ const ctx=paint;
+ ctx.setTransform(ratio,0,0,ratio,0,0);
+ ctx.fillStyle=c.land;ctx.fillRect(0,0,w,h);
+ const px=a=>(a-camera.x)*scale+w/2,py=b=>(b-camera.y)*scale+h/2;
+ const labels=[],claimed=[],done=new Set();
+ const top=z>=14.25?14:z>=12?12:10;
+ const layers=[['forest'],['park'],['sea'],['stream',1.5],['bld'],['rail',2],['lane',1.7],['street',4.6,'casing'],['artery',7.2,'casing'],['street',3.4],['artery',6],['cable',1.6]];
+ function drawTile(tx,ty,tier){
+  const tile=savedTiles[tier+'/'+tx+'/'+ty];
+  if(!tile)return;
+  const step=2**tier, ox=px(tx/step),oy=py(ty/step),side=scale/step, k=side/4096;
+  const lines=Math.min(2.4,Math.max(.4,2**((z-15)*.48)));
+  ctx.save();
+  ctx.translate(ox,oy);
+  ctx.beginPath();ctx.rect(-.5,-.5,side+1,side+1);ctx.clip();
+  ctx.fillStyle=c.land;ctx.fillRect(-1,-1,side+2,side+2);
+  ctx.scale(k,k);ctx.lineJoin='round';ctx.lineCap='round';
+  for(const [key,width,custom] of layers){
+   if(!tile[0][key]||(key==='lane'&&z<15))continue;
+   if(typeof tile[0][key]==='string')tile[0][key]=new Path2D(tile[0][key]);
+   if(width){
+    ctx.lineWidth=width*lines/k;ctx.strokeStyle=c[custom||key];
+    ctx.setLineDash(key==='cable'?[5/k,4/k]:[]);
+    ctx.stroke(tile[0][key]);
+   }else{ctx.fillStyle=c[key];ctx.fill(tile[0][key])}
+  }
+  ctx.restore();
+  for(const [type,a,b,name,angle] of tile[1]){
+   if(type===2&&z<12.5||type===3&&z<15.3||type===5&&z<14.8||type===1&&z>17.6)continue;
+   labels.push([type,ox+k*a,oy+k*b,name,angle])
+  }
+ }
+ function paintBest(tx,ty,tier){
+  const n=2**tier;
+  if(px(tx/n)>w||px((tx+1)/n)<0||py(ty/n)>h||py((ty+1)/n)<0)return;
+  if(tier<top){
+   let count=0;
+   for(let i=0;i<4;i++){
+    const x=tx*4+i;
+    for(let j=0;j<4;j++){
+     const y=ty*4+j;
+     if(!savedTiles[(tier+2)+'/'+x+'/'+y])continue;
+     count++;
+    }
+   }
+   if(count<16)drawTile(tx,ty,tier);
+   if(count)for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+    const x=tx*4+i,y=ty*4+j;
+    if(savedTiles[(tier+2)+'/'+x+'/'+y])paintBest(x,y,tier+2)
+   }
+  }else drawTile(tx,ty,tier)
+ }
+ for(let i=Math.floor((camera.x-w/2/scale)*1024);i<=Math.floor((camera.x+w/2/scale)*1024);i++)
+  for(let j=Math.floor((camera.y-h/2/scale)*1024);j<=Math.floor((camera.y+h/2/scale)*1024);j++)paintBest(i,j,10);
+ if(preview)heartMarkers(ctx,preview,px,py,claimed);else drawMarkers(px,py,claimed);
+ for(const spot of namedSpots)if(spot.lo<=z&&spot.hi>=z)labels.push([0,px(spot.x),py(spot.y),spot.name,0]);
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+ for(let [type,x,y,text,angle] of labels.sort((a,b)=>a[0]-b[0])){
+  if(x<0||y<0||x>w||y>h||done.has(text)||!text||text===selected?.name)continue;
+  const major=type===1||type===0&&z<13,water=type===4||/Bay$|Harbour$/.test(text),road=type===5;
+  const fs=major?14:road?10.5:type===3?11.5:12;
+  ctx.font=(major?650:road?520:600)+' '+fs+'px "Instrument Sans",system-ui,sans-serif';
+  const r=angle*Math.PI/180,l=ctx.measureText(text).width/2;
+  const dx=Math.abs(Math.cos(r))*l+10,dy=Math.abs(Math.sin(r))*l+11;
+  if(x<dx-7||x>w-dx+7||y<dy||y>h-dy||claimed.some(([a,b,sw,sh])=>Math.abs(x-a)<dx+sw&&Math.abs(y-b)<dy+sh))continue;
+  done.add(text);claimed.push([x,y,dx,dy]);
+  ctx.save();ctx.translate(x,y);ctx.rotate(r);
+  ctx.lineWidth=road?2.6:3.5;ctx.strokeStyle=c.halo;ctx.fillStyle=water?c.blue:road?c.minor:c.text;
+  ctx.strokeText(text,0,0);ctx.fillText(text,0,0);ctx.restore();
+ }
+ if(preview)return;
+ find('zoomIn').disabled=z>=zoomMax;find('zoomOut').disabled=z<=zoomMin;
+}
+const pins=find('pins');
+let pinGroups=[];
+function drawMarkers(px,py,occupied){
+ const pts=onMap().filter(p=>p.pt).map(p=>({p,x:px(p.pt.x),y:py(p.pt.y)}));
+ const groups=[];
+ for(const a of pts){
+  const g=groups.find(g=>Math.abs(g.x-a.x)<(camera.z>=17?48:76)&&Math.abs(g.y-a.y)<46);
+  if(g&&camera.z<zoomMax){
+   const n=g.members.length;g.x=(g.x*n+a.x)/(n+1);g.y=(g.y*n+a.y)/(n+1);g.members.push(a.p);
+  }else groups.push({x:a.x,y:a.y,members:[a.p]});
+ }
+ pinGroups=groups;
+ const layout=groups.map(g=>g.members.map(p=>p.id).join('-')).join('/')+'#'+(selected?.id||'')+(visitsMap?'@us':'');
+ if(pins.dataset.layout!==layout){
+  pins.dataset.layout=layout;
+  pins.innerHTML=groups.map((g,i)=>{
+   const p=g.members[0],many=g.members.length>1;
+   if(selected)return '<div class="map-marker selected-pin" aria-hidden="true"><span>'+icon('pin')+'</span></div>';
+   return '<button type="button" class="map-marker '+(many?'cluster':visitsMap?'single visited-pin':'single')+'" data-pin="'+i+'" aria-label="'+(many?'Zoom into '+g.members.length+' places':esc(p.name))+'"><span>'+(many?g.members.length:visitsMap?icon('heart'):money(p)||icon('pin'))+'</span></button>'
+  }).join('')
+ }
+ groups.forEach((g,i)=>{
+  const node=pins.children[i];
+  node.style.transform='translate('+g.x+'px,'+g.y+'px) translate(-50%,'+(selected?'-100%':'-50%')+')';
+  occupied.push([g.x,g.y-(selected?22:0),selected?26:34,24])
+ });
+}
+pins.onclick=e=>{
+ const node=e.target.closest('[data-pin]');if(!node)return;
+ const group=pinGroups[+node.dataset.pin].members;
+ if(group.length===1)visitsMap?mapMemory(group[0],'mapBack'):openPlace(group[0],'mapBack');
+ else{const before=camera.z;cameraTo(group);camera.z=Math.min(zoomMax,Math.max(before+1,camera.z));redraw()}
+};
+function zoomBy(steps,x=stage.clientWidth/2,y=stage.clientHeight/2){
+ const old=unit();camera.z=cap(camera.z+steps,zoomMin,zoomMax);
+ camera.x+=(x-stage.clientWidth/2)*(1/old-1/unit());camera.y+=(y-stage.clientHeight/2)*(1/old-1/unit());redraw();
+}
+find('zoomIn').onclick=()=>zoomBy(1);
+find('zoomOut').onclick=()=>zoomBy(-1);
+find('centerMap').onclick=()=>cameraTo(onMap());
+const press=new Map();
+function relative(e){
+ const box=terrain.getBoundingClientRect();
+ return {x:(e.clientX-box.left)*stage.clientWidth/box.width,y:(e.clientY-box.top)*stage.clientHeight/box.height};
+}
+function midpoint(){
+ const [a,b]=press.values();
+ return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(b.x-a.x,b.y-a.y)}:a;
+}
+terrain.onpointerdown=e=>{
+ if(e.button!==0)return;
+ terrain.setPointerCapture(e.pointerId);press.set(e.pointerId,relative(e));
+};
+terrain.onpointermove=e=>{
+ if(!press.has(e.pointerId))return;
+ const a=midpoint();
+ press.set(e.pointerId,relative(e));const b=midpoint();
+ camera.x-=(b.x-a.x)/unit();camera.y-=(b.y-a.y)/unit();
+ if(a.d&&b.d)zoomBy(Math.log2(b.d/a.d),b.x,b.y);
+ redraw();
+};
+terrain.onlostpointercapture=terrain.onpointercancel=terrain.onpointerup=e=>press.delete(e.pointerId);
+terrain.ondblclick=e=>{const p=relative(e);zoomBy(1,p.x,p.y)};
+terrain.addEventListener('wheel',e=>{
+ if(e.ctrlKey||e.metaKey)return;
+ e.preventDefault();const a=relative(e);zoomBy(cap(-e.deltaY/200,-1,1),a.x,a.y)
+},{passive:false});
+terrain.onkeydown=e=>{
+ const dir={ArrowDown:[0,1],ArrowUp:[0,-1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
+ if(!dir)return;
+ e.preventDefault();camera.x+=dir[0]*72/unit();camera.y+=dir[1]*72/unit();redraw()
+};
+
+const nav=document.querySelector('.nav-zone'), together=find('together'), deck=find('mapDeck'), info=find('info');
+const partner=new Set(['cable','bake','wheel','museum']);
+const byId=id=>items.find(x=>x.id===id);
+const activity=[
+ {id:'bake',who:'Partner',text:'Egg tarts before our walk?'},
+ {id:'cable',who:'Partner',text:'Let’s try the glass cabin on the way up.'}
+];
+function row(p,subtitle,extra=''){
+ return '<button type="button" id="'+extra+p.id+'" class="place-row od-row" data-place="'+p.id+'"><span class="mini">'+photo(p)+'</span><span class="od-field od-fill"><span class="title od-truncate">'+esc(p.name)+'</span><span class="hint od-truncate">'+esc(subtitle)+'</span></span>'+icon('right')+'</button>'
+}
+function renderDeck(){
+ const list=mapChoices();
+ if(visitsMap){
+  const album=memoryList();
+  deck.innerHTML='<div class="od-rail nearby">'+list.map(p=>{
+   const dates=album.filter(e=>e.place===p.id);
+   return row(p,(dates.length===1?dayText(dates[0].start):dates.length+' visits')+' · '+p.area,'deck-')
+  }).join('')+'</div>';
+  find('centerMap').innerHTML=icon('heart')+'<span class="od-truncate">'+(album[0]?.example?'Sample visits':'Our Hong Kong')+'</span>';
+  find('centerMap').setAttribute('aria-label','Recenter on all visits');
+  return
+ }
+ deck.innerHTML=list.length?'<div class="od-rail nearby">'+list.map(p=>row(p,[p.area,money(p)].filter(Boolean).join(' · '),'deck-')).join('')+'</div>':
+ '<div class="map-empty"><b>'+(selectItems(filters).length?'No pins for these places':'No matching places')+'</b><button class="choose" type="button" id="resetMap">Clear filters</button></div>';
+ if(!list.length)find('resetMap').onclick=()=>{startOver();overview(true)};
+ find('centerMap').innerHTML=icon('focus')+'<span>'+list.length+(list.length===1?' place':' places')+'</span>';
+ find('centerMap').setAttribute('aria-label','Fit all matching places');
+}
+function setTab(name){
+ tab=name;
+ for(const key of ['home','map','calendar','us']){
+  if(key===name)find(key).setAttribute('aria-current','page');else find(key).removeAttribute('aria-current');
+ }
+}
+let usMode='Both';
+const isOuting=e=>e.owner==='both'&&(e.datePlan||!!e.place);
+function calendarJump(e){
+ chosenDay=e.start;openTab('calendar');chooseDay(chosenDay,true);
+}
+function timeLeft(e){
+ const delta=Math.round((dateAt(e.start)-dateAt(hkDay()))/86400000);
+ return delta<0?'Underway':delta===0?'Today':delta===1?'Tomorrow':'In '+delta+' days'
+}
+function dateHero(e){
+ if(!e)return '<button class="inspire" type="button" id="chooseDate">'+icon('calendar')+'<span class="od-field od-fill"><b>Plan our next date</b><span>Choose a place together</span></span>'+icon('right')+'</button>';
+ const p=byId(e.place);
+ const sub=[p?.area,e.from||'All day'].filter(Boolean).join(' · ');
+ const day=showDate(e.start,{weekday:'short',day:'numeric',month:'short'});
+ const ready=e.start<=hkDay();
+ return '<article class="next-outing">'+
+ '<button class="outing-cover" id="date-'+esc(e.id)+'-'+esc(e.place||'')+'" '+(p?'data-place="'+esc(p.id)+'"':'data-jump-date="'+esc(e.id)+'"')+' type="button">'+
+ (p&&sizes[p.id]?photo(p):'<span class="date-art">'+icon('calendar')+'</span>')+
+ '<span class="cover-top"><span class="cover-label">'+icon('heart')+'Our next date</span><span class="when-pill">'+timeLeft(e)+'</span></span>'+
+ '<span class="cover-bottom"><span class="od-field od-fill"><strong class="od-clamp-2">'+esc(e.title)+'</strong><span class="cover-line">'+icon(p?'pin':'clock')+'<span class="od-truncate">'+esc(sub)+'</span></span></span><span class="hero-arrow">'+icon('right')+'</span></span></button>'+
+ '<div class="outing-controls"><button type="button" id="jumpPlan" data-jump-date="'+esc(e.id)+'" aria-label="Open '+esc(day)+' in Calendar">'+icon('calendar')+esc(day)+'</button>'+
+ (ready?'<button type="button" id="finishPlan" data-complete="'+esc(e.id)+'">'+icon('tick')+'Mark as visited</button>':'<button type="button" id="adjustPlan" data-adjust="'+esc(e.id)+'">'+icon('pen')+'Edit date</button>')+'</div></article>'
+}
+function favouriteStrip(){
+ const liked=items.filter(p=>usMode==='Both'?p.liked&&partner.has(p.id):usMode==='You'?p.liked:partner.has(p.id));
+ return '<section class="us-section"><div class="section-line"><h2>Favourites</h2><div class="fav-tabs" role="group" aria-label="Whose favourites">'+['Both','You','Partner'].map(k=>'<button type="button" id="mode-'+k+'" data-mode="'+k+'" aria-pressed="'+(usMode===k)+'"><span>'+(k==='Both'?'Both love':k==='Partner'?esc(compactPartner()):k)+'</span></button>').join('')+'</div></div>'+
+ (liked.length?'<div class="od-rail love-rail">'+liked.map(p=>'<button id="fav-'+esc(p.id)+'" type="button" data-place="'+esc(p.id)+'" class="love-tile"><span class="love-shot">'+photo(p)+(p.liked&&partner.has(p.id)?'<span class="love-emblem" aria-label="Both love">'+icon('heart')+'</span>':'')+'</span>'+
+ '<span class="love-name od-truncate">'+esc(p.name)+'</span><span class="hint od-truncate">'+esc([p.area,money(p)].filter(Boolean).join(' · '))+'</span></button>').join('')+'</div>':
+ '<p class="hint">'+(usMode==='Both'?'Places you both heart will appear here.':usMode==='You'?'Heart a place to keep it here.':'No favourites yet.')+'</p>')+'</section>'
+}
+function renderTogether(){
+ const plans=linkedDates(),next=plans[0],album=memoryList();
+ const more=events.filter(e=>isOuting(e)&&!e.memory&&e!==next).sort((a,b)=>orderEvents(b,a));
+ const oldScroll=together.scrollTop,rail=together.querySelector('.love-rail')?.scrollLeft||0;
+ together.innerHTML=profileTrigger()+
+ dateHero(next)+
+ (more.length?'<details class="other-outings"><summary>More dates ('+more.length+')</summary>'+more.map(e=>'<div class="od-row"><button type="button" class="od-fill" id="go-'+esc(e.id)+'" data-jump-date="'+esc(e.id)+'"><span class="od-field"><b class="od-truncate">'+esc(e.title)+'</b><span class="hint">'+dayText(e.start)+'</span></span></button>'+(e.start<=hkDay()?'<button id="record-'+esc(e.id)+'" type="button" data-complete="'+esc(e.id)+'">Mark as visited</button>':'')+'</div>').join('')+'</details>':'')+
+ favouriteStrip()+memoryTimeline(album)+memoryMapSection(album)+milestones(album)+
+ '<section class="us-section od-stack"><h2>Our notes</h2>'+activity.map((a,i)=>'<button type="button" class="message" data-place="'+esc(a.id)+'" id="chat-'+i+'"><b>'+esc(noteWriter(a))+' · '+esc(byId(a.id).name)+'</b><span>'+esc(a.text)+'</span></button>').join('')+'</section>'+
+ '<p class="hint preview-note">Partner likes and notes are examples.'+(next?.sample?' The next date is an example.':'')+' '+(calendarStore?'Memories stay in this browser.':'Changes last for this session.')+'</p>';
+ find('openSettings').onclick=()=>openProfiles();
+ if(find('chooseDate'))find('chooseDate').onclick=()=>{
+  chosenDay=hkDay();eventEditor(null,'chooseDate','both')
+ };
+ if(find('addMemory'))find('addMemory').onclick=()=>memoryEditor(null,'addMemory');
+ if(find('showMap'))find('showMap').onclick=()=>{
+  visitsMap=true;openTab('map');find('mapBack').focus({preventScroll:true})
+ };
+ if(find('examples'))find('examples').onclick=()=>{
+  showExamples=!showExamples;
+  try{localStorage.setItem(exampleKey,showExamples?'on':'off')}catch{}
+  renderTogether();find('examples')?.focus({preventScroll:true})
+ };
+ together.scrollTop=oldScroll;
+ const strip=together.querySelector('.love-rail');
+ if(strip)strip.scrollLeft=rail;
+ if(find('albumCanvas'))paintAlbumMap();
+}
+
+// A completed date remains one calendar entry. Its memory holds only the extra details.
+function starIcons(n){
+ return '<span class="saved-stars" role="img" aria-label="'+n+' out of 5 stars">'+icon('star').repeat(n)+'</span>'
+}
+function memoryImage(e){
+ const image=e.memory?.image;
+ if(typeof image==='string'&&/^data:image\/(webp|jpeg|png);base64,/.test(image))return '<img class="od-media od-media-cover" alt="Our photo from '+esc(e.title)+'" src="'+esc(image)+'">';
+ const place=byId(e.place);
+ return place?photo(place):'<span class="empty-photo">'+icon('heart')+'</span>'
+}
+async function memoryPhoto(file,limit=1080){
+ if(!file.type.startsWith('image/'))throw new Error('Choose an image file.');
+ const url=URL.createObjectURL(file);
+ try{
+  const img=new Image();img.src=url;await img.decode();
+  const scale=Math.min(1,limit/Math.max(img.naturalWidth,img.naturalHeight));
+  const surface=document.createElement('canvas');
+  surface.width=Math.max(1,Math.round(img.naturalWidth*scale));
+  surface.height=Math.max(1,Math.round(img.naturalHeight*scale));
+  surface.getContext('2d').drawImage(img,0,0,surface.width,surface.height);
+  const output=surface.toDataURL('image/jpeg',.81);
+  if(!output.startsWith('data:image/'))throw new Error();
+  return output
+ }finally{URL.revokeObjectURL(url)}
+}
+function memoryEditor(entry,anchor,place=null){
+ const existing=entry?.memory,today=hkDay();
+ if(entry&&entry.start>today){announce('You can mark this visit on '+shortDate(entry.start));return}
+ let image=existing?.image||'',rating=existing?.rating||0;
+ const initialPlace=entry?.place||place?.id||'';
+ const choices=items.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===initialPlace?'selected':'')+'>'+esc(p.name)+'</option>').join('');
+ const planned=entry&&!entry.addedVisit;
+ const title=entry?.title||place?.name||'';
+ const options=planned?'<div class="recap"><strong>'+esc(title)+'</strong><span>'+dayText(entry.start)+'</span></div>':
+ '<label class="od-field">Place<select id="memoryPlace" required><option value="">Choose a saved place</option>'+choices+'</select></label>'+
+ '<label class="od-field">Visited on<input type="date" id="memoryDay" min="1901-01-01" max="'+today+'" value="'+(entry?.start||today)+'" required></label>';
+ show(existing?'Edit memory':planned?'Mark as visited':'Add a memory',
+ '<div class="calendar-form" id="memoryForm">'+options+
+ '<div class="upload-line"><span class="mini" id="imagePreview"></span><div class="od-field od-fill">'+
+ '<input hidden type="file" id="pickImage" accept="image/*" aria-label="Choose a photo">'+
+ '<button type="button" id="attachPhoto" class="choose">'+icon('camera')+'<span></span></button>'+
+ '<button type="button" id="dropPhoto" class="us-text">Remove photo</button></div></div>'+
+ '<fieldset class="group"><legend>How was it?</legend><div class="rate-row">'+[1,2,3,4,5].map(n=>'<button type="button" data-star="'+n+'" aria-label="'+n+' star'+(n>1?'s':'')+'">'+icon('star')+'</button>').join('')+'<span id="scoreText" class="hint" aria-live="polite"></span></div></fieldset>'+
+ '<label class="od-field">Our note<textarea maxlength="900" rows="3" id="memoryNote" placeholder="What do we want to remember?">'+esc(existing?.note||'')+'</textarea></label>'+
+ '<p class="hint">'+(planned?'This date stays in Calendar.':'This visit also appears in Calendar.')+' '+(calendarStore?'Saved in this browser only.':'Saved for this session only.')+'</p>'+
+ '<p id="memoryError" class="error" role="alert" hidden></p>'+
+ '<button type="button" class="action primary" id="storeMemory">'+(existing?'Save changes':'Save memory')+'</button>'+
+ (existing?'<button type="button" class="remove-date" id="forget">Delete memory</button><div id="forgetCheck" hidden><p class="hint">Delete this memory and its photo? '+(planned?'The original date will stay in Calendar.':'This also removes the visit from Calendar.')+'</p><div class="od-row">'+action('keepMemory','Cancel','secondary od-fill')+action('doForget','Delete','remove-confirm od-fill')+'</div></div>':'')+
+ '</div>',anchor);
+ const form=find('memoryForm'),save=find('storeMemory'),input=find('pickImage'),error=find('memoryError');
+ const fail=msg=>{error.hidden=false;error.textContent=msg;error.scrollIntoView({block:'nearest'})};
+ const chosen=()=>planned?entry.place:find('memoryPlace').value;
+ function preview(){
+  find('imagePreview').innerHTML=memoryImage({place:chosen(),title:byId(chosen())?.name||title,memory:{image}});
+  find('attachPhoto').querySelector('span').textContent=image?'Change photo':'Add a photo';
+  find('dropPhoto').hidden=!image
+ }
+ function stars(){
+  form.querySelectorAll('[data-star]').forEach(b=>{
+   b.setAttribute('aria-pressed',+b.dataset.star===rating);b.classList.toggle('star-on',+b.dataset.star<=rating)
+  });
+  find('scoreText').textContent=rating?rating+' / 5':'Optional'
+ }
+ form.querySelectorAll('[data-star]').forEach(b=>b.onclick=()=>{rating=rating===+b.dataset.star?0:+b.dataset.star;stars()});
+ find('attachPhoto').onclick=()=>input.click();
+ find('dropPhoto').onclick=()=>{input.value='';image='';preview();error.hidden=true};
+ input.onchange=async()=>{
+  const file=input.files[0];if(!file)return;
+  save.disabled=true;find('attachPhoto').disabled=true;find('dropPhoto').disabled=true;error.hidden=true;
+  try{
+   const url=await memoryPhoto(file);
+   if(form.isConnected){image=url;preview()}
+  }catch{if(form.isConnected)fail('This photo could not be opened. Try a JPEG or PNG.')}
+  finally{if(form.isConnected){save.disabled=false;find('attachPhoto').disabled=false;find('dropPhoto').disabled=false;input.value=''}}
+ };
+ if(!planned){
+  const updateLink=()=>{
+   const match=!entry&&events.find(e=>isOuting(e)&&e.place===chosen()&&!e.memory&&e.start===find('memoryDay').value);
+   save.textContent=match?'Mark planned date as visited':existing?'Save changes':'Save memory';
+   preview()
+  };
+  find('memoryPlace').onchange=updateLink;find('memoryDay').onchange=updateLink;
+ }
+ preview();stars();
+ function finish(updated){
+  const previous=events;
+  const target=entry||events.find(e=>e.id===updated?.id);
+  events=target?(updated?events.map(e=>e.id===target.id?updated:e):events.filter(e=>e.id!==target.id)):[...events,updated];
+  const storedBefore=calendarStore;
+  saveCalendar();
+  if(storedBefore&&!calendarStore){
+   events=previous;calendarStore=true;syncDates();
+   fail('This browser couldn’t save the change. Free some space or try without a photo.');return
+  }
+  const saved=updated?.memory;
+  if(saved){
+   showExamples=false;try{localStorage.setItem(exampleKey,'off')}catch{}
+  }
+  if(selected)renderInfo();
+  else if(tab==='us')renderTogether();
+  else if(tab==='calendar')calendarPaint();
+  else if(tab==='map'&&visitsMap){
+   if(mappedVisits().length)overview(true);
+   else openTab('us')
+  }
+  if(!find(anchor)||!find(anchor).getClientRects().length)returnTo=selected?'mapBack':tab;
+  closeSheet();
+  if(tab==='us'&&!selected&&saved){
+   const link=find('memory-'+updated.id);
+   link?.scrollIntoView({block:'nearest'});link?.focus({preventScroll:true})
+  }
+  announce(!calendarStore?'Updated for this session':!saved?'Memory deleted':existing?'Memory updated':'Saved to Our memories')
+ }
+ save.onclick=()=>{
+  const placeId=chosen(),p=byId(placeId);
+  const day=planned?entry.start:find('memoryDay').value;
+  if(!planned&&!p){fail('Choose a place first.');find('memoryPlace').focus();return}
+  if(!planned&&(!day||day>today||!find('memoryDay').validity.valid)){fail('Choose today or an earlier date.');find('memoryDay').focus();return}
+  const memory={note:find('memoryNote').value.trim(),rating,image};
+  const linked=!entry&&events.find(e=>isOuting(e)&&e.place===placeId&&!e.memory&&e.start===day);
+  if(linked){finish({...linked,memory});return}
+  const record=planned?{...entry,memory}:{id:entry?.id||'visit-'+Date.now().toString(36),addedVisit:true,datePlan:true,owner:'both',place:placeId,title:p.name,start:day,end:day,from:'',to:'',note:'',memory};
+  if(p&&!p.pt)record.customPlace={id:p.id,savedBy:savers(p),name:p.name,area:p.area,kind:p.kind,price:p.price,mood:p.mood};
+  finish(record)
+ };
+ if(existing){
+  const confirm=find('forgetCheck'),forget=find('forget');
+  forget.onclick=()=>{forget.hidden=true;confirm.hidden=false;find('keepMemory').focus();confirm.scrollIntoView({block:'nearest'})};
+  find('keepMemory').onclick=()=>{confirm.hidden=true;forget.hidden=false;forget.focus()};
+  find('doForget').onclick=()=>{
+   const restored={...entry};delete restored.memory;finish(planned?restored:null)
+  }
+ }
+}
+
+const exampleKey='two-pins.memory-examples';
+let showExamples=true;
+try{showExamples=localStorage.getItem(exampleKey)!=='off'}catch{}
+function sampleMemories(){return [
+ ['bake',-6,5,'Still warm. We ate both tarts on the way to the tram.'],
+ ['museum',-24,4,'Got lost in the galleries and stayed until closing.'],
+ ['coffee',-45,5,'Our window seat on a rainy afternoon.']
+].map(([place,offset,rating,note])=>({id:'example-'+place,place,start:shiftDay(hkDay(),offset),title:byId(place).name,memory:{note,rating},example:true}))
+}
+function memoryList(){
+ const list=events.filter(e=>e.memory).sort((a,b)=>orderEvents(b,a));
+ return list.length||!showExamples?list:sampleMemories()
+}
+function memoryTimeline(album){
+ const demo=album[0]?.example;
+ const bar='<div class="section-line"><h2>Our memories</h2><button id="addMemory" type="button" class="us-text">'+icon('plus')+'Add memory</button></div>';
+ const hint=demo?'<div class="example-line"><span>Sample scrapbook</span><button type="button" id="examples">Hide examples</button></div>':'';
+ const cards=album.map(e=>{
+  const when=showDate(e.start,{day:'numeric',month:'short',year:'numeric'});
+  const m=e.memory;
+  return '<li><button type="button" class="moment" id="memory-'+esc(e.id)+'" data-memory="'+esc(e.id)+'">'+
+  '<span class="moment-shot">'+memoryImage(e)+'</span>'+
+  '<span class="moment-caption"><span class="moment-date">'+esc(when)+'</span><b class="od-truncate">'+esc(e.title)+'</b>'+
+  (m.rating?starIcons(m.rating):'')+
+  (m.note?'<span class="moment-note od-clamp-2">'+esc(m.note)+'</span>':'')+
+  '</span></button></li>'
+ }).join('');
+ return '<section class="us-section scrapbook">'+bar+hint+(cards?'<ol class="timeline">'+cards+'</ol>':'<div class="no-memories"><b>Our first memory</b><p>Mark a date as visited or add a place you’ve been together.</p><button id="examples" class="us-text" type="button">See examples</button></div>')+'</section>'
+}
+function readMemory(entry,anchor){
+ if(!entry)return;
+ const p=byId(entry.place),m=entry.memory;
+ show(entry.example?'Sample memory':'Our memory',
+ '<div class="od-stack memory-reading"><div class="reading-photo">'+memoryImage(entry)+'</div>'+
+ '<div class="recap"><strong>'+esc(entry.title)+'</strong><span>'+dayText(entry.start)+(p?' · '+esc(p.area):'')+'</span></div>'+
+ (m.rating?starIcons(m.rating):'')+(m.note?'<p>'+esc(m.note)+'</p>':'')+
+ (entry.example?'':'<button type="button" id="changeMemory" class="action primary">'+icon('pen')+'Edit memory</button>')+
+ (p&&!selected?'<button type="button" id="rememberPlace" class="action secondary">'+icon('pin')+'View place</button>':'')+
+ '</div>',anchor);
+ if(find('changeMemory'))find('changeMemory').onclick=()=>memoryEditor(entry,anchor);
+ if(find('rememberPlace'))find('rememberPlace').onclick=()=>{closeSheet();openPlace(p,anchor)}
+}
+function mappedVisits(album=memoryList()){
+ return [...new Set(album.map(e=>byId(e.place)).filter(p=>p?.pt))]
+}
+function memoryMapSection(album){
+ const places=mappedVisits(album);
+ const demo=album[0]?.example;
+ const count=places.length+' '+(demo?'sample ':'')+(places.length===1?'place':'places');
+ return '<section class="us-section od-stack"><div class="section-line"><h2>Our Hong Kong</h2>'+(places.length?'<span class="hint">'+count+'</span>':'')+'</div>'+
+ (places.length?'<div class="album-map"><button type="button" id="showMap" aria-label="Explore '+count+' on the map"><canvas id="albumCanvas" aria-hidden="true"></canvas><span>'+icon('moreMap')+'Open map</span></button>'+
+ '<small>OpenFreeMap · OpenMapTiles · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></small></div>':
+ '<p class="hint">Visited places with a saved pin will appear on your map.</p>')+'</section>'
+}
+function paintAlbumMap(){
+ const canvas=find('albumCanvas'),places=mappedVisits();
+ if(!canvas||!places.length||!canvas.clientWidth)return;
+ const xs=places.map(p=>p.pt.x),ys=places.map(p=>p.pt.y);
+ const w=canvas.clientWidth,h=canvas.clientHeight;
+ const range=(a,size)=>(size-68)/(Math.max(...a)-Math.min(...a)||1e-8);
+ const z=cap(Math.log2(Math.min(range(xs,w),range(ys,h))/256),zoomMin,15);
+ const center=a=>(Math.min(...a)+Math.max(...a))/2;
+ paintSurface(canvas,canvas,canvas.getContext('2d'),{x:center(xs),y:center(ys),z},places);
+}
+function heartMarkers(ctx,places,px,py,claimed){
+ const shape=new Path2D('M0 6S-7 1.5-7 -2.4C-7 -6 -2.8 -7.2 0 -3.9C2.8 -7.2 7 -6 7 -2.4C7 1.5 0 6 0 6Z');
+ for(const p of places){
+  const x=px(p.pt.x),y=py(p.pt.y);
+  claimed.push([x,y,14,14]);
+  ctx.save();ctx.translate(x,y);ctx.beginPath();ctx.arc(0,0,12,0,Math.PI*2);ctx.fillStyle='#d92d52';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='white';ctx.stroke();ctx.fillStyle='white';ctx.fill(shape);ctx.restore()
+ }
+}
+function mapMemory(p,anchor){
+ const matches=memoryList().filter(e=>e.place===p.id);
+ if(matches.length<=1)return readMemory(matches[0],anchor);
+ show(p.name,'<div class="us-rows">'+matches.map(e=>'<button type="button" class="place-row od-row" data-recall="'+esc(e.id)+'"><span class="mini">'+memoryImage(e)+'</span><span class="od-field od-fill"><b>'+dayText(e.start)+'</b><span class="hint od-truncate">'+esc(e.memory.note||e.title)+'</span></span>'+icon('right')+'</button>').join('')+'</div>',anchor);
+ find('content').querySelectorAll('[data-recall]').forEach(b=>b.onclick=()=>readMemory(matches.find(e=>e.id===b.dataset.recall),anchor))
+}
+
+function milestones(album){
+ const history=[...album].reverse();
+ const rows=[];
+ if(history.length){
+  const first=history[0];
+  const add=(label,e)=>rows.push('<div class="milestone"><b>'+esc(label)+'</b>'+esc(e.title)+' · '+esc(shortDate(e.start))+' '+e.start.slice(0,4)+'</div>');
+  add('Our first recorded date',first);
+  const seen=new Set();
+  const again=history.find(e=>{
+   if(!e.place)return false;
+   if(seen.has(e.place))return true;
+   seen.add(e.place);return false
+  });
+  if(again)add('First place we went back to',again);
+  const neighbourhoods=new Set();
+  for(const e of history){
+   const area=byId(e.place)?.area;
+   if(!area||neighbourhoods.has(area))continue;
+   neighbourhoods.add(area);
+   if(neighbourhoods.size===3){add('Three neighbourhoods together',e);break}
+  }
+  const count=[100,50,25,10,5].find(n=>history.length>=n);
+  if(count)add(count+' memories together',history[count-1])
+ }
+ return '<section class="us-section od-stack"><div class="section-line"><h2>Little milestones</h2>'+(album[0]?.example?'<span class="hint">Examples</span>':'')+'</div>'+
+ (rows.length?'<div class="us-rows">'+rows.join('')+'</div>':'<p class="hint">Your first recorded date will start this list.</p>')+'</section>'
+}
+function placeVisits(p){
+ const event=focusedDate(p);
+ const visit=events.filter(e=>e.place===p.id&&e.memory).sort((a,b)=>orderEvents(b,a))[0];
+ const complete=event&&!event.memory&&event.start<=hkDay();
+ return (complete?'<button type="button" class="visit-line" id="visitPlace">'+icon('tick')+'Mark as visited</button>':'')+
+ (visit?'<button type="button" class="visit-line" id="lastMemory">'+icon('heart')+'View memory · '+shortDate(visit.start)+'</button>':'')
+}
+function bindPlaceVisits(p){
+ if(find('visitPlace'))find('visitPlace').onclick=()=>memoryEditor(focusedDate(p),'visitPlace');
+ if(find('lastMemory'))find('lastMemory').onclick=()=>{
+  const visit=events.filter(e=>e.place===p.id&&e.memory).sort((a,b)=>orderEvents(b,a))[0];
+  readMemory(visit,'lastMemory')
+ }
+}
+function dayText(iso){
+ return new Date(iso+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})
+}
+function openTab(next){
+ if(!profilePanel.hidden){
+  if(next==='us')return backToUs();
+  profilePanel.hidden=true
+ }
+ if(next!=='map')visitsMap=false;
+ else if(tab==='map'&&visitsMap&&!selected){visitsMap=false;overview(true);return}
+ find('toast').hidden=true;
+ if(next===tab&&!selected){
+  if(next==='map')cameraTo(mapChoices());
+  else if(next==='calendar'){monthScroll.scrollTop=0;chooseDay(hkDay())}
+  else (next==='home'?find('browse'):together).scrollTop=0;
+  return
+ }
+ setTab(next);
+ schedule.hidden=next!=='calendar';
+ if(next==='calendar'){agendaRaised=false;calendarPaint();monthScroll.scrollTop=0}
+ find('browse').hidden=next!=='home';together.hidden=next!=='us';atlas.hidden=next!=='map';
+ if(next==='map')overview(true);
+ if(next==='us')renderTogether();
+}
+for(const key of ['home','us','map','calendar'])find(key).onclick=()=>openTab(key);
+function overview(fit){
+ atlas.hidden=false;atlas.classList.remove('focused','no-location');
+ detail.hidden=true;deck.hidden=false;nav.hidden=false;
+ find('unmapped').hidden=true;
+ find('mapBack').setAttribute('aria-label','Back to Places');
+ find('mapExtra').innerHTML=icon('sliders');find('mapExtra').setAttribute('aria-label','Filter places');
+ find('mapExtra').onclick=()=>filterSheet('mapExtra');
+ if(visitsMap){
+  find('mapBack').setAttribute('aria-label','Back to Us');
+  find('mapExtra').innerHTML=icon('map');
+  find('mapExtra').setAttribute('aria-label','Show all saved places');
+  find('mapExtra').onclick=()=>{visitsMap=false;overview(true)}
+ }
+ renderDeck();
+ if(fit)cameraTo(mapChoices());else redraw();
+}
+together.onclick=deck.onclick=e=>{
+ const button=e.target.closest('button');
+ if(!button)return;
+ const {mode,memory,complete,place,jumpDate,adjust}=button.dataset;
+ if(mode){
+  usMode=mode;renderTogether();
+  const strip=together.querySelector('.love-rail');if(strip)strip.scrollLeft=0;
+  find('mode-'+usMode).focus({preventScroll:true})
+ }else if(memory)readMemory(memoryList().find(m=>m.id===memory),button.id);
+ else if(complete)memoryEditor(events.find(d=>d.id===complete),button.id);
+ else if(jumpDate)calendarJump(events.find(d=>d.id===jumpDate));
+ else if(adjust)eventEditor(events.find(d=>d.id===adjust),button.id,'both');
+ else if(place)visitsMap?mapMemory(byId(place),button.id):openPlace(byId(place),button.id)
+};
+function closePlace(){
+ if(!selected)return;
+ const fromMap=tab==='map', origin=tab==='calendar'?schedule:tab==='us'?together:find('browse');
+ selected=null;nav.hidden=false;detail.hidden=true;
+ const x=deck.querySelector('.nearby')?.scrollLeft||0;
+ render();find('toast').hidden=true;
+ if(fromMap){
+  camera=overviewCamera;overview(false);
+  if(deck.querySelector('.nearby'))deck.querySelector('.nearby').scrollLeft=x;
+ }else{
+  atlas.hidden=true;origin.hidden=false;
+  if(tab==='us')renderTogether();
+  if(tab==='calendar'){calendarPaint();dayAgenda.scrollTop=historyScroll}
+  else origin.scrollTop=historyScroll;
+ }
+ (find(previousFocus)||find(tab)).focus({preventScroll:true})
+}
+find('mapBack').onclick=()=>{
+ if(selected)return closePlace();
+ if(visitsMap){openTab('us');find('showMap')?.focus({preventScroll:true})}
+ else openTab('home')
+};
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&find('shade').hidden&&!e.defaultPrevented&&selected)closePlace()
+});
+let activeDateId=null;
+function focusedDate(p){
+ return events.find(e=>!e.memory&&e.id===activeDateId&&e.place===p.id)||nextLinked(p)
+}
+function openPlace(p,anchor){
+ activeDateId=tab==='calendar'?dayEvents(chosenDay)[Number(anchor.split('-')[1])]?.id:
+  tab==='us'?events.find(e=>anchor==='date-'+e.id+'-'+p.id)?.id:null;
+ previousFocus=anchor;overviewCamera={...camera};selected=p;
+ historyScroll=(tab==='calendar'?dayAgenda:tab==='us'?together:find('browse')).scrollTop;
+ schedule.hidden=true;
+ nav.hidden=true;find('toast').hidden=true;find('browse').hidden=true;together.hidden=true;atlas.hidden=false;deck.hidden=true;
+ atlas.classList.add('focused');atlas.classList.toggle('no-location',!p.pt);detail.hidden=false;
+ find('unmapped').hidden=!!p.pt;
+ if(!p.pt)find('unmapped').innerHTML=icon('pin')+'<strong>'+esc(p.area)+'</strong><span>No exact pin saved</span>';
+ find('mapBack').setAttribute('aria-label','Back to '+(tab==='home'?'Places':tab==='us'?'Us':tab==='calendar'?'Calendar':'Map'));
+ find('mapExtra').onclick=()=>setTray(tray===0?1:0);
+ find('centerMap').innerHTML=icon('focus')+'<span class="od-truncate">'+esc(p.area)+'</span>';
+ find('centerMap').setAttribute('aria-label','Recenter on '+p.name);
+ find('placePic').innerHTML=photo(p);find('placeName').textContent=p.name;
+ find('placeMeta').textContent=p.area+' · '+(p.label||p.kind);
+ renderInfo();setTray(1);info.scrollTop=0;
+ if(p.pt)cameraTo([p]);else{pins.innerHTML='';pins.dataset.layout=''}
+ find('mapBack').focus({preventScroll:true});
+}
+function syncHeart(){
+ const p=selected,both=p.liked&&partner.has(p.id);
+ find('detailHeart').setAttribute('aria-pressed',!!p.liked);find('interest').setAttribute('aria-pressed',!!p.liked);
+ find('interest').innerHTML=icon(both?'us':'heart')+(both?'Both love it':p.liked?'You like this':partner.has(p.id)?esc(compactPartner())+' likes this':'Like this place');
+ find('interest').classList.toggle('mutual',!!both)
+}
+find('detailHeart').onclick=()=>{
+ const p=selected;p.liked=!p.liked;syncHeart();
+ if(p.liked&&partner.has(p.id))announce('You both love this place')
+};
+function renderInfo(){
+ const p=selected, notes=activity.filter(a=>a.id===p.id);
+ const mapQuery=p.pt?p.lat+','+p.lon:p.name+', '+p.area+', Hong Kong';
+ const price=money(p)||'Price varies';
+ info.innerHTML='<div class="od-row meta-line"><strong>'+price+'</strong>'+(p.deal?'<b class="offer">'+p.deal+'</b>':'')+'<span class="od-fill"></span><button type="button" id="interest" aria-label="Toggle like"></button></div>'+
+ '<p class="description">'+esc(p.detail)+'</p>'+
+ '<div class="od-row place-actions"><a class="action secondary od-fill" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(mapQuery)+'">'+icon('route')+'Google Maps</a>'+
+ '<button type="button" id="planIt" class="action primary od-fill">'+icon('calendar')+(p.plan?'Edit date':'Plan a date')+'</button></div>'+
+ '<div class="extras od-stack">'+(p.plan?'<p class="date-stamp">'+icon('calendar')+esc(dayText(focusedDate(p).start)+(focusedDate(p).from?' · '+focusedDate(p).from:''))+'</p>':'')+
+ placeVisits(p)+
+ '<div class="od-row saved-by">'+initials(p)+'<span>'+esc(savedText(p))+'</span></div>'+
+ '<h3>Location</h3><p>'+esc(p.address||p.area)+(p.approx?' · Approximate pin':'')+'</p>'+
+ (p.deal?'<div class="note dealnote"><strong>Local offer · Until 10 Jan 2027</strong><br>HK$330 for two adults. The HK$92 fare is for children. Bring your HKID.</div>':'')+
+ (p.id==='wheel'||p.id==='museum'?'<p class="hint">HK$'+2*p.price+' for two adults.</p>':'')+
+ '<h3>Our notes</h3><div class="od-stack thread">'+(notes.map(a=>'<p><b>'+esc(noteWriter(a))+'</b>'+esc(a.text)+'</p>').join('')||'<p class="hint">No notes yet.</p>')+'</div>'+
+ '<label class="write-note od-row"><input class="od-fill" id="newNote" maxlength="350" aria-label="Add a note" placeholder="Add a note…"><button type="button" id="post" class="primary round" aria-label="Save note">'+icon('send')+'</button></label></div>';
+ syncHeart();find('interest').onclick=()=>find('detailHeart').click();
+ find('planIt').onclick=editDate;bindPlaceVisits(p);
+ find('post').onclick=()=>{
+  const text=find('newNote').value.trim();
+  if(!text){find('newNote').focus();return}
+  activity.unshift({who:'You',id:p.id,text});
+  renderInfo();setTray(2);info.scrollTop=info.scrollHeight;find('newNote').focus({preventScroll:true})
+ };
+ find('newNote').onfocus=()=>{if(tray!==2)setTray(2);requestAnimationFrame(()=>info.scrollTop=info.scrollHeight)};
+ find('newNote').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();find('post').click()}};
+}
+function editDate(){
+ const p=selected;
+ if(!p)return;
+ eventEditor(focusedDate(p),'planIt','both',p)
+}
+let tray=1,drag;
+const grip=find('grip');
+function stops(){
+ const full=atlas.clientHeight, tiny=grip.offsetHeight+Math.max(20,parseInt(getComputedStyle(atlas).getPropertyValue('--phone-safe-bottom'))||0);
+ const large=Math.max(tiny,full-Math.min(158,full*.25));
+ return [tiny,Math.min(large-20,Math.max(tiny+92,Math.min(360,full*.49))),large]
+}
+function setTray(n){
+ tray=n;
+ find('mapExtra').innerHTML=icon(n===0?'lessMap':'moreMap');
+ find('mapExtra').setAttribute('aria-label',n===0?'Show details':'Collapse details');
+ atlas.style.setProperty('--tray',stops()[n]+'px');
+ find('handle').setAttribute('aria-label',n===2?'Collapse details':'Expand place details');
+ info.inert=n===0;info.style.visibility=n===0?'hidden':'visible';
+ if(n!==2)info.scrollTop=0;
+ redraw()
+}
+grip.onpointerdown=e=>{
+ if(e.target.closest('#detailHeart')||e.button!==0)return;
+ drag={start:e.clientY,h:detail.offsetHeight,y:e.clientY,ratio:atlas.clientHeight/atlas.getBoundingClientRect().height};
+ grip.setPointerCapture(e.pointerId)
+};
+grip.onpointermove=e=>{
+ if(!drag)return;
+ drag.y=e.clientY;
+ const heights=stops(),next=cap(drag.h+(drag.start-drag.y)*drag.ratio,heights[0],heights[2]);
+ info.style.visibility='visible';atlas.style.setProperty('--tray',next+'px');redraw();
+};
+grip.onpointerup=e=>{
+ if(!drag)return;
+ const dy=(drag.start-e.clientY)*drag.ratio;
+ const heights=stops(),dist=heights.map(v=>Math.abs(v-drag.h-dy));
+ const nearest=dist.indexOf(Math.min(...dist));drag=null;
+ if(Math.abs(dy)<5)setTray(tray===2?1:tray+1);
+ else setTray(nearest===tray&&Math.abs(dy)>30?cap(tray+Math.sign(dy),0,2):nearest);
+};
+grip.onpointercancel=()=>{drag=null;setTray(tray)};
+find('handle').onclick=e=>{if(e.detail===0)setTray(tray===2?1:tray+1)};
+find('handle').onkeydown=e=>{
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();setTray(cap(tray+(e.key==='ArrowUp'?1:-1),0,2))}
+};
+new ResizeObserver(()=>{if(!atlas.hidden){if(selected&&!drag)setTray(tray);redraw()}}).observe(atlas);
+
+// Calendar days are Hong Kong civil dates. Calendar arithmetic uses UTC to avoid
+// shifts when a viewer's device is in a different time zone.
+const schedule=find('schedule'), monthScroll=find('monthScroll'), dayAgenda=find('agendaList');
+const names={me:'You',partner:'Partner',both:'Together'};
+const hkFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Hong_Kong',year:'numeric',month:'2-digit',day:'2-digit'});
+function hkDay(){
+ const parts=Object.fromEntries(hkFormatter.formatToParts(new Date()).map(t=>[t.type,t.value]));
+ return [parts.year,parts.month,parts.day].join('-')
+}
+const stamp=d=>d.toISOString().slice(0,10);
+const dateAt=s=>new Date(s+'T12:00:00Z');
+const shiftDay=(s,delta)=>stamp(new Date(dateAt(s).getTime()+86400000*delta));
+const showDate=(s,opts)=>dateAt(s).toLocaleDateString('en-GB',{timeZone:'UTC',...opts});
+const shortDate=s=>showDate(s,{day:'numeric',month:'short'});
+const firstDay=s=>s.slice(0,7)+'-01';
+const ownerMark=who=>'<i class="mark" aria-hidden="true" data-person="'+who+'">'+(who==='both'?icon('heart'):'')+'</i>';
+const eventKey='two-pins.calendar.v1';
+let chosenDay=hkDay(), calendarStore=true;
+function sampleEvents(){
+ const sample=(id,owner,title,start,end=start,from='',to='',place='',note='')=>({id,owner,title,start,end,from,to,place,note,sample:true});
+ const tripStart=Number(chosenDay.slice(-2))>=15?firstDay(chosenDay):shiftDay(chosenDay,4);
+ return [
+   sample('trip','partner','Kyoto trip',tripStart,shiftDay(tripStart,13),'','','','Away for two weeks.'),
+   sample('meeting','me','Team lunch',chosenDay,chosenDay,'12:30','13:30'),
+   sample('evening','both','Observation Wheel',chosenDay,chosenDay,'18:30','19:30','wheel','Meet by the harbour.'),
+   sample('gym','me','Tennis',shiftDay(chosenDay,-10),shiftDay(chosenDay,-10),'09:00','10:00'),
+   sample('class','partner','Pottery class',shiftDay(chosenDay,2),shiftDay(chosenDay,2),'14:00','16:00'),
+   sample('work','me','Client meeting',shiftDay(chosenDay,4),shiftDay(chosenDay,4),'10:00','11:00'),
+   sample('friends','partner','Dinner with friends',shiftDay(chosenDay,8),shiftDay(chosenDay,8),'19:00','21:00'),
+   sample('run','me','Morning run',shiftDay(chosenDay,11),shiftDay(chosenDay,11),'08:00','09:30')
+ ];
+}
+function loadCalendar(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(eventKey));
+  if(Array.isArray(saved)&&saved.every(e=>e&&Object.hasOwn(names,e.owner)&&typeof e.title==='string'&&typeof e.id==='string'&&Number.isFinite(Date.parse(e.start))&&Number.isFinite(Date.parse(e.end))))return saved
+ }catch{calendarStore=false}
+ return sampleEvents()
+}
+let events=loadCalendar();
+for(const e of events){
+ const custom=e.customPlace;
+ if(custom&&typeof custom.id==='string'&&/^new[a-z0-9]+$/.test(custom.id)&&custom.id===e.place&&!byId(custom.id)){
+  items.unshift({...custom,detail:'Saved with your date.',liked:false});
+ }
+}
+function saveCalendar(){
+ try{localStorage.setItem(eventKey,JSON.stringify(events));calendarStore=true}catch{calendarStore=false}
+ syncDates()
+}
+const startAt=e=>e.start+'T'+(e.from||'00:00');
+const endAt=e=>e.end+'T'+(e.to||'24:00');
+const orderEvents=(a,b)=>startAt(a).localeCompare(startAt(b));
+const dayEvents=d=>events.filter(e=>e.start<=d&&e.end>=d&&!(e.end===d&&e.start<d&&e.to==='00:00')).sort(orderEvents);
+function overlaps(candidate){
+ if(candidate.memory)return [];
+ return events.filter(e=>!e.memory&&e.id!==candidate.id&&(e.owner==='both'||candidate.owner==='both'||candidate.owner===e.owner)&&startAt(candidate)<endAt(e)&&startAt(e)<endAt(candidate)).sort(orderEvents)
+}
+function eventWhen(e){
+ const range=e.start===e.end?'':shortDate(e.start)+' – '+shortDate(e.end);
+ const times=e.from?e.from+'–'+e.to:'All day';
+ if(!range)return times;
+ return e.from?shortDate(e.start)+' '+e.from+' – '+shortDate(e.end)+' '+e.to:range
+}
+function nextLinked(p){
+ const list=events.filter(e=>!e.memory&&e.place===p.id).sort(orderEvents);
+ return list.find(e=>e.end>=hkDay())||list.at(-1)
+}
+function syncDates(){
+ for(const p of items)p.plan=nextLinked(p)?.start||null;
+}
+syncDates();
+function linkedDates(){
+ return events.filter(e=>isOuting(e)&&!e.memory&&e.end>=hkDay()).sort(orderEvents)
+}
+function monthTitle(day){
+ return esc(showDate(day,{month:'long'}))+' <span>'+day.slice(0,4)+'</span>'
+}
+function headingFor(day){
+ return (day===hkDay()?'Today':showDate(day,{weekday:'short'}))+', '+shortDate(day)
+}
+function rangeIcon(e){
+ return /trip|flight|holiday|travel|vacation|away/i.test(e.title)?icon('plane'):ownerMark(e.owner)
+}
+function calendarWeek(start,month,today){
+ const end=shiftDay(start,6);
+ const spans=events.filter(e=>e.start<e.end&&e.start<=end&&e.end>=start).sort(orderEvents);
+ const lanes=[],bands=[];
+ const col=day=>Math.round((dateAt(day)-dateAt(start))/86400000);
+ for(const e of spans){
+  const first=Math.max(0,col(e.start)), last=Math.min(6,col(e.end)-(e.to==='00:00'?1:0));
+  if(last<first)continue;
+  let track=lanes.findIndex(t=>t<first);
+  if(track<0)track=lanes.length;
+  lanes[track]=last;
+  const classes=(e.start>=start?' begin':'')+(e.end<=end?' end':'');
+  bands.push('<div aria-hidden="true" class="trip-band'+classes+'" data-person="'+e.owner+'" style="grid-column:'+(first+1)+'/'+(last+2)+';--lane:'+(track+2)+'">'+rangeIcon(e)+(last>first?'<span class="od-truncate">'+esc(e.title)+'</span>':'')+'</div>')
+ }
+ let cells='';
+ for(let i=0;i<7;i++){
+   const d=shiftDay(start,i), entries=dayEvents(d);
+   const who=Object.keys(names).filter(k=>entries.some(e=>e.owner===k&&e.start===e.end));
+   const aria=dayText(d)+'. '+(entries.map(e=>names[e.owner]+', '+e.title).join('. ')||'Nothing scheduled');
+   cells+='<button type="button" class="cal-day'+(firstDay(d)===month?'':' off')+'" style="grid-column:'+(i+1)+'" data-day="'+d+'" id="day-'+d+'" aria-label="'+esc(aria)+'" aria-pressed="'+(d===chosenDay)+'"'+(d===today?' aria-current="date"':'')+'><span class="num">'+Number(d.slice(8))+'</span><span class="indications">'+who.map(ownerMark).join('')+'</span></button>'
+ }
+ return '<div class="cal-week '+(lanes.length?'has-band':'no-track')+'" style="--tracks:'+lanes.length+'">'+cells+bands.join('')+'</div>'
+}
+function paintMonth(){
+ const month=firstDay(chosenDay),today=hkDay();
+ const start=shiftDay(month,-((dateAt(month).getUTCDay()+6)%7));
+ let markup='';
+ for(let i=0;i<6;i++){
+  const day=shiftDay(start,i*7);
+  if(i>=4&&firstDay(day)!==month)break;
+  markup+=calendarWeek(day,month,today)
+ }
+ find('monthLabel').innerHTML=monthTitle(chosenDay);
+ find('monthDays').innerHTML=markup;
+}
+function eventArt(e,place){
+ return place?photo(place):icon(e.start<e.end&&/trip|flight|holiday|away/i.test(e.title)?'plane':e.owner==='both'?'heart':e.from?'clock':'calendar')
+}
+function nextEventCard(e){
+ if(!e)return '<div class="day-open od-stack"><p>No upcoming events after this day.</p></div>';
+ const date=showDate(e.start,{weekday:'short',day:'numeric',month:'short',year:e.start.slice(0,4)===chosenDay.slice(0,4)?undefined:'numeric'});
+ const when=e.start===e.end?eventWhen(e):(e.from?e.from+' · ':'')+'Until '+shortDate(e.end)+(e.to?' at '+e.to:'');
+ return '<button type="button" class="next-event" data-jump="'+esc(e.start)+'" data-person="'+e.owner+'">'+
+  '<span class="ev-art">'+eventArt(e,e.place&&byId(e.place))+'</span>'+
+  '<span class="od-field od-fill ev-copy"><span class="next-label">Next up · '+esc(date)+'</span>'+
+  '<strong class="od-clamp-2">'+esc(e.title)+'</strong><small><b>'+esc(names[e.owner])+'</b> · '+esc(when)+'</small></span>'+icon('right')+'</button>'
+}
+function agendaEvent(e,i){
+ const place=e.place&&byId(e.place),linked=!!place;
+ const title=place&&place.name!==e.title?e.title+' · '+place.name:e.title;
+ const avatar=e.memory?memoryImage(e):eventArt(e,place);
+ const warn=e.memory?' · Visited':overlaps(e).length?' · Overlap':'';
+ return '<article class="schedule-row" data-person="'+e.owner+'"><button class="event-link" id="event-'+i+'" type="button" data-entry="'+i+'" aria-label="'+(e.memory?'View memory for ':linked?'View place for ':'Edit ')+esc(title)+'"><span class="ev-art">'+avatar+'</span><span class="od-field od-fill ev-copy"><strong class="od-clamp-2">'+esc(title)+'</strong><small><b>'+esc(names[e.owner])+'</b> · '+esc(eventWhen(e))+warn+'</small>'+(e.note?'<span class="ev-note od-clamp-2">'+esc(e.note)+'</span>':'')+'</span></button><button type="button" id="edit-'+i+'" class="edit-entry" data-edit="'+i+'" aria-label="Edit '+esc(title)+'">'+icon('pen')+'</button></article>'
+}
+function paintAgenda(){
+ const rows=dayEvents(chosenDay);
+ const today=hkDay();
+ const now=today+'T'+new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Hong_Kong',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
+ const next=rows.length?null:events.filter(e=>!e.memory&&e.start>chosenDay&&startAt(e)>=now).sort(orderEvents)[0];
+ find('dayTitle').textContent=headingFor(chosenDay);
+ const busy=new Set(rows.map(e=>e.owner));
+ find('dayStatus').textContent=!rows.length?'Both free':rows.some(e=>overlaps(e).length)?'Overlap':busy.size===1&&busy.has('partner')?compactPartner()+' busy':busy.size===1&&busy.has('me')?'You’re busy':rows.length+' event'+(rows.length===1?'':'s');
+ dayAgenda.innerHTML=(rows.length?rows.map(agendaEvent).join(''):nextEventCard(next))+
+  '<div class="od-row"><button type="button" class="add-entry" id="addPlan">'+icon('heart')+'Plan a date</button><span class="od-fill"></span><button type="button" class="add-entry" id="addBusy">'+icon('plus')+'Add event</button></div>'+
+  '<p class="data-hint">Hong Kong time · '+(calendarStore?'Saved on this device':'Saved for this session')+(rows.some(e=>e.sample)?'<br>Includes example events. Tap the pencil to edit or remove them.':next?.sample?'<br>Next up shows a sample event.':'')+'</p>';
+ dayAgenda.scrollTop=0;
+}
+let agendaRaised=false,agendaDrag=null;
+function levels(){
+ const height=schedule.clientHeight;
+ const content=schedule.querySelector('.month-panel');
+ const base=Math.max(Math.min(250,height*.43),height-(content.offsetTop+content.offsetHeight+16));
+ return [Math.round(base),Math.max(base, height-112)]
+}
+function resizeAgenda(raised=agendaRaised,animate=false){
+ if(!schedule.clientHeight)return;
+ const old=find('agenda').offsetHeight;
+ agendaRaised=raised;
+ const h=levels()[+raised];
+ schedule.style.setProperty('--agenda-space',h+'px');
+ find('agendaGrip').setAttribute('aria-expanded',raised);
+ if(animate&&old!==h&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   find('agenda').animate([{transform:'translateY('+(h-old)+'px)'},{transform:'translateY(0)'}],{duration:210,easing:'ease-out'})
+ }
+}
+function calendarPaint(){
+ paintMonth();paintAgenda();resizeAgenda();
+}
+function chooseDay(day,focus=false){
+ chosenDay=day;agendaRaised=false;calendarPaint();
+ const active=find('day-'+day);
+ if(focus&&active)active.focus({preventScroll:true});
+ if(active&&!schedule.hidden){
+  const r=active.getBoundingClientRect(),available=find('agenda').getBoundingClientRect().top;
+  if(r.bottom>available)monthScroll.scrollTop+=(r.bottom-available+8)*schedule.clientHeight/schedule.getBoundingClientRect().height;
+  else if(r.top<monthScroll.getBoundingClientRect().top)monthScroll.scrollTop=0;
+ }
+}
+function stepMonth(n){
+ const t=dateAt(firstDay(chosenDay));
+ t.setUTCMonth(t.getUTCMonth()+n);
+ const m=stamp(t);t.setUTCMonth(t.getUTCMonth()+1,0);
+ const target=m.slice(0,8)+String(Math.min(t.getUTCDate(),Number(chosenDay.slice(8)))).padStart(2,'0');
+ monthScroll.scrollTop=0;chooseDay(target)
+}
+find('today').onclick=()=>{monthScroll.scrollTop=0;chooseDay(hkDay())};
+find('previousMonth').onclick=()=>stepMonth(-1);
+find('nextMonth').onclick=()=>stepMonth(1);
+find('monthDays').onclick=e=>{
+ const btn=e.target.closest('[data-day]');if(btn)chooseDay(btn.dataset.day,true)
+};
+find('monthDays').onkeydown=e=>{
+ const move={ArrowDown:7,ArrowUp:-7,ArrowLeft:-1,ArrowRight:1}[e.key];
+ if(move&&e.target.dataset.day){e.preventDefault();chooseDay(shiftDay(e.target.dataset.day,move),true)}
+};
+const dragTop=find('agendaGrip');
+dragTop.onpointerdown=e=>{
+ if(e.button!==0)return;
+ dragTop.setPointerCapture(e.pointerId);
+ agendaDrag={y:e.clientY,height:find('agenda').offsetHeight,scale:schedule.clientHeight/schedule.getBoundingClientRect().height,stops:levels()}
+};
+dragTop.onpointermove=e=>{
+ if(!agendaDrag)return;
+ const d=agendaDrag;
+ schedule.style.setProperty('--agenda-space',cap(d.height+(d.y-e.clientY)*d.scale,...d.stops)+'px')
+};
+dragTop.onpointerup=e=>{
+ if(!agendaDrag)return;
+ const delta=(agendaDrag.y-e.clientY)*agendaDrag.scale;
+ agendaDrag=null;
+ resizeAgenda(Math.abs(delta)<6?!agendaRaised:Math.abs(delta)>24?delta>0:agendaRaised,true)
+};
+dragTop.onpointercancel=()=>{agendaDrag=null;resizeAgenda()};
+dragTop.onclick=e=>{if(e.detail===0)resizeAgenda(!agendaRaised,true)};
+dragTop.onkeydown=e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();resizeAgenda(e.key==='ArrowUp',true)}};
+new ResizeObserver(()=>{if(!agendaDrag&&!schedule.hidden)resizeAgenda()}).observe(schedule);
+
+function eventEditor(existing,anchor,mode='me',place=null){
+ if(existing?.memory)return memoryEditor(existing,anchor);
+ const linked=existing?.place||place?.id||'';
+ const dateMode=mode==='both'||!!linked||existing?.datePlan===true;
+ let who=dateMode?'both':existing?.owner||mode;
+ const start=existing?.start||(place&&chosenDay<hkDay()?hkDay():chosenDay);
+ const end=existing?.end||start;
+ const placeOptions=items.map(p=>'<option value="'+esc(p.id)+'"'+(p.id===linked?' selected':'')+'>'+esc(p.name)+'</option>').join('');
+ const owners=Object.keys(names).map(o=>'<button type="button" class="owner" data-person="'+o+'" aria-pressed="'+(o===who)+'">'+ownerMark(o)+esc(o==='partner'?compactPartner():names[o])+'</button>').join('');
+ const defaultName=existing?.title||place?.name||'';
+ const form='<div class="calendar-form">'+
+  (dateMode?'':'<fieldset class="group"><legend>Who’s busy?</legend><div class="owners">'+owners+'</div></fieldset>')+
+  '<label class="od-field" id="placeField">Saved place (optional)<select id="evPlace"><option value="">No linked place</option>'+placeOptions+'</select></label>'+
+  '<label class="od-field">Event title<input type="text" id="evTitle" required maxlength="100" placeholder="Trip, meeting or dinner" value="'+esc(defaultName)+'"></label>'+
+  '<div class="pair"><label class="od-field">Starts<input type="date" id="evStart" required value="'+esc(start)+'" min="1901-01-01" max="9998-12-31"></label>'+
+  '<label class="od-field">Ends<input type="date" id="evEnd" required value="'+esc(end)+'" min="'+esc(start)+'" max="9998-12-31"></label></div>'+
+  '<label class="all-day">All day<input id="evAll" type="checkbox" role="switch" '+(existing?.from||(!existing&&who==='both')?'':'checked')+'></label>'+
+  '<div class="pair" id="evTimes"><label class="od-field">Start time<input type="time" id="evFrom" value="'+esc(existing?.from||'18:30')+'"></label><label class="od-field">End time<input type="time" id="evTo" value="'+esc(existing?.to||'20:30')+'"></label></div>'+
+  '<label class="od-field">Notes (optional)<textarea id="evNote" rows="2" maxlength="600" placeholder="Add a detail for each other">'+esc(existing?.note||'')+'</textarea></label>'+
+  '<div class="event-problem" id="warnOverlap" role="status" hidden></div>'+
+  '<p class="error" id="evtError" role="alert" hidden></p>'+
+  '<button type="button" class="action primary" id="saveEvent">Save event</button>'+
+  (existing&&isOuting(existing)&&existing.start<=hkDay()?'<button type="button" class="action secondary" id="eventVisit">'+icon('tick')+'Mark as visited</button>':'')+
+  (existing?'<button type="button" class="remove-date" id="deleteEvent">Delete event</button><div class="od-stack" id="confirmDelete" hidden><p class="hint">Remove this event from the calendar'+(existing.place?' and Us':'')+'?</p><div class="od-row">'+action('keepEvent','Keep','secondary od-fill')+action('removeEvent','Delete','remove-confirm od-fill')+'</div></div>':'')+'</div>';
+ show(dateMode?(existing?'Edit date':'Plan a date'):(existing?'Edit event':'New event'),form,anchor);
+ if(find('eventVisit'))find('eventVisit').onclick=()=>memoryEditor(existing,anchor);
+ const val=id=>find(id).value;
+ const isTimed=()=>!find('evAll').checked;
+ const card=find('content').querySelector('.calendar-form');
+ function values(){
+  return {id:existing?.id||'',owner:who,datePlan:dateMode,title:val('evTitle').trim(),start:val('evStart'),end:val('evEnd'),from:isTimed()?val('evFrom'):'',to:isTimed()?val('evTo'):'',place:who==='both'?val('evPlace'):'',note:val('evNote').trim()}
+ }
+ function problem(d){
+  if(!d.start||!find('evStart').validity.valid)return ['evStart','Choose a valid start date.'];
+  if(!d.end||d.end<d.start||!find('evEnd').validity.valid)return ['evEnd','Choose an end date on or after the start.'];
+  if(isTimed()&&!d.from)return ['evFrom','Set a start time or choose All day.'];
+  if(isTimed()&&!d.to)return ['evTo','Set an end time or choose All day.'];
+  if(isTimed()&&endAt(d)<=startAt(d))return ['evTo','Choose a later end time or move the end date to the next day.'];
+ }
+ const initialForm=JSON.stringify(values());
+ let confirmed='';
+ function refresh(){
+  confirmed='';
+  if(find('eventVisit'))find('eventVisit').hidden=JSON.stringify(values())!==initialForm;
+  find('evTimes').hidden=!isTimed();
+  find('placeField').hidden=who!=='both';
+  find('evtError').hidden=true;
+  card.querySelectorAll('.owner').forEach(b=>b.setAttribute('aria-pressed',b.dataset.person===who));
+  const d=values(),clashes=problem(d)?[]:overlaps(d);
+  find('warnOverlap').hidden=!clashes.length;
+  find('warnOverlap').innerHTML=clashes.length?'<b>Schedule conflict</b>'+clashes.map(x=>esc(names[x.owner]+' · '+x.title+' · '+(x.start===x.end?shortDate(x.start)+' · ':'')+eventWhen(x))).join('<br>'):'';
+  find('saveEvent').textContent=existing?'Save changes':who==='both'?'Save date':'Save event';
+  if(existing){find('deleteEvent').hidden=false;find('confirmDelete').hidden=true}
+ }
+ card.querySelectorAll('.owner').forEach(b=>b.onclick=()=>{who=b.dataset.person;refresh()});
+ let before=linked;
+ find('evPlace').onchange=()=>{
+  const t=find('evTitle'),id=val('evPlace');
+  if(!t.value.trim()||t.value===byId(before)?.name)t.value=byId(id)?.name||'';
+  before=id;refresh()
+ };
+ let previousStart=start;
+ find('evStart').onchange=()=>{
+  const day=val('evStart'),last=find('evEnd');
+  if(day){
+   if(last.value===previousStart||last.value<day)last.value=day;
+   last.min=day;previousStart=day;
+  }
+  refresh()
+ };
+ card.addEventListener('input',refresh);
+ find('evAll').onchange=refresh;
+ function finish(d,removed=false){
+  if(removed)events=events.filter(e=>e.id!==d.id);
+  else if(existing)events=events.map(e=>e.id===existing.id?d:e);
+  else events.push(d);
+  saveCalendar();
+  if(!removed&&!(existing&&chosenDay>=d.start&&chosenDay<=d.end))chosenDay=d.start;
+  if(!removed&&d.place&&tab==='calendar'&&selected)previousFocus='event-'+dayEvents(chosenDay).findIndex(entry=>entry.id===d.id);
+  if(selected){
+   activeDateId=removed?null:d.id;
+   renderInfo();info.scrollTop=0;
+  }else if(tab==='us'){
+   renderTogether();returnTo=find(anchor)?anchor:'us'
+  }else{
+   agendaRaised=false;chooseDay(chosenDay);
+   returnTo='day-'+chosenDay;
+  }
+  closeSheet();
+  announce(removed?'Event removed':!calendarStore?'Saved for this session':d.place&&d.start>=hkDay()?'Saved to Calendar and Us':'Saved to Calendar')
+ }
+ find('saveEvent').onclick=()=>{
+  const d=values();
+  if(!d.title&&d.place)d.title=byId(d.place)?.name||'';
+  const error=!d.title?['evTitle','Enter a title for this event.']:problem(d);
+  if(error){
+   find('evtError').textContent=error[1];find('evtError').hidden=false;find(error[0]).focus();find('evtError').scrollIntoView({block:'nearest'});return
+  }
+  const fingerprint=JSON.stringify(d);
+  if(overlaps(d).length&&confirmed!==fingerprint){
+   refresh();confirmed=fingerprint;find('saveEvent').textContent='Save anyway';
+   find('sheet').scrollTop=find('sheet').scrollHeight;return
+  }
+  if(!existing)d.id='event-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
+  const destination=byId(d.place);
+  if(destination&&!destination.pt)d.customPlace={id:destination.id,savedBy:savers(destination),name:destination.name,area:destination.area,kind:destination.kind,price:destination.price,detail:destination.detail,mood:destination.mood};
+  finish(d)
+ };
+ card.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.target===find('evTitle')){e.preventDefault();find('saveEvent').click()}};
+ if(existing){
+  find('deleteEvent').onclick=()=>{
+   find('deleteEvent').hidden=true;find('confirmDelete').hidden=false;find('keepEvent').focus();find('sheet').scrollTop=find('sheet').scrollHeight;
+  };
+  find('keepEvent').onclick=()=>{refresh();find('deleteEvent').focus()};
+  find('removeEvent').onclick=()=>finish(existing,true)
+ }
+ refresh()
+}
+find('newEvent').onclick=()=>eventEditor(null,'newEvent');
+dayAgenda.onclick=e=>{
+ const button=e.target.closest('button');if(!button)return;
+ if(button.dataset.jump){chooseDay(button.dataset.jump,true);return}
+ if(button.id==='addBusy')return eventEditor(null,button.id);
+ if(button.id==='addPlan')return eventEditor(null,button.id,'both');
+ const d=dayEvents(chosenDay)[Number(button.dataset.entry??button.dataset.edit)];
+ if(!d)return;
+ if(d.memory)return button.hasAttribute('data-entry')?readMemory(d,button.id):memoryEditor(d,button.id);
+ if(button.hasAttribute('data-entry')&&d.place&&byId(d.place))return openPlace(byId(d.place),button.id);
+ eventEditor(d,button.id)
+};
+
+function saveProfileDraft(changes){
+ const updated={...preferences,...changes};
+ let local=true;
+ try{localStorage.setItem(profileKey,JSON.stringify(updated))}
+ catch(error){
+  if(profileLocal&&error.name==='QuotaExceededError'){
+   const message='Browser storage is full. Free some space and try again.';
+   if(!find('shade').hidden&&find('profileError')){
+    find('profileError').textContent=message;find('profileError').hidden=false;
+    find('profileError').scrollIntoView({block:'nearest'})
+   }else announce(message);
+   return false
+  }
+  local=false
+ }
+ profileLocal=local;preferences=updated;
+ applyProfile();
+ return true
+}
+function commitEditor(change){
+ if(!saveProfileDraft(change))return;
+ closeSheet();announce(profileLocal?'Changes saved':'Saved for this session only')
+}
+function profileEditor(who){
+ const current=contributors[who],isMe=who==='me';
+ let image=current.image||'';
+ let custom=current.initial!==autoInitial(current.name);
+ show(isMe?'Your profile':'Partner’s profile',
+  '<div class="calendar-form profile-form" id="profileForm">'+
+   '<div class="portrait-editor"><div id="portraitDraft"></div>'+
+    '<div class="photo-actions"><input type="file" accept="image/*" id="profileFile" aria-label="Profile photo" hidden>'+
+    '<button type="button" class="choose" id="pickPortrait">'+icon('camera')+'<span></span></button>'+
+    '<button type="button" class="choose" id="removePortrait">Remove photo</button></div>'+
+    '<p class="error" role="alert" id="portraitError" hidden></p></div>'+
+   '<label class="od-field">Display name (required)<input type="text" id="profileName" maxlength="36" autocomplete="off" required value="'+esc(current.name)+'" aria-describedby="nameFeedback"><span class="error" id="nameFeedback" hidden></span></label>'+
+   '<label class="od-field">Initials (required)<input type="text" id="profileInitial" autocapitalize="characters" autocomplete="off" value="'+esc(current.initial)+'" required aria-describedby="initialHint initialFeedback"><span class="hint" id="initialHint">One or two letters, shown on saved places.</span><span class="error" id="initialFeedback" hidden></span></label>'+
+   '<p class="error" role="alert" id="profileError" hidden></p>'+action('saveProfile','Save changes')+
+  '</div>','edit-'+who);
+ const form=find('profileForm'),name=find('profileName'),initial=find('profileInitial');
+ const file=find('profileFile'),pick=find('pickPortrait'),remove=find('removePortrait'),save=find('saveProfile');
+ const readInitial=()=>initial.value.trim().normalize('NFC').toUpperCase();
+ function paintPortrait(){
+  find('portraitDraft').innerHTML=portrait({...current,image,initial:validInitial(readInitial())?readInitial():autoInitial(name.value)||current.initial},who);
+  pick.querySelector('span').textContent=image?'Change photo':'Add photo';remove.hidden=!image
+ }
+ function validate(field){
+  const feedback=field===name?find('nameFeedback'):find('initialFeedback');
+  const message=field===name?(!name.value.trim()?'Enter a display name.':''):(!validInitial(readInitial())?'Enter one or two letters.':'');
+  feedback.textContent=message;feedback.hidden=!message;field.setAttribute('aria-invalid',!!message);
+  return !message
+ }
+ name.onblur=()=>validate(name);initial.onblur=()=>validate(initial);
+ name.oninput=()=>{if(!custom)initial.value=autoInitial(name.value);paintPortrait()};
+ initial.oninput=()=>{custom=true;paintPortrait()};
+ pick.onclick=()=>file.click();
+ file.onchange=async()=>{
+  if(!file.files.length)return;
+  save.disabled=pick.disabled=remove.disabled=true;
+  pick.querySelector('span').textContent='Preparing photo…';find('portraitError').hidden=true;
+  try{image=await memoryPhoto(file.files[0],480)}
+  catch{
+   if(form.isConnected){const feedback=find('portraitError');feedback.hidden=false;feedback.textContent='Try a different photo in JPEG or PNG format.'}
+  }finally{
+   if(form.isConnected){file.value='';save.disabled=pick.disabled=remove.disabled=false;paintPortrait()}
+  }
+ };
+ remove.onclick=()=>{image='';find('portraitError').hidden=true;paintPortrait();pick.focus()};
+ save.onclick=()=>{
+  const goodName=validate(name),goodInitial=validate(initial);
+  if(!goodName||!goodInitial){(goodName?initial:name).focus();return}
+  commitEditor({[who]:{name:name.value.trim(),initial:readInitial(),image}})
+ };
+ form.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&(e.target===name||e.target===initial)){e.preventDefault();save.click()}};
+ paintPortrait()
+}
+function anniversaryInfo(since,today=hkDay()){
+ const daysBetween=(a,b)=>Math.round((dateAt(b)-dateAt(a))/86400000);
+ const elapsed=daysBetween(since,today);
+ const anniversaryIn=year=>{
+  const candidate=year+since.slice(4);
+  return stamp(dateAt(candidate))===candidate?candidate:year+'-02-28'
+ };
+ const year=Number(today.slice(0,4));
+ let next=anniversaryIn(year);
+ if(next<today||next===since)next=anniversaryIn(year+1);
+ const remaining=daysBetween(today,next);
+ const format=n=>n.toLocaleString('en-HK')+(n===1?' day':' days');
+ return {elapsed:format(elapsed),remaining:remaining?format(remaining):'Today',next}
+}
+function validAnniversary(value){
+ return /^\d{4}-\d\d-\d\d$/.test(value)&&value>='1901-01-01'&&value<=hkDay()&&Number.isFinite(dateAt(value).getTime())&&stamp(dateAt(value))===value
+}
+function anniversaryEditor(){
+ const since=preferences.anniversary;
+ show('Our anniversary','<div class="calendar-form profile-form">'+
+  '<label class="od-field">Together since (required)<input id="startOfUs" type="date" min="1901-01-01" max="'+hkDay()+'" value="'+esc(since)+'" required aria-describedby="datePreview profileError"></label>'+
+  '<p class="hint" id="datePreview" aria-live="polite"></p>'+
+  '<p class="error" role="alert" id="profileError" hidden></p>'+
+  action('saveSince','Save anniversary')+
+  (since?'<button class="remove-date" type="button" id="clearSince">Remove anniversary</button><div class="od-stack" id="clearConfirm" hidden><p>Remove the date and countdown?</p><div class="od-row">'+action('keepSince','Keep','secondary od-fill')+action('forgetSince','Remove','remove-confirm od-fill')+'</div></div>':'')+
+  '</div>','ourAnniversary');
+ const field=find('startOfUs'),preview=find('datePreview'),error=find('profileError');
+ function update(validate){
+  const value=field.value,ok=validAnniversary(value);
+  if(ok){
+   const stats=anniversaryInfo(value);
+   preview.textContent=stats.elapsed+' together. '+(stats.remaining==='Today'?'Your anniversary is today!':'Next anniversary on '+showDate(stats.next,{day:'numeric',month:'long',year:'numeric'})+'.')+(value.endsWith('-02-29')?' We use 28 February in non-leap years.':'')
+  }else preview.textContent='Choose the day your relationship began. Dates follow Hong Kong time.';
+  error.hidden=ok||!validate;
+  if(!error.hidden)error.textContent='Choose a valid date from 1901 through today.';
+  field.setAttribute('aria-invalid',!error.hidden);return ok
+ }
+ field.onchange=()=>update(true);field.onblur=()=>update(true);
+ field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();find('saveSince').click()}};
+ find('saveSince').onclick=()=>{if(update(true))commitEditor({anniversary:field.value});else field.focus()};
+ if(since){
+  const remove=find('clearSince'),confirm=find('clearConfirm');
+  remove.onclick=()=>{remove.hidden=true;confirm.hidden=false;find('keepSince').focus()};
+  find('keepSince').onclick=()=>{confirm.hidden=true;remove.hidden=false;remove.focus()};
+  find('forgetSince').onclick=()=>commitEditor({anniversary:''})
+ }
+ update(false)
+}
+
+// Local profile data. Role keys stay stable even when a name changes.
+const profileKey='two-pins.profiles.v1';
+const profilePanel=find('settings');
+const systemTheme=matchMedia('(prefers-color-scheme: dark)');
+let profileLocal=true,usPosition=0,usRailPosition=0;
+function validInitial(value){return /^(?:\p{L}\p{M}*){1,2}$/u.test(value)}
+function autoInitial(name){
+ const letters=name.normalize('NFC').toUpperCase().match(/\p{L}\p{M}*/gu);
+ return letters?.[0]||''
+}
+function loadProfiles(){
+ const data={me:{...contributors.me},partner:{...contributors.partner},anniversary:'',appearance:'light'};
+ try{
+  const saved=JSON.parse(localStorage.getItem(profileKey));
+  for(const who of ['me','partner']){
+   const person=saved?.[who];
+   if(typeof person?.name!=='string'||!person.name.trim()||typeof person.initial!=='string'||!validInitial(person.initial))continue;
+   data[who]={name:person.name.trim().slice(0,36),initial:person.initial,image:typeof person.image==='string'&&/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(person.image)?person.image:''}
+  }
+  if(validAnniversary(saved?.anniversary))data.anniversary=saved.anniversary;
+  if(['light','dark','system'].includes(saved?.appearance))data.appearance=saved.appearance
+ }catch{profileLocal=false}
+ return data
+}
+let preferences=loadProfiles();
+function compactPartner(){
+ const person=contributors.partner;
+ return Array.from(person.name).length>9?person.initial:person.name
+}
+function noteWriter(a){return a.who==='Partner'?contributors.partner.name:a.who}
+function face(person){
+ return person.image?'<img class="od-media od-media-cover" src="'+esc(person.image)+'" alt="">':esc(person.initial)
+}
+function portrait(person,key){
+ return '<span class="person-portrait" data-person="'+key+'" data-double="'+(Array.from(person.initial).length>1)+'">'+face(person)+'</span>'
+}
+function profileTrigger(){
+ const people=Object.values(contributors);
+ const summary=preferences.anniversary?'<span class="us-anniversary">'+anniversaryInfo(preferences.anniversary).elapsed+' together</span>':'';
+ return '<header class="us-head od-row"><div class="od-fill"><h1>Us</h1>'+summary+'</div>'+
+  '<button type="button" id="openSettings" class="us-pair" aria-label="Profile and settings for '+esc(people.map(p=>p.name).join(' and '))+'">'+
+  people.map(p=>'<i data-double="'+(Array.from(p.initial).length>1)+'">'+face(p)+'</i>').join('')+'<b>'+icon('heart')+'</b></button></header>'
+}
+function profileButton(key){
+ const person=contributors[key];
+ return '<button class="person-choice" id="edit-'+key+'" data-edit-profile="'+key+'" type="button" aria-label="Edit '+esc(person.name)+'’s profile">'+
+ '<span class="portrait-holder">'+portrait(person,key)+'<span class="profile-pencil">'+icon('pen')+'</span></span>'+
+ '<span class="profile-name od-truncate">'+esc(person.name)+'</span></button>'
+}
+function showRelationship(){
+ const since=preferences.anniversary;
+ find('sinceText').textContent=since?showDate(since,{day:'numeric',month:'short',year:'numeric'}):'Set date';
+ const box=find('relationshipDays');box.hidden=!since;
+ if(!since){box.replaceChildren();return}
+ const stats=anniversaryInfo(since);
+ box.innerHTML='<div class="od-stat"><b class="od-nowrap">'+stats.elapsed+'</b><span>Together</span></div>'+
+  '<div class="od-stat"><b class="od-nowrap">'+stats.remaining+'</b><span>'+(stats.remaining==='Today'?'Our anniversary':'Until anniversary')+'</span></div>'
+}
+function showProfiles(){
+ find('profilePair').innerHTML=profileButton('me')+'<span class="pair-join" aria-hidden="true">'+icon('heart')+'</span>'+profileButton('partner');
+ showRelationship();
+ find('storageLabel').textContent=profileLocal?'Profiles saved in this browser':'Profiles kept for this session'
+}
+function appearanceControls(){
+ const screen=night=>'<span class="theme-screen'+(night?' night':'')+'"><i></i><i></i><i></i><i></i><i></i><i><b></b><b></b><b></b><b></b></i></span>';
+ find('appearanceOptions').innerHTML=['Light','Dark','System'].map(label=>{
+  const mode=label.toLowerCase();
+  return '<button type="button" class="theme-option" data-appearance="'+mode+'"><span class="theme-swatch" aria-hidden="true">'+
+   (mode==='dark'?'':screen(false))+(mode==='light'?'':screen(true))+'</span><span>'+label+'</span><span class="theme-tick">'+icon('checkmark')+'</span></button>'
+ }).join('')
+}
+function applyTheme(){
+ const mode=preferences.appearance;
+ const dark=mode==='dark'||(mode==='system'&&systemTheme.matches);
+ document.documentElement.dataset.theme=dark?'dark':'light';
+ const button=find('theme');button.innerHTML=icon(dark?'sun':'moon');
+ button.title=dark?'Switch to light mode':'Switch to dark mode';button.setAttribute('aria-label',button.title);
+ find('appearanceOptions').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',mode===b.dataset.appearance));
+ if(!atlas.hidden)redraw();
+ if(!together.hidden&&find('albumCanvas'))paintAlbumMap()
+}
+function applyProfile(){
+ Object.assign(contributors, {me:preferences.me,partner:preferences.partner});
+ names.partner=contributors.partner.name;
+ find('legend').querySelector('[data-person=partner]').lastChild.textContent=names.partner;
+ showProfiles();applyTheme();render();
+ if(!together.hidden)renderTogether();
+ if(!schedule.hidden)calendarPaint();
+ if(selected)renderInfo()
+}
+function openProfiles(focus=true){
+ usPosition=together.scrollTop;
+ usRailPosition=together.querySelector('.love-rail')?.scrollLeft||0;
+ together.hidden=true;profilePanel.hidden=false;profilePanel.scrollTop=0;
+ showProfiles();find('toast').hidden=true;
+ if(focus)find('profileBack').focus({preventScroll:true})
+}
+function backToUs(){
+ profilePanel.hidden=true;together.hidden=false;renderTogether();
+ together.scrollTop=usPosition;
+ const strip=together.querySelector('.love-rail');
+ if(strip)strip.scrollLeft=usRailPosition;
+ find('openSettings').focus({preventScroll:true})
+}
+function privacyDetails(){
+ const state=profileLocal?'Both profiles, their photos, the anniversary and appearance preference are saved in this browser.':'Profile changes are temporary because browser storage is unavailable.';
+ show('Privacy & storage','<div class="od-stack privacy-copy">'+
+ '<div class="od-stack"><h3>Your profiles</h3><p>'+state+' You can change or remove a photo by tapping its portrait.</p></div>'+
+ '<div class="od-stack"><h3>Dates and memories</h3><p>'+(calendarStore?'Calendar entries, memories and their photos use this browser’s storage.':'Calendar changes and memories last for this session.')+' New places without a date, likes and place notes reset on reload.</p></div>'+
+ '<div class="od-stack"><h3>Who can see them?</h3><p>Anyone using this browser profile can open Two Pins. There’s no account or sync between phones. Clearing site data removes locally saved details.</p></div>'+
+ '</div>','localPrivacy')
+}
+function setAppearance(value){
+ if(preferences.appearance!==value&&saveProfileDraft({appearance:value})&&!profileLocal)announce('Appearance changed for this session')
+}
+find('profileBack').onclick=backToUs;
+find('profilePair').onclick=e=>{
+ const choice=e.target.closest('[data-edit-profile]');if(choice)profileEditor(choice.dataset.editProfile)
+};
+find('ourAnniversary').onclick=anniversaryEditor;
+find('localPrivacy').onclick=privacyDetails;
+find('appearanceOptions').onclick=e=>{
+ const option=e.target.closest('[data-appearance]');if(option)setAppearance(option.dataset.appearance)
+};
+find('theme').onclick=()=>setAppearance(document.documentElement.dataset.theme==='dark'?'light':'dark');
+const followTheme=()=>{if(preferences.appearance==='system')applyTheme()};
+if(systemTheme.addEventListener)systemTheme.addEventListener('change',followTheme);
+else systemTheme.addListener(followTheme);
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!e.defaultPrevented&&!profilePanel.hidden&&find('shade').hidden){e.preventDefault();backToUs()}
+});
+let relationshipToday=hkDay();
+function updateRelationshipDay(){
+ const today=hkDay();
+ if(relationshipToday===today)return;
+ relationshipToday=today;showRelationship();
+ if(!together.hidden&&find('shade').hidden){syncDates();renderTogether()}
+}
+setInterval(updateRelationshipDay,60000);
+appearanceControls();applyProfile();
+
+if(location.hash==='#calendar')openTab('calendar');
+else if(location.hash!=='#places'){
+ openTab('us');
+ if(!location.hash||location.hash==='#settings')openProfiles(false)
+}
+new ResizeObserver(()=>{if(!together.hidden&&find('albumCanvas'))paintAlbumMap()}).observe(together);
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden){
+  updateRelationshipDay();
+  if(!together.hidden&&tab==='us'&&!selected&&find('shade').hidden){syncDates();renderTogether()}
+ }
+});
+</script>
+<!-- APP CONTENT END -->
+      </main>
+
+      <div class="status-bar" aria-hidden="true">
+        <span>9:41</span>
+        <span class="status-icons">
+          <svg viewBox="0 0 18 12"><path d="M1 10.5h2V8H1v2.5Zm4 0h2V5.5H5v5Zm4 0h2V3H9v7.5Zm4 0h2V.5h-2v10Z"/></svg>
+          <svg viewBox="0 0 18 12"><path d="M9 11.2 7.2 9.4a2.55 2.55 0 0 1 3.6 0L9 11.2Zm4.1-4.1-1.35 1.35a3.9 3.9 0 0 0-5.5 0L4.9 7.1a5.8 5.8 0 0 1 8.2 0Zm3-3-1.35 1.35a8.15 8.15 0 0 0-11.5 0L1.9 4.1a10.05 10.05 0 0 1 14.2 0Z"/></svg>
+          <svg class="battery" viewBox="0 0 27 12"><path fill-rule="evenodd" d="M2.5 1h19A2.5 2.5 0 0 1 24 3.5v5a2.5 2.5 0 0 1-2.5 2.5h-19A2.5 2.5 0 0 1 0 8.5v-5A2.5 2.5 0 0 1 2.5 1Zm0 1A1.5 1.5 0 0 0 1 3.5v5A1.5 1.5 0 0 0 2.5 10h19A1.5 1.5 0 0 0 23 8.5v-5A1.5 1.5 0 0 0 21.5 2h-19Zm.5 1h17.5A1.5 1.5 0 0 1 22 4.5v3A1.5 1.5 0 0 1 20.5 9H3V3Zm22 1.5a1.5 1.5 0 0 1 0 3v-3Z"/></svg>
+        </span>
+      </div>
+      <div class="dynamic-island" aria-hidden="true"></div>
+      <div class="home-indicator" aria-hidden="true"></div>
+    </section>
+  </div>
+</body>
+</html>

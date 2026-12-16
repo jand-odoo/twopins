@@ -1,0 +1,49 @@
+import { useState } from 'react';
+import { Sheet } from './Sheet';
+import { budgetLimit, initialFilters, selectPlaces, type Filters, type Place } from '../data/places';
+
+type Key = keyof Filters;
+export type FilterAnchor = 'refine' | 'area' | 'budget';
+
+function labelFor(k: Key, v: string | boolean) {
+  if (k === 'deals') return v ? 'Deals only' : 'All places';
+  if (k === 'liked') return v ? 'Liked only' : 'All places';
+  if (k === 'budget' && budgetLimit[v as string] !== undefined && v !== 'Free') return 'Up to ' + v;
+  return String(v);
+}
+
+export function FilterSheet({ anchor, places, filters, query, onApply, onClose }: {
+  anchor: FilterAnchor; places: Place[]; filters: Filters; query: string; onApply: (f: Filters) => void; onClose: () => void;
+}) {
+  const [draft, setDraft] = useState<Filters>({ ...filters });
+  const opts: Record<Key, [string, (string | boolean)[]]> = {
+    area: ['Location', ['All HK', ...new Set(places.map(p => p.area))]],
+    budget: ['Budget per person', ['Any', ...Object.keys(budgetLimit)]],
+    kind: ['Activity', ['All', 'Eat', 'Do', 'See']],
+    mood: ['Mood', ['Any', 'Scenic', 'Chill', 'Indoors']],
+    deals: ['Promotions', [false, true]],
+    liked: ['Favourites', [false, true]],
+  };
+  const keys = (anchor === 'refine' ? Object.keys(opts) : [anchor]) as Key[];
+  const n = selectPlaces(places, draft, query).length;
+  const title = anchor === 'refine' ? 'Filters' : anchor === 'area' ? 'Choose an area' : 'Set a budget';
+
+  return (
+    <Sheet title={title} onClose={onClose}>
+      {keys.map(k => (
+        <fieldset className="group" key={k}>
+          <legend>{opts[k][0]}</legend>
+          <div className="od-cluster">
+            {opts[k][1].map(v => (
+              <button key={String(v)} type="button" className="choose" aria-pressed={draft[k] === v} onClick={() => setDraft({ ...draft, [k]: v })}>{labelFor(k, v)}</button>
+            ))}
+          </div>
+        </fieldset>
+      ))}
+      <div className="od-row">
+        <button type="button" className="action secondary" onClick={() => { const init = initialFilters(); setDraft(d => ({ ...d, ...Object.fromEntries(keys.map(k => [k, init[k]])) })); }}>Reset</button>
+        <button type="button" className="action primary od-fill" onClick={() => onApply(draft)}>Show {n} {n === 1 ? 'place' : 'places'}</button>
+      </div>
+    </Sheet>
+  );
+}
