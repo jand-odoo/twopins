@@ -109,7 +109,7 @@ export default function App() {
     if (museBusy) return;
     const run = ++museRun.current;
     setMuseBusy(true);
-    announce('Asking Muse to check for new reels…');
+    announce('Checking new reels…');
     const before = new Set(knownIds.current);
     try {
       const asked = Date.parse((await api.askMuse()).refresh_requested_at ?? '');
@@ -120,11 +120,11 @@ export default function App() {
         if (s?.last_swept_at && Date.parse(s.last_swept_at) >= asked) {
           const data = await refresh();
           const added = data ? data.places.filter(p => !before.has(p.id)).length : 0;
-          announce(added ? `Muse added ${added} new ${added === 1 ? 'place' : 'places'}` : 'Muse checked. Nothing new yet');
+          announce(added ? `${added} new ${added === 1 ? 'place' : 'places'} added` : 'No new places yet');
           break;
         }
       }
-    } catch { announce('Couldn’t reach Muse. Try again.'); }
+    } catch { announce('Couldn’t check right now. Try again.'); }
     if (run === museRun.current) setMuseBusy(false);
   }
   useEffect(() => { refresh(); }, [refresh]);

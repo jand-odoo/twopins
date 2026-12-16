@@ -55,7 +55,7 @@ export function PlacesView(p: Props) {
         </h1>
         <div className="header-tools od-row od-fixed">
           <button type="button" className="round" id="askMuse" aria-busy={p.museBusy}
-            aria-label={p.museBusy ? 'Muse is checking for new reels' : 'Ask Muse to check for new reels'} title="Ask Muse to check for new reels"
+            aria-label={p.museBusy ? 'Checking new reels' : 'Check new reels'} title="Check new reels"
             onClick={p.onAskMuse}><Icon name="refresh" /></button>
           <button type="button" className="round" id="theme" aria-label={themeLabel} title={themeLabel} onClick={p.onTheme}><Icon name={p.dark ? 'sun' : 'moon'} /></button>
           <button type="button" id="add" className="round primary" aria-label="Add a place" onClick={p.onAdd}><Icon name="plus" /></button>
