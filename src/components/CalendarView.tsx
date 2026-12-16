@@ -134,7 +134,8 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
 
   // --- agenda
   const rows = dayEvents(events, day);
-  const next = rows.length ? null : events.filter(e => !e.memory && e.start > day).sort(orderEvents)[0];
+  // An empty day points to the next thing you're doing together (not someone's busy time), or shows nothing.
+  const next = rows.length ? null : events.filter(e => e.owner === 'both' && !e.memory && e.start > day).sort(orderEvents)[0];
   const busy = new Set(rows.map(e => e.owner));
   const status = !rows.length ? 'Both free'
     : busy.size === 1 && busy.has('partner') ? compactPartner() + ' busy' : busy.size === 1 && busy.has('me') ? 'You’re busy'
@@ -446,13 +447,13 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
             <button type="button" className="next-event od-row" data-person={next.owner} onClick={() => choose(next.start, true)}>
               <span className="ev-art"><EventArt e={next} place={byId(next.place)} /></span>
               <span className="od-field od-fill ev-copy">
-                <span className="next-label">Next up · {showDate(next.start, { weekday: 'short', day: 'numeric', month: 'short', year: next.start.slice(0, 4) === day.slice(0, 4) ? undefined : 'numeric' })}</span>
+                <span className="next-label">Next together · {showDate(next.start, { weekday: 'short', day: 'numeric', month: 'short', year: next.start.slice(0, 4) === day.slice(0, 4) ? undefined : 'numeric' })}</span>
                 <strong className="od-clamp-2">{next.title}</strong>
                 <small><b>{ownerName(next.owner)}</b>{next.start < next.end && ' · Until ' + shortDate(next.end)}</small>
               </span>
               <Icon name="right" />
             </button>
-          ) : <div className="day-open od-stack"><p>No upcoming events after this day.</p></div>)}
+          ) : null)}
           <div className="od-row">
             <button type="button" className="add-entry" onClick={() => onAdd('both')}><Icon name="heart" />Plan a date</button>
             <span className="od-fill" />
