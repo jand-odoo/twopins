@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Sheet } from './Sheet';
+import { useSaveOnClose } from '../data/autosave';
 import { budgetLimit, initialFilters, selectPlaces, statusNames, type Filters, type Place } from '../data/places';
 
 type Key = keyof Filters;
@@ -14,10 +15,13 @@ function labelFor(k: Key, v: string | boolean) {
   return String(v);
 }
 
-export function FilterSheet({ anchor, places, filters, query, onApply, onClose }: {
-  anchor: FilterAnchor; places: Place[]; filters: Filters; query: string; onApply: (f: Filters) => void; onClose: () => void;
+export function FilterSheet({ anchor, places, filters, query, onApply, onChange, onClose }: {
+  anchor: FilterAnchor; places: Place[]; filters: Filters; query: string;
+  onApply: (f: Filters) => void; onChange: (f: Filters) => void; onClose: () => void;
 }) {
   const [draft, setDraft] = useState<Filters>({ ...filters });
+  // Closing the sheet any other way keeps what you picked.
+  const saved = useSaveOnClose(draft, onChange);
   const opts: Record<Key, [string, (string | boolean)[]]> = {
     area: ['Location', ['All HK', ...new Set(places.map(p => p.area))]],
     budget: ['Budget per person', ['Any', ...Object.keys(budgetLimit)]],
@@ -37,7 +41,7 @@ export function FilterSheet({ anchor, places, filters, query, onApply, onClose }
     <Sheet title={title} onClose={onClose} footer={
       <div className="od-row">
         <button type="button" className="action secondary" onClick={() => { const init = initialFilters(); setDraft(d => ({ ...d, ...Object.fromEntries(keys.map(k => [k, init[k]])) })); }}>Reset</button>
-        <button type="button" className="action primary od-fill" onClick={() => onApply(draft)}>Show {n} {n === 1 ? 'place' : 'places'}</button>
+        <button type="button" className="action primary od-fill" onClick={() => { saved(); onApply(draft); }}>Show {n} {n === 1 ? 'place' : 'places'}</button>
       </div>
     }>
       {keys.map(k => (

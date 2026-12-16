@@ -184,14 +184,15 @@ async function app(request: Request, env: Env, path: string, me: User): Promise<
   if (method === 'GET' && path === 'bootstrap') return reply({ me: me.key, today: hkToday(), ...(await everything(db)) });
 
   // POST /api/mood {emoji, note?} -> how I'm feeling now (one of MOODS, note up to 80 characters).
+  // An empty emoji clears my mood (kept as a row so the history shows it).
   if (method === 'POST' && path === 'mood') {
     const body = await readJson(request);
     if (!body) return fail(400, 'Send a JSON object');
     const emoji = typeof body.emoji === 'string' ? body.emoji : '';
-    if (!MOODS.includes(emoji)) return fail(400, 'emoji must be one of ' + MOODS.join(' '));
+    if (emoji && !MOODS.includes(emoji)) return fail(400, 'emoji must be one of ' + MOODS.join(' ') + ', or empty to clear');
     const note = typeof body.note === 'string' ? body.note.trim().replace(/\s+/g, ' ') : '';
     if (note.length > 80) return fail(400, 'note must be at most 80 characters');
-    await db.prepare('INSERT INTO moods (user_key, emoji, note) VALUES (?, ?, ?)').bind(me.key, emoji, note || null).run();
+    await db.prepare('INSERT INTO moods (user_key, emoji, note) VALUES (?, ?, ?)').bind(me.key, emoji, (emoji && note) || null).run();
     return reply({ ok: true }, 201);
   }
 

@@ -62,7 +62,7 @@ export async function load(): Promise<Loaded> {
   people.me.key = b.me;
   for (const u of b.users) {
     const m = b.moods?.find(x => x.user_key === u.key);
-    Object.assign(people[who(u.key)], { name: u.display_name, initial: u.initial, photo: u.photo, mood: m ? { emoji: m.emoji, note: m.note ?? '', at: m.created_at } : null });
+    Object.assign(people[who(u.key)], { name: u.display_name, initial: u.initial, photo: u.photo, mood: m?.emoji ? { emoji: m.emoji, note: m.note ?? '', at: m.created_at } : null });
   }
   const by = (list: { place_id: string; user_key: string }[], id: string) => list.filter(x => x.place_id === id).map(x => who(x.user_key));
   const places = b.places.map((r): Place => {

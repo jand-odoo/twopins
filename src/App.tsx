@@ -351,7 +351,7 @@ export default function App() {
 
       {sheet?.kind === 'filters' && (
         <FilterSheet anchor={sheet.anchor} places={places} filters={filters} query={query}
-          onApply={f => { setFilters(f); closeSheet(); document.getElementById('browse')?.scrollTo(0, 0); }} onClose={closeSheet} />
+          onApply={f => { setFilters(f); closeSheet(); document.getElementById('browse')?.scrollTo(0, 0); }} onChange={setFilters} onClose={closeSheet} />
       )}
       {sheet?.kind === 'add' && (
         <AddPlaceSheet places={places} onClose={closeSheet}
@@ -399,7 +399,10 @@ export default function App() {
       {sheet?.kind === 'privacy' && <PrivacySheet onClose={closeSheet} />}
       {sheet?.kind === 'mood' && (
         <MoodSheet current={people.me.mood ?? null} onClose={closeSheet}
-          onSave={async (emoji, note) => { await api.setMood(emoji, note); await refresh(); closeSheet(); announce('Mood shared'); }} />
+          onSave={async (emoji, note) => {
+            try { await api.setMood(emoji, note); await refresh(); announce(emoji ? 'Mood shared' : 'Mood cleared'); }
+            catch { announce('Couldn’t save your mood. Try again.'); }
+          }} />
       )}
       {viewing && <PhotoViewer place={viewing.place} closing={viewing.closing} thumb={() => document.querySelector('.mini-open')} onClose={() => setViewing(null)} />}
     </main>
