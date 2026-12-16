@@ -1,6 +1,7 @@
 // Talks to the Pages Function API (functions/api). Every call goes through
 // Cloudflare Access in production; locally Vite proxies /api to wrangler.
 import { people, type Kind, type Note, type Person, type Place } from './places';
+import type { CalEvent, Memory, Owner } from './days';
 
 interface Row {
   id: string; name: string; area: string; address: string | null; lat: number | null; lng: number | null; approx: number;
@@ -9,13 +10,20 @@ interface Row {
   description: string | null; notes: string | null; image_url: string | null; image_alt: string | null; image_w: number | null; image_h: number | null;
   source_url: string | null; status: string;
 }
+interface EventRow {
+  id: string; owner: string; title: string; start_day: string; end_day: string; start_time: string | null; end_time: string | null;
+  place_id: string | null; note: string | null; date_plan: number; added_visit: number; visited: number;
+  memory_note: string | null; memory_rating: number | null; memory_photo: string | null;
+}
 interface Bootstrap {
   me: string;
-  users: { key: string; display_name: string; initial: string }[];
+  users: { key: string; display_name: string; initial: string; photo: string | null }[];
   places: Row[];
   saves: { place_id: string; user_key: string }[];
   hearts: { place_id: string; user_key: string }[];
   comments: { id: number; place_id: string; user_key: string; body: string; created_at: string }[];
+  events: EventRow[];
+  settings: { anniversary?: string };
 }
 
 export class ApiError extends Error {
@@ -24,10 +32,11 @@ export class ApiError extends Error {
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const raw = body instanceof Blob;
   const res = await fetch('/api/' + path, {
     method, credentials: 'include',
-    headers: body ? { 'content-type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
+    headers: raw ? { 'content-type': body.type } : body ? { 'content-type': 'application/json' } : undefined,
+    body: raw ? body : body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error || 'Request failed');
@@ -39,11 +48,18 @@ const kindOf = (category: string): Kind =>
 
 export let meKey = 'jonathan';
 const who = (userKey: string): Person => (userKey === meKey ? 'me' : 'partner');
+const keyOf = (p: Person) => people[p].key;
+const ownerOf = (k: string): Owner => (k === 'both' ? 'both' : who(k));
+const ownerKey = (o: Owner) => (o === 'both' ? 'both' : keyOf(o));
 
-export async function load(): Promise<{ places: Place[]; notes: Note[] }> {
+export interface Loaded { places: Place[]; notes: Note[]; events: CalEvent[]; anniversary: string }
+
+export async function load(): Promise<Loaded> {
   const b = await call<Bootstrap>('GET', 'bootstrap');
   meKey = b.me;
-  for (const u of b.users) people[who(u.key)] = { name: u.display_name, initial: u.initial };
+  people.partner.key = b.users.find(u => u.key !== b.me)?.key ?? 'partner';
+  people.me.key = b.me;
+  for (const u of b.users) Object.assign(people[who(u.key)], { name: u.display_name, initial: u.initial, photo: u.photo });
   const by = (list: { place_id: string; user_key: string }[], id: string) => list.filter(x => x.place_id === id).map(x => who(x.user_key));
   const places = b.places.map((r): Place => {
     const hearts = by(b.hearts, r.id);
@@ -59,17 +75,39 @@ export async function load(): Promise<{ places: Place[]; notes: Note[] }> {
       approx: !!r.approx, zoom: 15.5,
     };
   });
-  const notes = b.comments.map((c): Note => ({ placeId: c.place_id, who: who(c.user_key), text: c.body }));
-  return { places, notes };
+  const notes = b.comments.map((c): Note => ({ placeId: c.place_id, who: who(c.user_key), text: c.body, at: c.created_at }));
+  const events = b.events.map((e): CalEvent => ({
+    id: e.id, owner: ownerOf(e.owner), title: e.title, start: e.start_day, end: e.end_day, from: e.start_time ?? '', to: e.end_time ?? '',
+    place: e.place_id, note: e.note ?? '', datePlan: !!e.date_plan, addedVisit: !!e.added_visit,
+    memory: e.visited ? { note: e.memory_note ?? '', rating: e.memory_rating ?? 0, photo: e.memory_photo } : null,
+  }));
+  return { places, notes, events, anniversary: b.settings.anniversary ?? '' };
 }
 
-const keyOf = (p: Person) => (p === 'me' ? meKey : meKey === 'jonathan' ? 'partner' : 'jonathan');
+const enc = encodeURIComponent;
+const eventBody = (e: CalEvent) => ({
+  owner: ownerKey(e.owner), title: e.title, start_day: e.start, end_day: e.end,
+  start_time: e.from || null, end_time: e.from ? e.to : null, place_id: e.place, note: e.note,
+});
+const memoryBody = (m: Memory) => ({ note: m.note, rating: m.rating || null, photo: m.photo });
 
 export const api = {
-  heart: (id: string, on: boolean) => call(on ? 'PUT' : 'DELETE', `places/${encodeURIComponent(id)}/heart`),
-  status: (id: string, status: string) => call('PATCH', `places/${encodeURIComponent(id)}`, { status }),
-  note: (id: string, body: string) => call('POST', `places/${encodeURIComponent(id)}/comments`, { body }),
+  heart: (id: string, on: boolean) => call(on ? 'PUT' : 'DELETE', `places/${enc(id)}/heart`),
+  status: (id: string, status: string) => call('PATCH', `places/${enc(id)}`, { status }),
+  note: (id: string, body: string) => call('POST', `places/${enc(id)}/comments`, { body }),
   add: (p: { name: string; area: string; category: string; price: number | null; savedBy: Person[] }) =>
     call<{ id: string }>('POST', 'places', { name: p.name, area: p.area, category: p.category, price_per_person_hkd: p.price, saved_by: p.savedBy.map(keyOf) }),
-  addSavers: (id: string, savedBy: Person[]) => call('POST', `places/${encodeURIComponent(id)}/saves`, { users: savedBy.map(keyOf) }),
+  addSavers: (id: string, savedBy: Person[]) => call('POST', `places/${enc(id)}/saves`, { users: savedBy.map(keyOf) }),
+
+  addEvent: (e: CalEvent) => call<{ id: string }>('POST', 'events', eventBody(e)),
+  saveEvent: (e: CalEvent) => call('PATCH', `events/${enc(e.id)}`, eventBody(e)),
+  removeEvent: (id: string) => call('DELETE', `events/${enc(id)}`),
+  saveMemory: (id: string, m: Memory) => call('PUT', `events/${enc(id)}/memory`, memoryBody(m)),
+  removeMemory: (id: string) => call('DELETE', `events/${enc(id)}/memory`),
+  addVisit: (placeId: string, day: string, m: Memory) => call<{ id: string }>('POST', 'visits', { place_id: placeId, day, ...memoryBody(m) }),
+
+  uploadPhoto: (blob: Blob) => call<{ id: string }>('POST', 'photos', blob),
+  saveProfile: (p: Person, v: { name: string; initial: string; photo: string | null }) =>
+    call('PATCH', `users/${enc(keyOf(p))}`, { display_name: v.name, initial: v.initial, photo: v.photo }),
+  saveAnniversary: (value: string | null) => call('PUT', 'settings/anniversary', { value }),
 };

@@ -1,80 +1,268 @@
-// Two Pins API for the app (Cloudflare Pages Function, all /api/* routes).
-// Every request must come from one of the two people in the `users` table.
-import { callerEmail, type Env } from '../_lib/auth';
+// Two Pins API (Cloudflare Pages Function, all /api/* routes).
+//
+// /api/muse/*  Muse, the AI assistant. Needs the service key (Authorization: Bearer …).
+// /api/*       The app. Needs a Cloudflare Access login that matches a row in `users`.
+import { callerEmail, museAllowed, type Env } from '../_lib/auth';
+import { cleanPlace, describePlaces, insertPlace, PEOPLE, savedByList, slugify, STATUSES, updatePlace } from '../_lib/places';
+import { cleanEvent, hkToday, syncPlaceStatus } from '../_lib/events';
 
-interface User { key: string; email: string; display_name: string; initial: string }
+interface User { key: string; email: string; display_name: string; initial: string; photo: string | null }
 
 const reply = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const fail = (status: number, error: string) => reply({ error }, status);
+const readJson = async (request: Request) => {
+  const body = await request.json().catch(() => null);
+  return body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+};
+const exists = (db: D1Database, table: 'places' | 'events' | 'photos', id: string) => db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).bind(id).first();
+const newId = (prefix: string) => prefix + '-' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+const now = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
-const PLACE_FIELDS = ['name', 'area', 'address', 'lat', 'lng', 'approx', 'category', 'label', 'vibe', 'mood', 'indoor_outdoor',
-  'price_per_person_hkd', 'price_from', 'price_note', 'deal', 'hours', 'valid_until', 'booking', 'description', 'notes',
-  'image_url', 'image_alt', 'image_w', 'image_h', 'source_type', 'source_url', 'status', 'planned_date', 'rating'] as const;
+export const onRequest: PagesFunction<Env> = async ({ request, env, params }) => {
+  const path = ((params.route as string[] | undefined) ?? []).join('/');
+  try {
+    if (path === 'muse' || path.startsWith('muse/')) {
+      if (!(await museAllowed(request, env))) return fail(401, 'Missing or wrong service key');
+      return await muse(request, env.DB, path.slice(5));
+    }
+    const email = await callerEmail(request, env);
+    if (!email) return fail(401, 'Not signed in');
+    const me = await env.DB.prepare('SELECT * FROM users WHERE lower(email) = ?').bind(email).first<User>();
+    if (!me) return fail(403, 'This account is not allowed');
+    return await app(request, env.DB, path, me);
+  } catch (e) {
+    console.error(e);
+    return fail(500, 'Something went wrong');
+  }
+};
 
-const STATUSES = ['idea', 'shortlisted', 'planned', 'done', 'expired'];
-const slugify = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'place';
+// ---------------------------------------------------------------- Muse
+
+async function muse(request: Request, db: D1Database, path: string): Promise<Response> {
+  const method = request.method;
+  const url = new URL(request.url);
+
+  // GET /api/muse/places?status=idea -> list (with hearts and savers).
+  if (method === 'GET' && path === 'places') {
+    const status = url.searchParams.get('status');
+    if (status && !STATUSES.includes(status)) return fail(400, 'status must be one of ' + STATUSES.join(', '));
+    return reply({ places: await describePlaces(db, status ? 'AND status = ?' : '', status ? [status] : [], false) });
+  }
+
+  // POST /api/muse/places -> create; with an existing slug it updates instead (same reel shared twice).
+  if (method === 'POST' && path === 'places') {
+    const body = await readJson(request);
+    if (!body) return fail(400, 'Send a JSON object');
+    const slug = body.slug ?? body.id;
+    if (slug != null && (typeof slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,59}$/.test(slug))) return fail(400, 'slug must be lowercase letters, numbers and dashes (max 60)');
+    const savedBy = savedByList(body.saved_by) ?? [];
+    if (slug && (await exists(db, 'places', slug))) {
+      const clean = cleanPlace(body, false);
+      if ('error' in clean) return fail(400, clean.error);
+      await updatePlace(db, slug, clean.values, savedBy);
+      return reply({ id: slug, created: false, place: (await describePlaces(db, 'AND id = ?', [slug], true))[0] });
+    }
+    const clean = cleanPlace({ source_type: 'reel', ...body }, true);
+    if ('error' in clean) return fail(400, clean.error);
+    let id = (slug as string | undefined) ?? slugify(`${clean.values.name}-${clean.values.area}`);
+    if (!slug && (await exists(db, 'places', id))) id += '-' + Date.now().toString(36);
+    await insertPlace(db, id, clean.values, 'muse', savedBy);
+    return reply({ id, created: true, place: (await describePlaces(db, 'AND id = ?', [id], true))[0] }, 201);
+  }
+
+  const m = path.match(/^places\/([^/]+)$/);
+  if (!m) return fail(404, 'Not found. Muse routes: GET/POST /api/muse/places, GET/PATCH /api/muse/places/:id');
+  const id = decodeURIComponent(m[1]);
+  if (!(await exists(db, 'places', id))) return fail(404, 'No such place');
+
+  // GET /api/muse/places/:id -> detail with hearts and comments.
+  if (method === 'GET') return reply({ place: (await describePlaces(db, 'AND id = ?', [id], true))[0] });
+
+  // PATCH /api/muse/places/:id -> update any fields.
+  if (method === 'PATCH') {
+    const body = await readJson(request);
+    if (!body) return fail(400, 'Send a JSON object');
+    const clean = cleanPlace(body, false);
+    if ('error' in clean) return fail(400, clean.error);
+    const savedBy = savedByList(body.saved_by) ?? [];
+    if (!Object.keys(clean.values).length && !savedBy.length) return fail(400, 'No known fields to update');
+    await updatePlace(db, id, clean.values, savedBy);
+    return reply({ id, place: (await describePlaces(db, 'AND id = ?', [id], true))[0] });
+  }
+  return fail(405, 'Method not allowed');
+}
+
+// ---------------------------------------------------------------- App
 
 async function everything(db: D1Database) {
-  const [users, places, saves, hearts, comments] = await db.batch([
-    db.prepare('SELECT key, display_name, initial FROM users ORDER BY key'),
+  const [users, places, saves, hearts, comments, events, settings] = await db.batch([
+    db.prepare('SELECT key, display_name, initial, photo FROM users ORDER BY key'),
     db.prepare("SELECT * FROM places WHERE collection = 'places' ORDER BY created_at DESC"),
     db.prepare('SELECT place_id, user_key FROM saves'),
     db.prepare('SELECT place_id, user_key FROM hearts'),
     db.prepare('SELECT id, place_id, user_key, body, created_at FROM comments ORDER BY created_at'),
+    db.prepare('SELECT * FROM events ORDER BY start_day, start_time'),
+    db.prepare('SELECT key, value FROM settings'),
   ]);
-  return { users: users.results, places: places.results, saves: saves.results, hearts: hearts.results, comments: comments.results };
+  return {
+    users: users.results, places: places.results, saves: saves.results, hearts: hearts.results, comments: comments.results,
+    events: events.results, settings: Object.fromEntries((settings.results as { key: string; value: string }[]).map(s => [s.key, s.value])),
+  };
 }
 
-export const onRequest: PagesFunction<Env> = async ({ request, env, params }) => {
-  const email = await callerEmail(request, env);
-  if (!email) return fail(401, 'Not signed in');
-  const me = await env.DB.prepare('SELECT * FROM users WHERE lower(email) = ?').bind(email).first<User>();
-  if (!me) return fail(403, 'This account is not allowed');
-
-  const path = ((params.route as string[] | undefined) ?? []).join('/');
+async function app(request: Request, db: D1Database, path: string, me: User): Promise<Response> {
   const method = request.method;
-  const db = env.DB;
 
   // GET /api/bootstrap -> everything the app shows, plus who "me" is.
-  if (method === 'GET' && path === 'bootstrap') return reply({ me: me.key, ...(await everything(db)) });
+  if (method === 'GET' && path === 'bootstrap') return reply({ me: me.key, today: hkToday(), ...(await everything(db)) });
 
   // POST /api/places -> add a place by hand.
   if (method === 'POST' && path === 'places') {
-    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-    const name = typeof body?.name === 'string' ? body.name.trim() : '';
-    const area = typeof body?.area === 'string' ? body.area.trim() : '';
-    if (!name || name.length > 80) return fail(400, 'name is required (max 80 characters)');
-    if (!area || area.length > 50) return fail(400, 'area is required (max 50 characters)');
-    const price = body?.price_per_person_hkd;
-    if (price != null && !(Number.isInteger(price) && (price as number) >= 0 && (price as number) <= 999999)) return fail(400, 'price_per_person_hkd must be a whole number 0–999999');
-    const savedBy = Array.isArray(body?.saved_by) ? (body!.saved_by as unknown[]).filter(k => k === 'jonathan' || k === 'partner') as string[] : [me.key];
-    let id = slugify(name + '-' + area);
-    if (await db.prepare('SELECT 1 FROM places WHERE id = ?').bind(id).first()) id += '-' + Date.now().toString(36);
-    await db.batch([
-      db.prepare(`INSERT INTO places (id, name, area, category, price_per_person_hkd, description, source_type, added_by)
-                  VALUES (?, ?, ?, ?, ?, ?, 'manual', ?)`)
-        .bind(id, name, area, typeof body?.category === 'string' ? body.category : 'other', price ?? null, 'Added manually.', me.key),
-      ...(savedBy.length ? savedBy : [me.key]).map(k => db.prepare('INSERT OR IGNORE INTO saves (place_id, user_key) VALUES (?, ?)').bind(id, k)),
-    ]);
+    const body = await readJson(request);
+    if (!body) return fail(400, 'Send a JSON object');
+    const clean = cleanPlace({ source_type: 'manual', description: 'Added manually.', ...body }, true);
+    if ('error' in clean) return fail(400, clean.error);
+    let id = slugify(`${clean.values.name}-${clean.values.area}`);
+    if (await exists(db, 'places', id)) id += '-' + Date.now().toString(36);
+    const savedBy = savedByList(body.saved_by);
+    await insertPlace(db, id, clean.values, me.key, savedBy?.length ? savedBy : [me.key]);
     return reply({ id }, 201);
+  }
+
+  // Photos: POST /api/photos (image bytes) and GET /api/photos/:id.
+  if (method === 'POST' && path === 'photos') {
+    const mime = (request.headers.get('content-type') || '').split(';')[0];
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(mime)) return fail(415, 'Send a JPEG, PNG or WebP image');
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    if (!bytes.length || bytes.length > 1_200_000) return fail(413, 'Photo must be under 1.2 MB');
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const id = newId('photo');
+    await db.prepare('INSERT INTO photos (id, mime, data, created_by) VALUES (?, ?, ?, ?)').bind(id, mime, btoa(binary), me.key).run();
+    return reply({ id }, 201);
+  }
+  const photo = path.match(/^photos\/([\w-]+)$/);
+  if (photo && method === 'GET') {
+    const row = await db.prepare('SELECT mime, data FROM photos WHERE id = ?').bind(photo[1]).first<{ mime: string; data: string }>();
+    if (!row) return fail(404, 'No such photo');
+    const bytes = Uint8Array.from(atob(row.data), c => c.charCodeAt(0));
+    return new Response(bytes, { headers: { 'content-type': row.mime, 'cache-control': 'private, max-age=31536000, immutable' } });
+  }
+
+  // PATCH /api/users/:key -> edit a profile (name, initial, photo).
+  const user = path.match(/^users\/([\w-]+)$/);
+  if (user && method === 'PATCH') {
+    if (!PEOPLE.includes(user[1])) return fail(404, 'No such person');
+    const body = await readJson(request);
+    if (!body) return fail(400, 'Send a JSON object');
+    const name = typeof body.display_name === 'string' ? body.display_name.trim() : '';
+    const initial = typeof body.initial === 'string' ? body.initial.trim().normalize('NFC').toUpperCase() : '';
+    if (!name || name.length > 36) return fail(400, 'display_name is required (max 36 characters)');
+    if (!/^(?:\p{L}\p{M}*){1,2}$/u.test(initial)) return fail(400, 'initial must be one or two letters');
+    const pic = body.photo == null || body.photo === '' ? null : String(body.photo);
+    if (pic && !(await exists(db, 'photos', pic))) return fail(400, 'No such photo');
+    await db.prepare('UPDATE users SET display_name = ?, initial = ?, photo = ? WHERE key = ?').bind(name, initial, pic, user[1]).run();
+    return reply({ ok: true });
+  }
+
+  // PUT /api/settings/anniversary {value} -> shared setting (null removes it).
+  if (method === 'PUT' && path === 'settings/anniversary') {
+    const body = await readJson(request);
+    const value = body?.value;
+    if (value == null) await db.prepare("DELETE FROM settings WHERE key = 'anniversary'").run();
+    else if (typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value) && value >= '1901-01-01' && value <= hkToday())
+      await db.prepare("INSERT INTO settings (key, value) VALUES ('anniversary', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(value).run();
+    else return fail(400, 'value must be a date from 1901 through today');
+    return reply({ ok: true });
+  }
+
+  // Calendar: POST /api/events, PATCH/DELETE /api/events/:id, PUT/DELETE /api/events/:id/memory.
+  if (method === 'POST' && path === 'events') {
+    const body = await readJson(request);
+    if (!body) return fail(400, 'Send a JSON object');
+    const e = await cleanEvent(db, body, PEOPLE);
+    if ('error' in e) return fail(400, e.error);
+    const id = newId('event');
+    await db.prepare(`INSERT INTO events (id, owner, title, start_day, end_day, start_time, end_time, place_id, note, date_plan, created_by)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, e.owner, e.title, e.start_day, e.end_day, e.start_time, e.end_time, e.place_id, e.note, e.date_plan, me.key).run();
+    await syncPlaceStatus(db, e.place_id);
+    return reply({ id }, 201);
+  }
+  // POST /api/visits -> "Add memory" for a place we went to without planning it first.
+  if (method === 'POST' && path === 'visits') {
+    const body = await readJson(request);
+    if (!body) return fail(400, 'Send a JSON object');
+    const placeId = typeof body.place_id === 'string' ? body.place_id : '';
+    const place = await db.prepare('SELECT name FROM places WHERE id = ?').bind(placeId).first<{ name: string }>();
+    if (!place) return fail(400, 'Choose a saved place');
+    const day = body.day;
+    if (typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day) || day < '1901-01-01' || day > hkToday()) return fail(400, 'day must be today or earlier');
+    const memory = await cleanMemory(db, body);
+    if ('error' in memory) return fail(400, memory.error);
+    const id = newId('visit');
+    await db.prepare(`INSERT INTO events (id, owner, title, start_day, end_day, place_id, date_plan, added_visit, visited, memory_note, memory_rating, memory_photo, created_by)
+                      VALUES (?, 'both', ?, ?, ?, ?, 1, 1, 1, ?, ?, ?, ?)`)
+      .bind(id, place.name, day, day, placeId, memory.note, memory.rating, memory.photo, me.key).run();
+    await markDone(db, placeId, memory.rating);
+    return reply({ id }, 201);
+  }
+  const ev = path.match(/^events\/([\w-]+)(\/memory)?$/);
+  if (ev) {
+    const [, id, isMemory] = ev;
+    const old = await db.prepare('SELECT place_id, start_day, added_visit FROM events WHERE id = ?').bind(id)
+      .first<{ place_id: string | null; start_day: string; added_visit: number }>();
+    if (!old) return fail(404, 'No such event');
+    if (!isMemory && method === 'PATCH') {
+      const body = await readJson(request);
+      if (!body) return fail(400, 'Send a JSON object');
+      const e = await cleanEvent(db, body, PEOPLE);
+      if ('error' in e) return fail(400, e.error);
+      await db.prepare(`UPDATE events SET owner = ?, title = ?, start_day = ?, end_day = ?, start_time = ?, end_time = ?, place_id = ?, note = ?, date_plan = ?, updated_at = ${now} WHERE id = ?`)
+        .bind(e.owner, e.title, e.start_day, e.end_day, e.start_time, e.end_time, e.place_id, e.note, e.date_plan, id).run();
+      await syncPlaceStatus(db, old.place_id);
+      if (e.place_id !== old.place_id) await syncPlaceStatus(db, e.place_id);
+      return reply({ ok: true });
+    }
+    if (!isMemory && method === 'DELETE') {
+      await db.prepare('DELETE FROM events WHERE id = ?').bind(id).run();
+      await syncPlaceStatus(db, old.place_id);
+      return reply({ ok: true });
+    }
+    if (isMemory && method === 'PUT') {
+      if (old.start_day > hkToday()) return fail(400, 'You can mark this visit on the day');
+      const body = await readJson(request);
+      if (!body) return fail(400, 'Send a JSON object');
+      const memory = await cleanMemory(db, body);
+      if ('error' in memory) return fail(400, memory.error);
+      await db.prepare(`UPDATE events SET visited = 1, memory_note = ?, memory_rating = ?, memory_photo = ?, updated_at = ${now} WHERE id = ?`)
+        .bind(memory.note, memory.rating, memory.photo, id).run();
+      await markDone(db, old.place_id, memory.rating);
+      return reply({ ok: true });
+    }
+    if (isMemory && method === 'DELETE') {
+      // A visit added straight from "Add memory" only exists for its memory, so it goes too.
+      if (old.added_visit) await db.prepare('DELETE FROM events WHERE id = ?').bind(id).run();
+      else await db.prepare(`UPDATE events SET visited = 0, memory_note = NULL, memory_rating = NULL, memory_photo = NULL, updated_at = ${now} WHERE id = ?`).bind(id).run();
+      return reply({ ok: true });
+    }
+    return fail(405, 'Method not allowed');
   }
 
   const m = path.match(/^places\/([^/]+)(?:\/(heart|saves|comments))?$/);
   if (!m) return fail(404, 'Not found');
   const [, placeId, sub] = m;
-  if (!(await db.prepare('SELECT 1 FROM places WHERE id = ?').bind(placeId).first())) return fail(404, 'No such place');
+  if (!(await exists(db, 'places', placeId))) return fail(404, 'No such place');
 
   // PATCH /api/places/:id -> update fields (status etc.).
   if (method === 'PATCH' && !sub) {
-    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-    const keys = PLACE_FIELDS.filter(k => k in body);
-    if (!keys.length) return fail(400, 'No known fields to update');
-    if ('status' in body && !STATUSES.includes(body.status as string)) return fail(400, 'status must be one of ' + STATUSES.join(', '));
-    if (body.rating != null && !(Number.isInteger(body.rating) && (body.rating as number) >= 1 && (body.rating as number) <= 5)) return fail(400, 'rating must be 1–5');
-    const values = keys.map(k => (k === 'vibe' && Array.isArray(body[k]) ? JSON.stringify(body[k]) : body[k] ?? null));
-    await db.prepare(`UPDATE places SET ${keys.map(k => k + ' = ?').join(', ')}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`)
-      .bind(...values, placeId).run();
+    const body = await readJson(request);
+    if (!body) return fail(400, 'Send a JSON object');
+    const clean = cleanPlace(body, false);
+    if ('error' in clean) return fail(400, clean.error);
+    if (!Object.keys(clean.values).length) return fail(400, 'No known fields to update');
+    await updatePlace(db, placeId, clean.values);
     return reply({ ok: true });
   }
 
@@ -87,16 +275,16 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
 
   // POST /api/places/:id/saves -> add savers (when the same place is added twice).
   if (sub === 'saves' && method === 'POST') {
-    const body = (await request.json().catch(() => ({}))) as { users?: unknown[] };
-    const keys = (body.users ?? [me.key]).filter(k => k === 'jonathan' || k === 'partner') as string[];
-    await db.batch(keys.map(k => db.prepare('INSERT OR IGNORE INTO saves (place_id, user_key) VALUES (?, ?)').bind(placeId, k)));
+    const body = await readJson(request);
+    const keys = savedByList(body?.users) ?? [me.key];
+    if (keys.length) await db.batch(keys.map(k => db.prepare('INSERT OR IGNORE INTO saves (place_id, user_key) VALUES (?, ?)').bind(placeId, k)));
     return reply({ ok: true });
   }
 
   // POST /api/places/:id/comments -> add a note as me.
   if (sub === 'comments' && method === 'POST') {
-    const body = (await request.json().catch(() => ({}))) as { body?: unknown };
-    const text = typeof body.body === 'string' ? body.body.trim() : '';
+    const body = await readJson(request);
+    const text = typeof body?.body === 'string' ? body.body.trim() : '';
     if (!text || text.length > 350) return fail(400, 'body is required (max 350 characters)');
     const row = await db.prepare('INSERT INTO comments (place_id, user_key, body) VALUES (?, ?, ?) RETURNING id, place_id, user_key, body, created_at')
       .bind(placeId, me.key, text).first();
@@ -104,4 +292,22 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
   }
 
   return fail(405, 'Method not allowed');
-};
+}
+
+async function cleanMemory(db: D1Database, b: Record<string, unknown>): Promise<{ note: string | null; rating: number | null; photo: string | null } | { error: string }> {
+  const note = typeof b.note === 'string' ? b.note.trim() : '';
+  if (note.length > 900) return { error: 'note must be at most 900 characters' };
+  const rating = b.rating == null || b.rating === 0 ? null : b.rating;
+  if (rating != null && !(Number.isInteger(rating) && (rating as number) >= 1 && (rating as number) <= 5)) return { error: 'rating must be 1–5' };
+  const photo = typeof b.photo === 'string' && b.photo ? b.photo : null;
+  if (photo && !(await exists(db, 'photos', photo))) return { error: 'No such photo' };
+  return { note: note || null, rating: rating as number | null, photo };
+}
+
+/** A memory means we went: the place is done (unless another date there is still coming up) and keeps the latest rating. */
+async function markDone(db: D1Database, placeId: string | null, rating: number | null) {
+  if (!placeId) return;
+  const upcoming = await db.prepare("SELECT 1 FROM events WHERE place_id = ? AND owner = 'both' AND visited = 0 AND end_day >= ?").bind(placeId, hkToday()).first();
+  await db.prepare(`UPDATE places SET status = CASE WHEN ? THEN status ELSE 'done' END, rating = COALESCE(?, rating), updated_at = ${now} WHERE id = ?`)
+    .bind(upcoming ? 1 : 0, rating, placeId).run();
+}

@@ -31,12 +31,13 @@ export interface Place {
   approx?: boolean;
 }
 
-export interface Note { placeId: string; who: Person; text: string }
+export interface Note { placeId: string; who: Person; text: string; at?: string }
 
 // Filled in from the API at start-up (display names live in the database).
-export const people: Record<Person, { initial: string; name: string }> = {
-  me: { initial: 'J', name: 'Jonathan' },
-  partner: { initial: 'P', name: 'Partner' },
+export interface Profile { initial: string; name: string; photo: string | null; key: string }
+export const people: Record<Person, Profile> = {
+  me: { initial: 'J', name: 'Jonathan', photo: null, key: 'jonathan' },
+  partner: { initial: 'P', name: 'Partner', photo: null, key: 'partner' },
 };
 
 export const money = (p: Pick<Place, 'price' | 'from'>) =>

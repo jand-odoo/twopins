@@ -4,6 +4,10 @@ import { Icon } from './Icon';
 import { Initials, Photo, PlaceRow, savedText } from './bits';
 import { mapStyle } from '../map/style';
 import { money, people, statusNames, statusOf, type Note, type Place, type Status } from '../data/places';
+import { dayText, hkDay, memories, nextLinked, shortDate, type CalEvent } from '../data/days';
+
+/** Map of places we've been to (opened from Us · Our Hong Kong). */
+export interface VisitsMode { subtitle: (p: Place) => string; onPick: (p: Place) => void; onExit: () => void }
 
 interface Props {
   visible: boolean;
@@ -22,6 +26,12 @@ interface Props {
   onStatus: (p: Place, status: Status) => void;
   onNote: (p: Place, text: string) => void;
   onToast: (msg: string) => void;
+  events: CalEvent[];
+  activeDate: string | null;          // the date we came from (Calendar/Us), if any
+  visits: VisitsMode | null;
+  onPlan: (p: Place, existing: CalEvent | null) => void;
+  onVisit: (e: CalEvent) => void;
+  onReadMemory: (e: CalEvent) => void;
 }
 
 const MIN_ZOOM = 9.4, MAX_ZOOM = 17.3;
@@ -166,7 +176,7 @@ export function MapView(props: Props) {
     }
   }
   function openGroup(g: Group) {
-    if (g.members.length === 1) return props.onOpen(g.members[0]);
+    if (g.members.length === 1) return props.visits ? props.visits.onPick(g.members[0]) : props.onOpen(g.members[0]);
     const before = map!.getZoom();
     fitTo(g.members, false);
     map!.easeTo({ zoom: cap(Math.max(before + 1, map!.getZoom()), MIN_ZOOM, MAX_ZOOM), duration: 350 });
@@ -176,6 +186,10 @@ export function MapView(props: Props) {
   const unmapped = selected && selected.lat == null;
   const both = selected && selected.liked && selected.partnerLiked;
   const placeNotes = selected ? props.notes.filter(n => n.placeId === selected.id) : [];
+  // The date this place is planned for (the one we came from, else the next one), and our latest memory there.
+  const planned = selected ? props.events.find(e => e.id === props.activeDate && e.place === selected.id && !e.memory) ?? nextLinked(props.events, selected.id) ?? null : null;
+  const lastVisit = selected ? memories(props.events).find(e => e.place === selected.id) : undefined;
+  const visits = props.visits;
 
   function post() {
     if (!selected) return;
@@ -199,29 +213,32 @@ export function MapView(props: Props) {
             const style = { transform: `translate(${g.x}px,${g.y}px) translate(-50%,${selected ? '-100%' : '-50%'})` };
             if (selected) return <div key={p.id} className="map-marker selected-pin" aria-hidden="true" style={style}><span><Icon name="pin" /></span></div>;
             return (
-              <button key={g.members.map(m => m.id).join('-')} type="button" className={'map-marker ' + (many ? 'cluster' : 'single')} style={style}
+              <button key={g.members.map(m => m.id).join('-')} type="button" className={'map-marker ' + (many ? 'cluster' : 'single') + (visits && !many ? ' visited' : '')} style={style}
                 aria-label={many ? `Zoom into ${g.members.length} places` : p.name} onClick={() => openGroup(g)}>
-                <span>{many ? g.members.length : money(p) || <Icon name="pin" />}</span>
+                <span>{many ? g.members.length : visits ? <Icon name="heart" /> : money(p) || <Icon name="pin" />}</span>
               </button>
             );
           })}
         </div>
         <div className="map-tools">
-          <button className="round" id="mapBack" type="button" aria-label={selected ? 'Back to ' + props.backLabel : 'Back to Places'}
-            onClick={() => (selected ? props.onClosePlace() : props.onBack())}><Icon name="back" /></button>
+          <button className="round" id="mapBack" type="button" aria-label={selected ? 'Back to ' + props.backLabel : visits ? 'Back to Us' : 'Back to Places'}
+            onClick={() => (selected ? props.onClosePlace() : visits ? visits.onExit() : props.onBack())}><Icon name="back" /></button>
           {selected ? (
             <button className="area-focus" id="centerMap" type="button" aria-label={'Recenter on ' + selected.name} onClick={() => fitTo([selected])}>
               <Icon name="focus" /><span className="od-truncate">{selected.area}</span>
             </button>
           ) : (
-            <button className="area-focus" id="centerMap" type="button" aria-label="Fit all matching places" onClick={() => fitTo(places)}>
-              <Icon name="focus" /><span>{mapped(places).length} {mapped(places).length === 1 ? 'place' : 'places'}</span>
+            <button className="area-focus" id="centerMap" type="button" aria-label={visits ? 'Recenter on all visits' : 'Fit all matching places'} onClick={() => fitTo(places)}>
+              {visits ? <><Icon name="heart" /><span className="od-truncate">Our Hong Kong</span></>
+                : <><Icon name="focus" /><span>{mapped(places).length} {mapped(places).length === 1 ? 'place' : 'places'}</span></>}
             </button>
           )}
           {selected ? (
             <button className="round" id="mapExtra" type="button" aria-label={tray === 0 ? 'Show details' : 'Collapse details'} onClick={() => setTray(tray === 0 ? 1 : 0)}>
               <Icon name={tray === 0 ? 'lessMap' : 'moreMap'} />
             </button>
+          ) : visits ? (
+            <button className="round" id="mapExtra" type="button" aria-label="Show all saved places" onClick={props.onBack}><Icon name="map" /></button>
           ) : (
             <button className="round" id="mapExtra" type="button" aria-label="Filter places" onClick={props.onFilters}><Icon name="sliders" /></button>
           )}
@@ -238,7 +255,9 @@ export function MapView(props: Props) {
         <div id="mapDeck" aria-label="Places on this map">
           {mapped(places).length ? (
             <div className="od-rail nearby">
-              {mapped(places).map(p => <PlaceRow key={p.id} place={p} subtitle={[p.area, money(p)].filter(Boolean).join(' · ')} onOpen={() => props.onOpen(p)} />)}
+              {mapped(places).map(p => visits
+                ? <PlaceRow key={p.id} place={p} subtitle={visits.subtitle(p)} onOpen={() => visits.onPick(p)} />
+                : <PlaceRow key={p.id} place={p} subtitle={[p.area, money(p)].filter(Boolean).join(' · ')} onOpen={() => props.onOpen(p)} />)}
             </div>
           ) : (
             <div className="map-empty"><b>{places.length ? 'No pins for these places' : 'No matching places'}</b><button className="choose" type="button" onClick={props.onClearFilters}>Clear filters</button></div>
@@ -293,9 +312,16 @@ export function MapView(props: Props) {
                 href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(selected.lat != null ? `${selected.lat},${selected.lng}` : `${selected.name}, ${selected.area}, Hong Kong`)}>
                 <Icon name="route" />Google Maps
               </a>
-              <button type="button" className="action primary od-fill" onClick={() => props.onToast('Planning dates comes with the Calendar')}><Icon name="calendar" />Plan a date</button>
+              <button type="button" id="planIt" className="action primary od-fill" onClick={() => props.onPlan(selected, planned)}><Icon name="calendar" />{planned ? 'Edit date' : 'Plan a date'}</button>
             </div>
             <div className="extras od-stack">
+              {planned && <p className="date-stamp"><Icon name="calendar" />{dayText(planned.start) + (planned.from ? ' · ' + planned.from : '')}</p>}
+              {planned && planned.start <= hkDay() && (
+                <button type="button" className="visit-line" id="visitPlace" onClick={() => props.onVisit(planned)}><Icon name="tick" />Mark as visited</button>
+              )}
+              {lastVisit && (
+                <button type="button" className="visit-line" id="lastMemory" onClick={() => props.onReadMemory(lastVisit)}><Icon name="heart" />View memory · {shortDate(lastVisit.start)}</button>
+              )}
               <fieldset className="group">
                 <legend>{statusOf(selected) === 'expired' ? 'Status · offer ended' : 'Status'}</legend>
                 <div className="od-cluster">

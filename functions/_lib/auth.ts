@@ -10,6 +10,7 @@ export interface Env {
   ACCESS_TEAM_DOMAIN?: string; // e.g. "twopins.cloudflareaccess.com"
   ACCESS_AUD?: string;         // Access application audience tag
   DEV_EMAIL?: string;          // local only
+  MUSE_API_KEY?: string;       // service key for Muse (/api/muse/*)
 }
 
 interface Jwk extends JsonWebKey { kid: string }
@@ -50,4 +51,15 @@ export async function callerEmail(request: Request, env: Env): Promise<string | 
   const token = request.headers.get('Cf-Access-Jwt-Assertion');
   if (!token || !env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) return null;
   try { return await verifyAccessJwt(token, env); } catch { return null; }
+}
+
+/** True when the request carries Muse's service key. Compared as SHA-256 digests, in constant time. */
+export async function museAllowed(request: Request, env: Env): Promise<boolean> {
+  const given = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!env.MUSE_API_KEY || env.MUSE_API_KEY.length < 32 || !given) return false;
+  const digest = async (s: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  const [a, b] = await Promise.all([digest(given), digest(env.MUSE_API_KEY)]);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
 }

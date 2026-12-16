@@ -1,0 +1,145 @@
+import { useRef, useState } from 'react';
+import { Sheet } from './Sheet';
+import { Icon } from './Icon';
+import { Photo } from './bits';
+import type { Place } from '../data/places';
+import { dayText, hkDay, isOuting, photoUrl, shrinkPhoto, type CalEvent, type Memory } from '../data/days';
+import { api } from '../data/api';
+
+export function Stars({ n }: { n: number }) {
+  return <span className="saved-stars" role="img" aria-label={n + ' out of 5 stars'}>{Array.from({ length: n }, (_, i) => <Icon key={i} name="star" />)}</span>;
+}
+
+/** Our own photo if there is one, else the place's photo, else a heart. */
+export function MemoryImage({ photo, place, title }: { photo?: string | null; place?: Place; title: string }) {
+  if (photo) return <img className="od-media od-media-cover" alt={'Our photo from ' + title} src={photoUrl(photo)} loading="lazy" decoding="async" />;
+  if (place) return <Photo place={place} />;
+  return <span className="empty-photo"><Icon name="heart" /></span>;
+}
+
+interface EditorProps {
+  entry: CalEvent | null;      // a planned date to mark as visited, or a memory to edit
+  place?: Place | null;        // preselected place for a new memory
+  places: Place[];
+  events: CalEvent[];
+  onSave: (target: CalEvent | null, placeId: string, day: string, memory: Memory) => Promise<void>;
+  onDelete: (entry: CalEvent) => Promise<void>;
+  onClose: () => void;
+}
+
+// Mark a date as visited, add a memory, or edit one (prototype's memoryEditor).
+export function MemoryEditor({ entry, place, places, events, onSave, onDelete, onClose }: EditorProps) {
+  const existing = entry?.memory ?? null;
+  const today = hkDay();
+  const planned = !!entry && !entry.addedVisit;
+  const [placeId, setPlaceId] = useState(entry?.place || place?.id || '');
+  const [day, setDay] = useState(entry?.start || today);
+  const [photo, setPhoto] = useState<string | null>(existing?.photo ?? null);
+  const [rating, setRating] = useState(existing?.rating ?? 0);
+  const [note, setNote] = useState(existing?.note ?? '');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [askDelete, setAskDelete] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const chosen = places.find(p => p.id === placeId);
+  const title = entry?.title || chosen?.name || '';
+  // A new memory on the same day as a planned date for that place completes the plan instead.
+  const match = !entry ? events.find(e => isOuting(e) && e.place === placeId && !e.memory && e.start === day) : undefined;
+
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    setUploading(true); setError('');
+    try { setPhoto((await api.uploadPhoto(await shrinkPhoto(file))).id); }
+    catch { setError('This photo could not be added. Try a JPEG or PNG.'); }
+    finally { setUploading(false); if (input.current) input.current.value = ''; }
+  }
+
+  async function save() {
+    if (!planned && !chosen) return setError('Choose a place first.');
+    if (!planned && (!day || day > today)) return setError('Choose today or an earlier date.');
+    setBusy(true); setError('');
+    try { await onSave(entry ?? match ?? null, placeId, planned ? entry!.start : day, { note: note.trim(), rating, photo }); }
+    catch { setError('Couldn’t save that. Try again.'); setBusy(false); }
+  }
+
+  return (
+    <Sheet title={existing ? 'Edit memory' : planned ? 'Mark as visited' : 'Add a memory'} onClose={onClose}>
+      <div className="calendar-form" id="memoryForm">
+        {planned ? (
+          <div className="recap"><strong>{title}</strong><span>{dayText(entry!.start)}</span></div>
+        ) : (
+          <>
+            <label className="od-field">Place
+              <select id="memoryPlace" required value={placeId} onChange={e => setPlaceId(e.target.value)}>
+                <option value="">Choose a saved place</option>
+                {places.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+            <label className="od-field">Visited on
+              <input type="date" id="memoryDay" min="1901-01-01" max={today} value={day} required onChange={e => setDay(e.target.value)} />
+            </label>
+          </>
+        )}
+        <div className="upload-line">
+          <span className="mini"><MemoryImage photo={photo} place={chosen} title={title} /></span>
+          <div className="od-field od-fill">
+            <input hidden type="file" ref={input} accept="image/*" aria-label="Choose a photo" onChange={e => pick(e.target.files?.[0])} />
+            <button type="button" className="choose" disabled={uploading} onClick={() => input.current?.click()}>
+              <Icon name="camera" /><span>{uploading ? 'Adding photo…' : photo ? 'Change photo' : 'Add a photo'}</span>
+            </button>
+            {photo && !uploading && <button type="button" className="us-text" onClick={() => setPhoto(null)}>Remove photo</button>}
+          </div>
+        </div>
+        <fieldset className="group">
+          <legend>How was it?</legend>
+          <div className="rate-row">
+            {[1, 2, 3, 4, 5].map(n => (
+              <button key={n} type="button" aria-label={n + ' star' + (n > 1 ? 's' : '')} aria-pressed={n === rating}
+                className={n <= rating ? 'star-on' : ''} onClick={() => setRating(rating === n ? 0 : n)}><Icon name="star" /></button>
+            ))}
+            <span className="hint" aria-live="polite">{rating ? rating + ' / 5' : 'Optional'}</span>
+          </div>
+        </fieldset>
+        <label className="od-field">Our note
+          <textarea maxLength={900} rows={3} placeholder="What do we want to remember?" value={note} onChange={e => setNote(e.target.value)} />
+        </label>
+        <p className="hint">{planned ? 'This date stays in Calendar.' : 'This visit also appears in Calendar.'} Saved for both of you.</p>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button type="button" className="action primary" id="storeMemory" disabled={busy || uploading} onClick={save}>
+          {match ? 'Mark planned date as visited' : existing ? 'Save changes' : 'Save memory'}
+        </button>
+        {existing && !askDelete && <button type="button" className="remove-date" onClick={() => setAskDelete(true)}>Delete memory</button>}
+        {existing && askDelete && (
+          <div id="forgetCheck">
+            <p className="hint">Delete this memory and its photo? {planned ? 'The original date will stay in Calendar.' : 'This also removes the visit from Calendar.'}</p>
+            <div className="od-row">
+              <button type="button" className="action secondary od-fill" onClick={() => setAskDelete(false)}>Cancel</button>
+              <button type="button" className="action remove-confirm od-fill" disabled={busy}
+                onClick={async () => { setBusy(true); try { await onDelete(entry!); } catch { setError('Couldn’t delete that. Try again.'); setBusy(false); } }}>Delete</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+export function ReadMemory({ entry, place, onEdit, onViewPlace, onClose }: {
+  entry: CalEvent; place?: Place; onEdit: () => void; onViewPlace?: () => void; onClose: () => void;
+}) {
+  const m = entry.memory!;
+  return (
+    <Sheet title="Our memory" onClose={onClose}>
+      <div className="od-stack memory-reading">
+        <div className="reading-photo"><MemoryImage photo={m.photo} place={place} title={entry.title} /></div>
+        <div className="recap"><strong>{entry.title}</strong><span>{dayText(entry.start)}{place ? ' · ' + place.area : ''}</span></div>
+        {m.rating > 0 && <Stars n={m.rating} />}
+        {m.note && <p>{m.note}</p>}
+        <button type="button" className="action primary" onClick={onEdit}><Icon name="pen" />Edit memory</button>
+        {place && onViewPlace && <button type="button" className="action secondary" onClick={onViewPlace}><Icon name="pin" />View place</button>}
+      </div>
+    </Sheet>
+  );
+}
+

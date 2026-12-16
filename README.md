@@ -7,13 +7,24 @@ Design source: `design/prototype.html` (Open Design export) and brief: `design/b
 - Vite + React + TypeScript, `vite-plugin-pwa` (installable, offline cache)
 - Design CSS ported verbatim: `src/styles/design.css`; device shell: `src/styles/shell.css`
 - Map: MapLibre GL + OpenFreeMap vector tiles (no key), style in `src/map/style.ts`, lazy-loaded
-- Cloudflare Pages + Functions (project `twopins`), D1 (data), Cloudflare Access (login wall); R2 for photos later
+- Cloudflare Pages + Functions (project `twopins`), D1 (data and photos), Cloudflare Access (login wall)
+
+## What's in the app
+- **Places**: cards, search, filters (area, budget, status, expiring soon, activity, mood, deals, liked), add a place, "ends soon" badge
+- **Map**: pins and clusters; place detail with hearts, status, notes, plan a date, mark as visited, view memory
+- **Calendar**: shared month view (you, partner, together), multi-day bands, day agenda, clash warnings
+- **Us**: next date, favourites, memories timeline with photos and ratings, "Our Hong Kong" map of visits, milestones, recent notes
+- **Settings**: both profiles (name, initials, photo), anniversary countdown, light/dark/system
+
+Planning a date for a place marks it *planned*; adding a memory marks it *done* and keeps the rating.
 
 ## Live
 - https://twopins.jonathanandika.com (also `twopins.pages.dev`, `*.twopins.pages.dev`), all behind Access
-- Access: team `jetstream1718`, app "Two Pins", policy `Us` (allowed emails), email-code login, 1-month sessions
-- Pages secrets: `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`
-- Deploy: `npm run deploy` · cloud DB changes: `npx wrangler d1 execute twopins --remote --command "..."`
+- Access: team `jetstream1718`
+  - app "Two Pins": policy `Us` (allowed emails), email-code login, 1-month sessions
+  - app "Two Pins - Muse API": `twopins.jonathanandika.com/api/muse` only, bypass; the Function checks the service key
+- Pages secrets: `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `MUSE_API_KEY`
+- Deploy: `npm run deploy` · DB schema: `npx wrangler d1 migrations apply twopins --remote`
 - Add a person: add their email to the Access policy `Us` **and** `UPDATE users SET email='…', display_name='…', initial='…' WHERE key='partner'`
 
 ## Commands
@@ -28,14 +39,62 @@ npm run typecheck # app + API
 ```
 
 ## Privacy
-Every `/api` call must carry a valid Cloudflare Access token for one of the two emails in the
+Every app `/api` call must carry a valid Cloudflare Access token for one of the two emails in the
 `users` table (`functions/_lib/auth.ts` checks signature, audience, issuer and expiry). No token,
 no data, even if Access is misconfigured. Locally, `.dev.vars` sets `DEV_EMAIL` (localhost only).
+Photos are resized on the phone and stored in D1, served only through the same check.
+
+`/api/muse/*` is the one exception to the login: it needs `Authorization: Bearer <MUSE_API_KEY>`
+(compared in constant time) and can only read and write places, not the calendar or memories.
 
 ## Data
 D1 database `twopins` (schema `migrations/`, seed `seed/seed.sql`: the 3 real places from the brief).
+Tables: `users`, `places`, `saves`, `hearts`, `comments`, `events` (calendar entries and memories), `photos`, `settings`.
 
-## Status
-Places grid, filters, add place, Map tab with pins/clusters, place detail tray, light/dark.
-Data comes from D1 through the API (hearts, notes, adding places). Calendar and Us tabs are placeholders.
+## Muse API
 
+Base URL: `https://twopins.jonathanandika.com/api/muse`
+Auth: `Authorization: Bearer $TWOPINS_API_KEY`. The key is a Pages secret; a copy for setting up Muse
+is in `~/.config/twopins/muse.env` on the homelab (mode 600). Never commit it or paste it in chat.
+To rotate: generate a new key, `wrangler pages secret put MUSE_API_KEY --project-name twopins`, update Muse.
+
+All responses are JSON. Errors look like `{"error": "lat must be a number 21.5–23"}` with status 400/401/404.
+
+| Method | Path | What it does |
+|---|---|---|
+| `GET` | `/places?status=idea` | List places (optional status filter), with `hearts`, `saved_by`, `both_hearted` |
+| `POST` | `/places` | Create a place. **With an existing `slug` it updates that place instead** (same reel shared twice) |
+| `GET` | `/places/:slug` | One place, with `hearts` and `comments` (who wrote what, when) |
+| `PATCH` | `/places/:slug` | Update any fields, e.g. `status`, `valid_until`, `notes` |
+
+Fields (all optional except `name` and `area` on create):
+`slug` (lowercase-dashes, max 60), `name`, `area`, `address`, `lat`, `lng` (Hong Kong only), `approx` (bool),
+`category` (market / cafe / restaurant / activity / viewpoint / museum / beach / bar / other), `label`,
+`vibe` (list of words), `mood`, `indoor_outdoor` (indoor / outdoor / both), `price_per_person_hkd` (int),
+`price_from` (bool), `price_note`, `deal` (short badge, e.g. "50% OFF"), `hours`, `valid_until` (YYYY-MM-DD),
+`booking`, `description`, `notes`, `image_url`, `image_alt`, `image_w`, `image_h`, `source_type`
+(reel / screenshot / chat / manual; default reel), `source_url`, `status` (idea / shortlisted / planned / done / expired),
+`planned_date`, `rating` (1–5), `saved_by` (list of `jonathan` / `partner`: who shared the reel).
+
+```bash
+source ~/.config/twopins/muse.env
+H="Authorization: Bearer $TWOPINS_API_KEY"
+
+# Create (or update, if the slug exists)
+curl -s -X POST "$TWOPINS_API/places" -H "$H" -H 'content-type: application/json' -d '{
+  "slug": "sheung-wan-tea-house", "name": "Tea House", "area": "Sheung Wan",
+  "category": "cafe", "vibe": ["cozy", "rainy-day"], "price_per_person_hkd": 80,
+  "lat": 22.2863, "lng": 114.1503, "valid_until": "2027-02-01",
+  "source_url": "https://www.instagram.com/reel/…", "saved_by": ["jonathan"]
+}'
+
+# List ideas
+curl -s "$TWOPINS_API/places?status=idea" -H "$H"
+
+# Hearts and comments for one place ("she hearted X and commented Y")
+curl -s "$TWOPINS_API/places/sheung-wan-tea-house" -H "$H"
+
+# Update fields
+curl -s -X PATCH "$TWOPINS_API/places/sheung-wan-tea-house" -H "$H" -H 'content-type: application/json' \
+  -d '{"status": "shortlisted", "notes": "Hours checked on the official site."}'
+```
