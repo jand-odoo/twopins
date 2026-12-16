@@ -55,6 +55,8 @@ type Group = { x: number; y: number; members: Place[]; key: string };
 const pinTransform = (g: Group, selected: boolean) => `translate3d(${g.x}px,${g.y}px,0) translate(-50%,${selected ? '-100%' : '-50%'})`;
 const TRAY_MS = 420, TRAY_EASE = 'cubic-bezier(.2,.9,.22,1)';
 
+const steps: Status[] = ['idea', 'shortlisted', 'planned', 'done'];
+
 export function MapView(props: Props) {
   const { visible, places, selected, theme } = props;
   const stageRef = useRef<HTMLDivElement>(null);
@@ -520,11 +522,16 @@ export function MapView(props: Props) {
               )}
               <fieldset className="group">
                 <legend>{statusOf(selected) === 'expired' ? 'Status · offer ended' : 'Status'}</legend>
-                <div className="od-cluster">
-                  {(['idea', 'shortlisted', 'planned', 'done'] as Status[]).map(s => (
-                    <button key={s} type="button" className="choose" aria-pressed={statusOf(selected) === s}
-                      onClick={() => { if (statusOf(selected) !== s) props.onStatus(selected, s); }}>{statusNames[s]}</button>
-                  ))}
+                <div className="status-steps">
+                  {steps.map((s, i) => {
+                    const now = steps.indexOf(statusOf(selected));
+                    return (
+                      <button key={s} type="button" className={i < now ? 'past' : i === now ? 'now' : ''} aria-pressed={i === now}
+                        onClick={() => { if (i !== now) props.onStatus(selected, s); }}>
+                        {i < now && <Icon name="tick" />}{s === 'shortlisted' ? 'Shortlist' : statusNames[s]}
+                      </button>
+                    );
+                  })}
                 </div>
               </fieldset>
               <div className="od-row saved-by"><Initials place={selected} /><span>{savedText(selected)}</span></div>

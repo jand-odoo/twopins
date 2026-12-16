@@ -188,3 +188,21 @@ button:active { transition-duration: 110ms; }
 .credits.open button { color: var(--ink); }
 /* Find me stays the same colour as the zoom buttons. */
 #findMe, #findMe[aria-pressed=true] { color: var(--ink); }
+
+/* Place status as a chevron path: done steps tinted with a tick, current solid. */
+.status-steps { display: flex; height: 42px; }
+.status-steps button {
+  flex: 1 1 0; min-width: 0; margin-left: -8px; padding: 0 4px 0 14px;
+  display: flex; align-items: center; justify-content: center; gap: 3px;
+  background: var(--well); color: var(--muted); font-size: 13px; font-weight: 620; white-space: nowrap;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%, 12px 50%);
+  transition: background-color var(--fast) ease, color var(--fast) ease;
+  --od-icon-size: 12px;
+}
+.status-steps button:first-child { margin-left: 0; padding-left: 6px; border-radius: 12px 0 0 12px;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%); }
+.status-steps button:last-child { border-radius: 0 12px 12px 0; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 12px 50%); }
+.status-steps .past { background: var(--blush); color: var(--jam); }
+.status-steps .now { background: var(--cherry); color: var(--white); }
+.status-steps .od-icon { stroke-width: 3; flex: none; }
+.status-steps button:focus-visible { outline: none; filter: brightness(.94); }
