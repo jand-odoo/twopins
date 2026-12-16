@@ -1,7 +1,14 @@
 import { useState } from 'react';
 import { Icon } from './Icon';
 import { Initials, Photo, savedText } from './bits';
-import { initialFilters, money, type Filters, type Place } from '../data/places';
+import { daysLeft, expiringSoon, initialFilters, money, type Filters, type Place } from '../data/places';
+
+// Badge text: the deal, plus how long is left once an offer is ending within 14 days.
+function endsLabel(p: Place) {
+  if (!expiringSoon(p)) return p.deal;
+  const d = daysLeft(p)!, left = d === 0 ? 'Ends today' : d === 1 ? '1 day left' : `${d} days left`;
+  return p.deal ? `${p.deal} · ${d}d` : left; // short, so it clears the heart button
+}
 
 interface Props {
   shown: Place[];
@@ -21,7 +28,7 @@ interface Props {
 export function PlacesView(p: Props) {
   const init = initialFilters();
   const areaOn = p.filters.area !== init.area, budgetOn = p.filters.budget !== init.budget;
-  const refineOn = p.filters.liked || p.filters.kind !== 'All' || p.filters.mood !== 'Any';
+  const refineOn = p.filters.liked || p.filters.kind !== 'All' || p.filters.mood !== 'Any' || p.filters.status !== init.status || p.filters.expiring;
   const [beat, setBeat] = useState<string | null>(null);
   const themeLabel = p.dark ? 'Switch to light mode' : 'Switch to dark mode';
 
@@ -62,7 +69,9 @@ export function PlacesView(p: Props) {
               <button type="button" className="od-tile open" aria-label={`View ${place.name}. ${savedText(place)}`} onClick={() => p.onOpen(place)}>
                 <span className="shot">
                   <Photo place={place} />
-                  {place.deal && <span className="badge od-nowrap"><Icon name="tag" />{place.deal}</span>}
+                  {(place.deal || expiringSoon(place)) && (
+                    <span className="badge od-nowrap"><Icon name={place.deal ? 'tag' : 'clock'} />{endsLabel(place)}</span>
+                  )}
                   {money(place) && <span className="cost od-nowrap">{money(place)}</span>}
                   <Initials place={place} />
                 </span>

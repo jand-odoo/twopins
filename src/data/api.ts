@@ -67,6 +67,7 @@ const keyOf = (p: Person) => (p === 'me' ? meKey : meKey === 'jonathan' ? 'partn
 
 export const api = {
   heart: (id: string, on: boolean) => call(on ? 'PUT' : 'DELETE', `places/${encodeURIComponent(id)}/heart`),
+  status: (id: string, status: string) => call('PATCH', `places/${encodeURIComponent(id)}`, { status }),
   note: (id: string, body: string) => call('POST', `places/${encodeURIComponent(id)}/comments`, { body }),
   add: (p: { name: string; area: string; category: string; price: number | null; savedBy: Person[] }) =>
     call<{ id: string }>('POST', 'places', { name: p.name, area: p.area, category: p.category, price_per_person_hkd: p.price, saved_by: p.savedBy.map(keyOf) }),

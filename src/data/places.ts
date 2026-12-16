@@ -42,9 +42,33 @@ export const people: Record<Person, { initial: string; name: string }> = {
 export const money = (p: Pick<Place, 'price' | 'from'>) =>
   p.price === 0 ? 'Free' : p.price === null ? '' : (p.from ? 'From ' : '') + 'HK$' + p.price;
 
-export interface Filters { area: string; budget: string; kind: string; deals: boolean; liked: boolean; mood: string }
-export const initialFilters = (): Filters => ({ area: 'All HK', budget: 'Any', kind: 'All', deals: false, liked: false, mood: 'Any' });
+export type Status = 'idea' | 'shortlisted' | 'planned' | 'done' | 'expired';
+export const statusNames: Record<Status, string> = { idea: 'Idea', shortlisted: 'Shortlisted', planned: 'Planned', done: 'Done', expired: 'Expired' };
+
+/** Days until valid_until (Hong Kong time); null if there is no end date. */
+export function daysLeft(p: Pick<Place, 'validUntil'>): number | null {
+  if (!p.validUntil) return null;
+  return Math.floor((Date.parse(p.validUntil + 'T23:59:59+08:00') - Date.now()) / 86_400_000);
+}
+/** Status as shown: an offer that has ended counts as expired unless you already went. */
+export function statusOf(p: Place): Status {
+  const s = (p.status ?? 'idea') as Status;
+  if (s !== 'done' && (daysLeft(p) ?? 0) < 0) return 'expired';
+  return s;
+}
+export const expiringSoon = (p: Place) => { const d = daysLeft(p); return d !== null && d >= 0 && d <= 14 && statusOf(p) !== 'done'; };
+
+export interface Filters { area: string; budget: string; kind: string; deals: boolean; liked: boolean; mood: string; status: string; expiring: boolean }
+// 'To do' hides places you've been to and offers that have ended.
+export const initialFilters = (): Filters => ({ area: 'All HK', budget: 'Any', kind: 'All', deals: false, liked: false, mood: 'Any', status: 'To do', expiring: false });
 export const budgetLimit: Record<string, number> = { Free: 0, 'HK$50': 50, 'HK$100': 100, 'HK$200': 200, 'HK$500': 500 };
+
+function statusMatches(p: Place, wanted: string) {
+  const s = statusOf(p);
+  if (wanted === 'All') return true;
+  if (wanted === 'To do') return s === 'idea' || s === 'shortlisted' || s === 'planned';
+  return statusNames[s] === wanted;
+}
 
 export function selectPlaces(items: Place[], f: Filters, query: string) {
   const q = query.toLowerCase().trim();
@@ -55,5 +79,7 @@ export function selectPlaces(items: Place[], f: Filters, query: string) {
     (!f.deals || !!p.deal) &&
     (!f.liked || p.liked) &&
     (f.mood === 'Any' || p.mood === f.mood) &&
+    statusMatches(p, f.status) &&
+    (!f.expiring || expiringSoon(p)) &&
     [p.name, p.kind, p.mood, p.area, p.detail].join(' ').toLowerCase().includes(q));
 }

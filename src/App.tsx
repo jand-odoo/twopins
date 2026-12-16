@@ -134,6 +134,12 @@ export default function App() {
           onOpen={openPlace} onClosePlace={closePlace} onBack={() => openTab('home')}
           onFilters={() => setSheet({ kind: 'filters', anchor: 'refine' })}
           onClearFilters={startOver} onLike={toggleLike}
+          onStatus={(p, status) => {
+            const before = p.status;
+            const set = (value: string | undefined) => setPlaces(list => list.map(x => (x.id === p.id ? { ...x, status: value } : x)));
+            attempt(() => set(status), () => set(before), () => api.status(p.id, status));
+            if (status === 'done') announce('Marked as done');
+          }}
           onNote={(p, text) => {
             const note: Note = { placeId: p.id, who: 'me', text };
             attempt(() => setNotes(n => [...n, note]), () => setNotes(n => n.filter(x => x !== note)), () => api.note(p.id, text));

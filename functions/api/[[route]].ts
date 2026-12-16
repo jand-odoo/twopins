@@ -12,6 +12,7 @@ const PLACE_FIELDS = ['name', 'area', 'address', 'lat', 'lng', 'approx', 'catego
   'price_per_person_hkd', 'price_from', 'price_note', 'deal', 'hours', 'valid_until', 'booking', 'description', 'notes',
   'image_url', 'image_alt', 'image_w', 'image_h', 'source_type', 'source_url', 'status', 'planned_date', 'rating'] as const;
 
+const STATUSES = ['idea', 'shortlisted', 'planned', 'done', 'expired'];
 const slugify = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'place';
 
 async function everything(db: D1Database) {
@@ -69,6 +70,8 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const keys = PLACE_FIELDS.filter(k => k in body);
     if (!keys.length) return fail(400, 'No known fields to update');
+    if ('status' in body && !STATUSES.includes(body.status as string)) return fail(400, 'status must be one of ' + STATUSES.join(', '));
+    if (body.rating != null && !(Number.isInteger(body.rating) && (body.rating as number) >= 1 && (body.rating as number) <= 5)) return fail(400, 'rating must be 1–5');
     const values = keys.map(k => (k === 'vibe' && Array.isArray(body[k]) ? JSON.stringify(body[k]) : body[k] ?? null));
     await db.prepare(`UPDATE places SET ${keys.map(k => k + ' = ?').join(', ')}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`)
       .bind(...values, placeId).run();

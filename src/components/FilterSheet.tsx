@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Sheet } from './Sheet';
-import { budgetLimit, initialFilters, selectPlaces, type Filters, type Place } from '../data/places';
+import { budgetLimit, initialFilters, selectPlaces, statusNames, type Filters, type Place } from '../data/places';
 
 type Key = keyof Filters;
 export type FilterAnchor = 'refine' | 'area' | 'budget';
@@ -8,6 +8,8 @@ export type FilterAnchor = 'refine' | 'area' | 'budget';
 function labelFor(k: Key, v: string | boolean) {
   if (k === 'deals') return v ? 'Deals only' : 'All places';
   if (k === 'liked') return v ? 'Liked only' : 'All places';
+  if (k === 'expiring') return v ? 'Ending within 14 days' : 'All places';
+  if (k === 'status' && v === 'To do') return 'Not done yet';
   if (k === 'budget' && budgetLimit[v as string] !== undefined && v !== 'Free') return 'Up to ' + v;
   return String(v);
 }
@@ -19,6 +21,8 @@ export function FilterSheet({ anchor, places, filters, query, onApply, onClose }
   const opts: Record<Key, [string, (string | boolean)[]]> = {
     area: ['Location', ['All HK', ...new Set(places.map(p => p.area))]],
     budget: ['Budget per person', ['Any', ...Object.keys(budgetLimit)]],
+    status: ['Status', ['To do', 'All', ...Object.values(statusNames)]],
+    expiring: ['Expiring soon', [false, true]],
     kind: ['Activity', ['All', 'Eat', 'Do', 'See']],
     mood: ['Mood', ['Any', ...new Set(places.map(p => p.mood).filter(Boolean))]],
     deals: ['Promotions', [false, true]],

@@ -3,7 +3,7 @@ import type { Map as MapLibre } from 'maplibre-gl';
 import { Icon } from './Icon';
 import { Initials, Photo, PlaceRow, savedText } from './bits';
 import { mapStyle } from '../map/style';
-import { money, people, type Note, type Place } from '../data/places';
+import { money, people, statusNames, statusOf, type Note, type Place, type Status } from '../data/places';
 
 interface Props {
   visible: boolean;
@@ -19,6 +19,7 @@ interface Props {
   onFilters: () => void;
   onClearFilters: () => void;
   onLike: (p: Place) => void;
+  onStatus: (p: Place, status: Status) => void;
   onNote: (p: Place, text: string) => void;
   onToast: (msg: string) => void;
 }
@@ -295,6 +296,15 @@ export function MapView(props: Props) {
               <button type="button" className="action primary od-fill" onClick={() => props.onToast('Planning dates comes with the Calendar')}><Icon name="calendar" />Plan a date</button>
             </div>
             <div className="extras od-stack">
+              <fieldset className="group">
+                <legend>{statusOf(selected) === 'expired' ? 'Status · offer ended' : 'Status'}</legend>
+                <div className="od-cluster">
+                  {(['idea', 'shortlisted', 'planned', 'done'] as Status[]).map(s => (
+                    <button key={s} type="button" className="choose" aria-pressed={statusOf(selected) === s}
+                      onClick={() => { if (statusOf(selected) !== s) props.onStatus(selected, s); }}>{statusNames[s]}</button>
+                  ))}
+                </div>
+              </fieldset>
               <div className="od-row saved-by"><Initials place={selected} /><span>{savedText(selected)}</span></div>
               <h3>Location</h3>
               <p>{selected.address || selected.area}{selected.approx ? ' · Approximate pin' : ''}</p>
