@@ -61,6 +61,7 @@ Base URL: `https://twopins.jonathanandika.com/api/muse`
 Auth: `Authorization: Bearer $TWOPINS_API_KEY`. The key is a Pages secret; a copy for setting up Muse
 is in `~/.config/twopins/muse.env` on the homelab (mode 600). Never commit it or paste it in chat.
 To rotate: generate a new key, `wrangler pages secret put MUSE_API_KEY --project-name twopins`, update Muse.
+The checker's link uses a separate secret, `MUSE_POLL_TOKEN` (full link as `TWOPINS_POLL_URL` in the same file); rotate it the same way.
 
 All responses are JSON. Errors look like `{"error": "lat must be a number 21.5–23"}` with status 400/401/404.
 
@@ -71,7 +72,7 @@ All responses are JSON. Errors look like `{"error": "lat must be a number 21.5�
 | `GET` | `/places/:slug` | One place, with `hearts` and `comments` (who wrote what, when) |
 | `PATCH` | `/places/:slug` | Update any fields, e.g. `status`, `valid_until`, `notes` |
 | `PUT` | `/places/:slug/image` | Set the cover photo: send the image bytes, or JSON `{"url": "https://…", "alt": "…"}` to fetch it |
-| `GET` | `/refresh` | **No key needed** (Muse's checker can't send one). Poll every 30 s: `{"refresh_requested_at", "last_swept_at"}`, `no-store` |
+| `GET` | `/refresh?token=…` | For Muse's 30 s checker (can't send headers): the poll token in the link instead of the key. Returns `{"refresh_requested_at", "last_swept_at"}`, `no-store`. With the key, also `refresh_requested_by` |
 | `POST` | `/refresh/ack` | After a sweep: `{"swept_at": "2026-12-16T16:21:00+08:00"}` sets `last_swept_at` (doesn't clear the request) |
 
 **Ask Muse button:** the ↻ button on Places calls `POST /api/refresh-request` (logged-in app route; taps within 60 s

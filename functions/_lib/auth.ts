@@ -11,6 +11,7 @@ export interface Env {
   ACCESS_AUD?: string;         // Access application audience tag
   DEV_EMAIL?: string;          // local only
   MUSE_API_KEY?: string;       // service key for Muse (/api/muse/*)
+  MUSE_POLL_TOKEN?: string;    // secret in the link Muse's checker polls (GET /api/muse/refresh?token=…)
   IMAGER?: Fetcher;            // twopins-images Worker (WebP conversion)
 }
 
@@ -54,13 +55,20 @@ export async function callerEmail(request: Request, env: Env): Promise<string | 
   try { return await verifyAccessJwt(token, env); } catch { return null; }
 }
 
-/** True when the request carries Muse's service key. Compared as SHA-256 digests, in constant time. */
-export async function museAllowed(request: Request, env: Env): Promise<boolean> {
-  const given = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
-  if (!env.MUSE_API_KEY || env.MUSE_API_KEY.length < 32 || !given) return false;
+/** Compares a given secret with the real one as SHA-256 digests, in constant time. Short or missing secrets never match. */
+async function sameSecret(given: string, secret: string | undefined): Promise<boolean> {
+  if (!secret || secret.length < 32 || !given) return false;
   const digest = async (s: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
-  const [a, b] = await Promise.all([digest(given), digest(env.MUSE_API_KEY)]);
+  const [a, b] = await Promise.all([digest(given), digest(secret)]);
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
   return diff === 0;
 }
+
+/** True when the request carries Muse's service key. */
+export const museAllowed = (request: Request, env: Env) =>
+  sameSecret((request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''), env.MUSE_API_KEY);
+
+/** True when the link carries the poll token (Muse's checker can't send headers, only a URL). */
+export const pollAllowed = (request: Request, env: Env) =>
+  sameSecret(new URL(request.url).searchParams.get('token') || '', env.MUSE_POLL_TOKEN);
