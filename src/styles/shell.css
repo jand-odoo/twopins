@@ -48,3 +48,12 @@ body {
 @media (display-mode: standalone) {
   .nav-zone { padding-bottom: 6px; }
 }
+
+/* The status bar is a flat --paper colour; fade the design's pink glow in from
+   that colour so there's no hard line where the bar meets the app. */
+.phone-content {
+  background:
+    linear-gradient(var(--paper), color-mix(in srgb, var(--paper) 0%, transparent) 56px),
+    radial-gradient(ellipse 99% 220px at 2% 0%, var(--tint), transparent 95%),
+    var(--paper);
+}
