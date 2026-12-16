@@ -276,6 +276,7 @@ export default function App() {
             museBusy={museBusy} onAskMuse={askMuse}
             onArchive={pl => { setArchived(pl.id, true); announce('Archived. Find it in Filters › Archived'); }}
             onRestore={pl => { setArchived(pl.id, false); announce('Restored to your places'); }}
+            onHint={announce}
             onDeleteForever={pl => attempt(() => setPlaces(list => list.filter(x => x.id !== pl.id)), () => setPlaces(list => [...list, pl]),
               async () => { await api.removePlace(pl.id); announce('Deleted for good'); })} />
         )}

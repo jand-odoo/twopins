@@ -687,9 +687,14 @@ button.mood-face:active{transform:scale(.94)}
 .done-pill{height:38px;padding:0 20px;border-radius:var(--pill);background:var(--jam);color:var(--paper);font-weight:650;box-shadow:var(--button-shadow)}
 [data-theme=dark] .done-pill{color:#240812}
 .archived-note{margin:-4px 2px 12px}
-.archived-actions{gap:6px;margin-top:6px}
-.archived-actions button{flex:1;min-height:34px;border-radius:12px;font-size:var(--small);font-weight:620;background:var(--well);color:var(--ink);transition:background .15s,color .15s}
-.archived-actions .forever{color:var(--jam)}
-.archived-actions .forever.sure{background:var(--jam);color:var(--paper)}
-[data-theme=dark] .archived-actions .forever.sure{color:#240812}
+.corner-btn{position:absolute;z-index:3;top:8px;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;
+  color:var(--ink);background:color-mix(in srgb,var(--surface) 84%,transparent);backdrop-filter:blur(12px) saturate(150%);-webkit-backdrop-filter:blur(12px) saturate(150%);
+  box-shadow:0 2px 8px rgb(0 0 0 / .16),inset 0 0 0 .5px rgb(0 0 0 / .08);--od-icon-size:14px;transition:background .15s,color .15s,scale .15s}
+.corner-btn::before{content:"";position:absolute;inset:-7px}
+#places[aria-label='Archived places'] .shot .badge{display:none}
+.corner-btn:active{scale:.9}
+.corner-btn.restore{left:8px}
+.corner-btn.forever{right:8px;color:var(--jam)}
+.corner-btn.forever.sure{background:var(--jam);color:var(--paper);scale:1.08}
+[data-theme=dark] .corner-btn.forever.sure{color:#240812}
 @media (prefers-reduced-motion:reduce){#places.editing .place{animation:none}.place,.place.leaving{transition:none}}

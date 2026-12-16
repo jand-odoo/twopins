@@ -28,6 +28,7 @@ interface Props {
   onArchive: (p: Place) => void;
   onRestore: (p: Place) => void;
   onDeleteForever: (p: Place) => void;
+  onHint: (msg: string) => void;
 }
 
 const HOLD_MS = 450;
@@ -174,13 +175,16 @@ export function PlacesView(p: Props) {
                 </button>
               )}
               {archivedView && (
-                <div className="archived-actions od-row">
-                  <button type="button" className="restore" onClick={() => p.onRestore(place)}>Restore</button>
-                  <button type="button" className={'forever' + (confirm === place.id ? ' sure' : '')} aria-live="polite"
-                    onClick={() => (confirm === place.id ? (setConfirm(null), p.onDeleteForever(place)) : setConfirm(place.id))}>
-                    {confirm === place.id ? 'Tap to delete' : 'Delete'}
+                <>
+                  <button type="button" className="corner-btn restore" aria-label={'Restore ' + place.name} title="Restore" onClick={() => p.onRestore(place)}>
+                    <Icon name="restore" />
                   </button>
-                </div>
+                  <button type="button" className={'corner-btn forever' + (confirm === place.id ? ' sure' : '')} title="Delete for good"
+                    aria-label={confirm === place.id ? 'Tap again to delete ' + place.name + ' for good' : 'Delete ' + place.name}
+                    onClick={() => (confirm === place.id ? (setConfirm(null), p.onDeleteForever(place)) : (setConfirm(place.id), p.onHint('Tap the bin again to delete for good')))}>
+                    <Icon name="trash" />
+                  </button>
+                </>
               )}
             </article>
           ))}
