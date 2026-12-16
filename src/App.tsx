@@ -34,7 +34,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    // The iPhone status bar takes this colour; set both so a manual toggle wins over the system theme.
+    // The iPhone status bar takes its colour from theme-color.
     const color = theme === 'dark' ? '#0e0e11' : '#f7f7f9';
     // Replace the tag rather than edit it: iOS is more willing to repaint the bar for a new one.
     document.querySelectorAll('meta[name=theme-color]').forEach(m => m.remove());
