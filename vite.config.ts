@@ -5,7 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig({
   build: { chunkSizeWarningLimit: 1300 },
   // /api goes to the Pages Functions running under `npm run dev:api` (wrangler).
-  server: { host: true, proxy: { '/api': 'http://127.0.0.1:8788' } },
+  server: { host: true, proxy: { '/api': { target: 'http://127.0.0.1:8788', ws: true } } },
   preview: { host: true },
   plugins: [
     react(),

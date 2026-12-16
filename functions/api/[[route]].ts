@@ -35,7 +35,18 @@ async function readRefresh(db: D1Database) {
 const putSetting = (db: D1Database, key: string, value: string) =>
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(key, value);
 
-export const onRequest: PagesFunction<Env> = async ({ request, env, params }) => {
+// Live updates: every open app keeps a WebSocket to one shared room; after a change we tell the room,
+// and it tells the apps to reload their data. Asking Muse to check and Muse's acks aren't changes.
+const room = (env: Env) => env.LIVE?.get(env.LIVE.idFromName('us'));
+const QUIET = new Set(['refresh-request', 'muse/refresh/ack']);
+function changed(env: Env, waitUntil: (p: Promise<unknown>) => void, request: Request, res: Response, by: string, path: string) {
+  if (request.method === 'GET' || !res.ok || QUIET.has(path)) return res;
+  const live = room(env);
+  if (live) waitUntil(live.fetch('https://live/notify', { method: 'POST', body: JSON.stringify({ by, what: path.split('/')[0] }) }).catch(e => console.warn('live notify failed', e)));
+  return res;
+}
+
+export const onRequest: PagesFunction<Env> = async ({ request, env, params, waitUntil }) => {
   const path = ((params.route as string[] | undefined) ?? []).join('/');
   try {
     // The one open route: Muse's 30-second checker runs with no secrets at all. It only reveals when a check
@@ -47,13 +58,20 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
     }
     if (path === 'muse' || path.startsWith('muse/')) {
       if (!(await museAllowed(request, env))) return fail(401, 'Missing or wrong service key');
-      return await muse(request, env, path.slice(5));
+      return changed(env, waitUntil, request, await muse(request, env, path.slice(5)), 'muse', path);
     }
     const email = await callerEmail(request, env);
     if (!email) return fail(401, 'Not signed in');
     const me = await env.DB.prepare('SELECT * FROM users WHERE lower(email) = ?').bind(email).first<User>();
     if (!me) return fail(403, 'This account is not allowed');
-    return await app(request, env, path, me);
+    // GET /api/live (WebSocket) -> join the live room.
+    if (path === 'live') {
+      const live = room(env);
+      if (!live) return fail(503, 'Live updates are off');
+      if (request.headers.get('Upgrade') !== 'websocket') return fail(426, 'Open this as a WebSocket');
+      return live.fetch(request);
+    }
+    return changed(env, waitUntil, request, await app(request, env, path, me), me.key, path);
   } catch (e) {
     console.error(e);
     return fail(500, 'Something went wrong');

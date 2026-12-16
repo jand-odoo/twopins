@@ -26,6 +26,7 @@ Planning a date for a place marks it *planned*; adding a memory marks it *done* 
   - app "Two Pins - Muse API": `twopins.jonathanandika.com/api/muse` only, bypass; the Function checks the service key
 - Pages secrets: `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `MUSE_API_KEY`
 - Image helper: Worker `twopins-images` (no public URL; Pages reaches it via service binding `IMAGER`). Deploy: `npm run deploy:images`
+- Live updates: Worker `twopins-live` with the `LiveRoom` Durable Object (WebSocket Hibernation, free plan). Open apps join via `GET /api/live` (behind Access); after any change the API tells the room and every app reloads its data. Deploy: `npm run deploy:live` (before the Pages deploy). New app versions reload themselves once installed.
 - Deploy: `npm run deploy` · DB schema: `npx wrangler d1 migrations apply twopins --remote`
 - Add a person: add their email to the Access policy `Us` **and** `UPDATE users SET email='…', display_name='…', initial='…' WHERE key='partner'`
 
@@ -35,6 +36,7 @@ npm install
 npm run db:reset:local   # create the local database with the 3 seed places
 npm run build && npm run dev:api   # local API (Pages Functions + D1) on :8788
 npm run dev:images  # local WebP helper (start before dev:api so it connects)
+npm run dev:live    # local live-updates room (start before dev:api so it connects)
 npm run dev       # http://localhost:5173 (also on your LAN / Tailscale IP); /api proxies to :8788
 npm run build     # type-check + production build to dist/
 npm run preview   # serve dist/ at http://localhost:4173 (service worker active)

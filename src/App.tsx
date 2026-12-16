@@ -18,6 +18,7 @@ import { useLocation } from './data/location';
 import { animate, useBackStack } from './data/motion';
 import { PhotoViewer } from './components/PhotoViewer';
 import { MoodSheet } from './components/MoodSheet';
+import { useAppUpdates, useLive } from './data/live';
 import { EdgeBack } from './components/EdgeBack';
 import { Dock } from './components/Dock';
 
@@ -132,6 +133,9 @@ export default function App() {
     if (run === museRun.current) setMuseBusy(false);
   }
   useEffect(() => { refresh(); }, [refresh]);
+  // Jennifer's (or Muse's) changes show up while the app is open; new versions load by themselves.
+  useLive(refresh, status === 'ready');
+  useAppUpdates();
   knownIds.current = places.map(p => p.id);
   // Pick up the other person's changes when the app comes back to the front.
   useEffect(() => {

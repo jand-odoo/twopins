@@ -10,10 +10,12 @@
     "preview": "vite preview",
     "dev:api": "wrangler pages dev --ip 127.0.0.1 --port 8788",
     "dev:images": "wrangler dev --config workers/images/wrangler.jsonc --ip 127.0.0.1 --port 8790",
+    "dev:live": "wrangler dev --config workers/live/wrangler.jsonc --ip 127.0.0.1 --port 8791",
     "db:reset:local": "rm -rf .wrangler/state && wrangler d1 migrations apply twopins --local && wrangler d1 execute twopins --local --file seed/seed.sql",
     "typecheck": "tsc -b && tsc -p functions && tsc -p workers/images",
     "deploy": "npm run build && wrangler pages deploy",
-    "deploy:images": "wrangler deploy --config workers/images/wrangler.jsonc"
+    "deploy:images": "wrangler deploy --config workers/images/wrangler.jsonc",
+    "deploy:live": "wrangler deploy --config workers/live/wrangler.jsonc"
   },
   "dependencies": {
     "maplibre-gl": "^6.22.0",

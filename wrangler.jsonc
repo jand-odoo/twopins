@@ -10,6 +10,8 @@
   // Private Worker (workers/images) that converts uploaded photos to WebP with Cloudflare Images.
   "services": [{ "binding": "IMAGER", "service": "twopins-images" }],
   // Photos (covers, memories, profile pictures) as files in a private R2 bucket; served only through /api/photos/:id.
-  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "twopins-photos" }]
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "twopins-photos" }],
+  // Live updates: the LiveRoom Durable Object in the private twopins-live Worker (workers/live).
+  "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "LiveRoom", "script_name": "twopins-live" }] }
   // ACCESS_TEAM_DOMAIN and ACCESS_AUD are set as Pages environment variables once Access is set up.
 }
