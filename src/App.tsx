@@ -18,6 +18,7 @@ import { useLocation } from './data/location';
 import { animate, useBackStack } from './data/motion';
 import { PhotoViewer } from './components/PhotoViewer';
 import { MoodSheet } from './components/MoodSheet';
+import { today } from './data/moods';
 import { useAppUpdates, useLive } from './data/live';
 import { EdgeBack } from './components/EdgeBack';
 import { Dock } from './components/Dock';
@@ -414,7 +415,7 @@ export default function App() {
       )}
       {sheet?.kind === 'privacy' && <PrivacySheet onClose={closeSheet} />}
       {sheet?.kind === 'mood' && (
-        <MoodSheet current={people.me.mood ?? null} onClose={closeSheet}
+        <MoodSheet current={today(people.me.mood)} onClose={closeSheet}
           onSave={async (emoji, note) => {
             try { await api.setMood(emoji, note); await refresh(); announce(emoji ? 'Mood shared' : 'Mood cleared'); }
             catch { announce('Couldn’t save your mood. Try again.'); }

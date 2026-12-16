@@ -16,6 +16,14 @@ export const MOODS = [
 
 export interface Mood { emoji: string; note: string; at: string }
 
+/** Moods reset every morning at 5 am Hong Kong time: this is the latest 5 am that has passed. */
+export function lastDawn(now = Date.now()) {
+  const HK = 8 * 3600_000, FIVE = 5 * 3600_000, DAY = 86400_000;
+  return Math.floor((now + HK - FIVE) / DAY) * DAY - HK + FIVE;
+}
+/** The mood, or null once a new day has started (5 am HK) since it was set. */
+export const today = (m: Mood | null | undefined) => (m && Date.parse(m.at) >= lastDawn() ? m : null);
+
 export const moodLabel = (emoji: string) => MOODS.find(m => m.emoji === emoji)?.label ?? 'Mood';
 
 /** "Just now", "20 min ago", "2h ago", "Yesterday", "3 days ago". */

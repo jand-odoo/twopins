@@ -13,7 +13,7 @@ Design source: `design/prototype.html` (Open Design export) and brief: `design/b
 - **Places**: cards, search, filters (area, budget, status, expiring soon, activity, mood, deals, liked), add a place, "ends soon" badge; hold a card to archive places (they wiggle with a −), then restore or delete them under Filters › Status › Archived (`PUT|DELETE /api/places/:id/archive`; Muse sees `archived_at`)
 - **Map**: pins and clusters; place detail with hearts, status, notes, plan a date, mark as visited, view memory
 - **Calendar**: shared month view (you, partner, together), multi-day bands, day agenda; whole-day plans (no times) picked with a range calendar, hold and drag to reorder a day
-- **Us**: our two faces with today's mood (tap yours to share one; `POST /api/mood`), next date, favourites, memories timeline with photos and ratings, "Our Hong Kong" map of visits, milestones, recent notes
+- **Us**: our two faces with today's mood (tap yours to share one; `POST /api/mood`; moods clear every day at 5 am HK), next date, favourites, memories timeline with photos and ratings, "Our Hong Kong" map of visits, milestones, recent notes
 - **Settings**: both profiles (name, initials, photo), anniversary countdown, light/dark/system
 - **Feels native**: swipe from the left edge (or the phone's back) closes the top screen; drag/flick the place panel, the day panel and sheets; swipe months; pull to refresh; screen transitions
 

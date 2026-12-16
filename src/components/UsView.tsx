@@ -4,7 +4,7 @@ import { Photo } from './bits';
 import { MemoryImage, Stars } from './MemorySheets';
 import { mapStyle } from '../map/style';
 import { money, people, type Note, type Person, type Place, type Profile } from '../data/places';
-import { moodLabel, since } from '../data/moods';
+import { moodLabel, since, today } from '../data/moods';
 import {
   anniversaryInfo, compactPartner, dayText, hkDay, isOuting, memories, orderEvents, photoUrl, shortDate, smallPhoto, showDate, timeLeft,
   upcomingDates, type CalEvent,
@@ -16,7 +16,7 @@ export function Face({ person }: { person: Profile }) {
 
 /** One of us on the mood card: photo with the mood emoji, name, a few words and when. Tap your own to change it. */
 function MoodFace({ who, onMood }: { who: Person; onMood?: () => void }) {
-  const p = people[who], m = p.mood, label = m ? moodLabel(m.emoji) : '';
+  const p = people[who], m = today(p.mood), label = m ? moodLabel(m.emoji) : '';
   const face = (
     <>
       <span className="mood-photo" data-double={Array.from(p.initial).length > 1}><Face person={p} /></span>
