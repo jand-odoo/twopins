@@ -25,6 +25,11 @@
           var t = localStorage.getItem('two-pins.theme');
           var dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+          // The status bar follows theme-color, so match the app's theme, not the phone's.
+          document.querySelectorAll('meta[name=theme-color]').forEach(function (m) {
+            m.removeAttribute('media');
+            m.setAttribute('content', dark ? '#0e0e11' : '#f7f7f9');
+          });
         } catch (e) {}
       })();
     </script>
