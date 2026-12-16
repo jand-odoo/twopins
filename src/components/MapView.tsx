@@ -5,6 +5,7 @@ import { Initials, Photo, PlaceRow, savedText } from './bits';
 import { mapStyle } from '../map/style';
 import { money, people, statusNames, statusOf, type Note, type Place, type Status } from '../data/places';
 import { dayText, hkDay, memories, nextLinked, shortDate, type CalEvent } from '../data/days';
+import { distanceText, inHongKong, metresBetween, type Here } from '../data/location';
 
 /** Map of places we've been to (opened from Us · Our Hong Kong). */
 export interface VisitsMode { subtitle: (p: Place) => string; onPick: (p: Place) => void; onExit: () => void }
@@ -35,6 +36,9 @@ interface Props {
   onDelete: (p: Place) => Promise<void>;
   onEdit: (p: Place) => void;
   onDeleteNote: (n: Note) => void;
+  here: Here | null;
+  locating: boolean;
+  onLocate: () => Promise<Here | null>;
 }
 
 const MIN_ZOOM = 9.4, MAX_ZOOM = 17.3;
@@ -181,6 +185,25 @@ export function MapView(props: Props) {
       } else groups.push({ x: pt.x, y: pt.y, members: [p] });
     }
   }
+  const meDot = map && ready && props.here && inHongKong(props.here) ? map.project([props.here.lng, props.here.lat]) : null;
+  const away = (p: Place) => (props.here && p.lat != null ? metresBetween(props.here, { lat: p.lat, lng: p.lng! }) : null);
+  // With our position known, the list under the map runs nearest first.
+  const deck = props.here ? [...mapped(places)].sort((a, b) => away(a)! - away(b)!) : mapped(places);
+
+  /** Find me: fly to show us and the nearest few places. */
+  async function findMe() {
+    const h = await props.onLocate();
+    if (!h || !map) return;
+    if (!inHongKong(h)) return props.onToast('You’re outside Hong Kong, so there’s nothing nearby to show.');
+    // Show us with the places within ~2.5 km; if none are that close, just the nearest one.
+    const sorted = [...mapped(places)].map(p => ({ p, m: metresBetween(h, { lat: p.lat!, lng: p.lng! }) })).sort((a, b) => a.m - b.m);
+    const close = sorted.filter(x => x.m <= 2500).slice(0, 5);
+    const nearest = (close.length ? close : sorted.slice(0, 1)).map(x => x.p);
+    if (!nearest.length) return map.easeTo({ center: [h.lng, h.lat], zoom: 15, duration: 450 });
+    const lngs = [h.lng, ...nearest.map(p => p.lng!)], lats = [h.lat, ...nearest.map(p => p.lat!)];
+    map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: { top: 90, bottom: 90, left: 60, right: 60 }, maxZoom: 16, duration: 600 });
+  }
+
   function openGroup(g: Group) {
     if (g.members.length === 1) return props.visits ? props.visits.onPick(g.members[0]) : props.onOpen(g.members[0]);
     const before = map!.getZoom();
@@ -214,6 +237,9 @@ export function MapView(props: Props) {
       <div id="mapStage" ref={stageRef}>
         <div id="terrain" ref={terrainRef} aria-label="Hong Kong street map" />
         <div id="pins">
+          {meDot && (
+            <div className="me-dot" aria-label="You are here" role="img" style={{ transform: `translate(${meDot.x}px,${meDot.y}px) translate(-50%,-50%)` }}><span /></div>
+          )}
           {groups.map(g => {
             const p = g.members[0], many = g.members.length > 1;
             const style = { transform: `translate(${g.x}px,${g.y}px) translate(-50%,${selected ? '-100%' : '-50%'})` };
@@ -250,6 +276,11 @@ export function MapView(props: Props) {
           )}
         </div>
         <div className="magnify">
+          {!selected && (
+            <button type="button" id="findMe" aria-label="Show where I am and the nearest places" aria-pressed={!!props.here} disabled={props.locating} onClick={findMe}>
+              <Icon name="locate" />
+            </button>
+          )}
           <button type="button" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => map?.zoomIn()}><Icon name="plus" /></button>
           <button type="button" aria-label="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={() => map?.zoomOut()}><Icon name="minus" /></button>
         </div>
@@ -260,10 +291,10 @@ export function MapView(props: Props) {
       {!selected && (
         <div id="mapDeck" aria-label="Places on this map">
           {mapped(places).length ? (
-            <div className="od-rail nearby">
-              {mapped(places).map(p => visits
+            <div className="od-rail nearby" key={props.here ? 'nearest' : 'all'}>
+              {deck.map(p => visits
                 ? <PlaceRow key={p.id} place={p} subtitle={visits.subtitle(p)} onOpen={() => visits.onPick(p)} />
-                : <PlaceRow key={p.id} place={p} subtitle={[p.area, money(p)].filter(Boolean).join(' · ')} onOpen={() => props.onOpen(p)} />)}
+                : <PlaceRow key={p.id} place={p} subtitle={[away(p) != null && inHongKong(props.here!) ? distanceText(away(p)!) : '', p.area, money(p)].filter(Boolean).join(' · ')} onOpen={() => props.onOpen(p)} />)}
             </div>
           ) : (
             <div className="map-empty"><b>{places.length ? 'No pins for these places' : 'No matching places'}</b><button className="choose" type="button" onClick={props.onClearFilters}>Clear filters</button></div>
@@ -339,7 +370,7 @@ export function MapView(props: Props) {
               </fieldset>
               <div className="od-row saved-by"><Initials place={selected} /><span>{savedText(selected)}</span></div>
               <h3>Location</h3>
-              <p>{selected.address || selected.area}{selected.approx ? ' · Approximate pin' : ''}</p>
+              <p>{selected.address || selected.area}{selected.approx ? ' · Approximate pin' : ''}{away(selected) != null && inHongKong(props.here!) ? ' · ' + distanceText(away(selected)!) + ' from you' : ''}</p>
               {(selected.priceNote || selected.validUntil) && (
                 <div className={'note' + (selected.deal ? ' dealnote' : '')}>
                   {selected.validUntil && <><strong>{selected.deal ? 'Offer' : 'Available'} until {untilText(selected.validUntil)}</strong><br /></>}

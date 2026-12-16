@@ -13,6 +13,7 @@ import { AnniversaryEditor, PrivacySheet, ProfileEditor, SettingsView, type Appe
 import { initialFilters, selectPlaces, type Filters, type Note, type Person, type Place } from './data/places';
 import { dayText, hkDay, memories, type CalEvent, type Memory, type Owner } from './data/days';
 import { api, ApiError, load } from './data/api';
+import { useLocation } from './data/location';
 
 type Tab = 'home' | 'map' | 'calendar' | 'us';
 const tabs: [Tab, IconName, string][] = [['home', 'grid', 'Places'], ['map', 'map', 'Map'], ['calendar', 'calendar', 'Calendar'], ['us', 'us', 'Us']];
@@ -56,6 +57,7 @@ export default function App() {
   const [toast, setToast] = useState('');
   const toastTimer = useRef<number>(undefined);
   const scrollMemo = useRef(0);
+  const geo = useLocation();
 
   const theme: 'light' | 'dark' = appearance === 'system' ? (systemDark ? 'dark' : 'light') : appearance;
   const shown = useMemo(() => selectPlaces(places, filters, query), [places, filters, query]);
@@ -253,6 +255,8 @@ export default function App() {
           }}
           onDeleteNote={note => attempt(() => setNotes(n => n.filter(x => x !== note)), () => setNotes(n => [...n, note]), () => api.removeNote(note.placeId, note.id!))}
           onEdit={p => setSheet({ kind: 'editPlace', place: p })}
+          here={geo.here} locating={geo.asking}
+          onLocate={() => geo.locate().catch(e => { announce(e.message); return null; })}
           onPlan={(p, existing) => planDate(p, existing)}
           onVisit={markVisited}
           onReadMemory={e => setSheet({ kind: 'read', entry: e })}
