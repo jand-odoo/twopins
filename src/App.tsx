@@ -5,6 +5,7 @@ import { MapView, type VisitsMode } from './components/MapView';
 import { FilterSheet, type FilterAnchor } from './components/FilterSheet';
 import { AddPlaceSheet } from './components/AddPlaceSheet';
 import { EditPlaceSheet } from './components/EditPlaceSheet';
+import { PullToRefresh } from './components/PullToRefresh';
 import { CalendarView } from './components/CalendarView';
 import { EventEditor } from './components/EventEditor';
 import { MemoryEditor, ReadMemory } from './components/MemorySheets';
@@ -281,6 +282,7 @@ export default function App() {
           </footer>
         )}
       </div>}
+      {status === 'ready' && <PullToRefresh onRefresh={refresh} disabled={!!sheet || !!selected} />}
       {toast && <div role="status" aria-live="polite" id="toast">{toast}</div>}
 
       {sheet?.kind === 'filters' && (
