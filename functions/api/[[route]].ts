@@ -36,6 +36,12 @@ const putSetting = (db: D1Database, key: string, value: string) =>
 export const onRequest: PagesFunction<Env> = async ({ request, env, params }) => {
   const path = ((params.route as string[] | undefined) ?? []).join('/');
   try {
+    // The one open route: Muse's free 30-second checker can't send a key. It only reveals when a check was
+    // asked for and when Muse last swept (who pressed it stays behind the key). Never cached.
+    if (path === 'muse/refresh' && request.method === 'GET') {
+      const { refresh_requested_at, last_swept_at } = await readRefresh(env.DB);
+      return reply({ refresh_requested_at, last_swept_at });
+    }
     if (path === 'muse' || path.startsWith('muse/')) {
       if (!(await museAllowed(request, env))) return fail(401, 'Missing or wrong service key');
       return await muse(request, env, path.slice(5));
@@ -58,8 +64,6 @@ async function muse(request: Request, env: Env, path: string): Promise<Response>
   const method = request.method;
   const url = new URL(request.url);
 
-  // GET /api/muse/refresh -> has anyone asked for a sweep? Polled every 30 s: one read, no side effects.
-  if (path === 'refresh' && method === 'GET') return reply(await readRefresh(db));
   // POST /api/muse/refresh/ack {swept_at} -> Muse finished a sweep (leaves the request timestamp alone).
   if (path === 'refresh/ack' && method === 'POST') {
     const body = await readJson(request);
