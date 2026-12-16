@@ -7,7 +7,7 @@ Design source: `design/prototype.html` (Open Design export) and brief: `design/b
 - Vite + React + TypeScript, `vite-plugin-pwa` (installable, offline cache)
 - Design CSS ported verbatim: `src/styles/design.css`; device shell: `src/styles/shell.css`
 - Map: MapLibre GL + OpenFreeMap vector tiles (no key), style in `src/map/style.ts`, lazy-loaded
-- Cloudflare Pages + Functions (project `twopins`), D1 (data and photos), Cloudflare Access (login wall)
+- Cloudflare Pages + Functions (project `twopins`), D1 (data), R2 (photo files, private bucket `twopins-photos`), Cloudflare Access (login wall)
 
 ## What's in the app
 - **Places**: cards, search, filters (area, budget, status, expiring soon, activity, mood, deals, liked), add a place, "ends soon" badge
@@ -53,7 +53,7 @@ Photos are resized on the phone, converted to WebP by the private Worker
 
 ## Data
 D1 database `twopins` (schema `migrations/`, seed `seed/seed.sql`: the 3 real places from the brief).
-Tables: `users`, `places`, `saves`, `hearts`, `comments`, `events` (calendar entries and memories), `photos`, `settings`.
+Tables: `users`, `places`, `saves`, `hearts`, `comments`, `events` (calendar entries and memories), `photos`, `settings`. Photo files are in R2 under their photo id; the `photos` table keeps who added each one.
 
 ## Muse API
 

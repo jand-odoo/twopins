@@ -12,6 +12,7 @@ export interface Env {
   DEV_EMAIL?: string;          // local only
   MUSE_API_KEY?: string;       // service key for Muse (/api/muse/*)
   IMAGER?: Fetcher;            // twopins-images Worker (WebP conversion)
+  PHOTOS: R2Bucket;            // private bucket with the photo files (key = photo id)
 }
 
 interface Jwk extends JsonWebKey { kid: string }

@@ -1,10 +1,11 @@
-// Photos live in D1 (base64). Every upload is shrunk and turned into WebP by the
-// twopins-images Worker (Cloudflare Images); if that fails, small JPEG/PNG/WebP
-// files are kept as they are.
+// Photo files live in the private R2 bucket (key = photo id); D1 keeps one row per
+// photo for ownership and links. Every upload is shrunk and turned into WebP by the
+// twopins-images Worker (Cloudflare Images); if that fails, JPEG/PNG/WebP files are
+// kept as they are.
 import type { Env } from './auth';
 
 export const MAX_UPLOAD = 15_000_000;      // what we accept in
-const MAX_STORED = 1_400_000;              // what fits in one D1 value once base64-encoded
+const MAX_STORED = 10_000_000;             // biggest file we keep
 const KEEP_AS_IS = ['image/jpeg', 'image/png', 'image/webp'];
 
 export type Saved = { id: string; mime: string; width: number | null; height: number | null; size: number };
@@ -23,12 +24,6 @@ export function sniff(b: Uint8Array): string | null {
     if (/^avi[fs]$/.test(brand)) return 'image/avif';
   }
   return null;
-}
-
-function base64(bytes: Uint8Array) {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(binary);
 }
 
 /** Shrink to at most `maxSide` px, convert to WebP, store. Returns the new photo or why it failed. */
@@ -53,10 +48,11 @@ export async function savePhoto(env: Env, bytes: Uint8Array, by: string, maxSide
     }
   }
   if (mime !== 'image/webp' && !KEEP_AS_IS.includes(mime)) return { status: 415, error: 'Could not convert this image; send a JPEG, PNG or WebP' };
-  if (out.length > MAX_STORED) return { status: 413, error: 'Image is too large to store; send one under 1.4 MB' };
+  if (out.length > MAX_STORED) return { status: 413, error: 'Image is too large to store; send one under 10 MB' };
 
   const id = 'photo-' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
-  await env.DB.prepare('INSERT INTO photos (id, mime, data, created_by) VALUES (?, ?, ?, ?)').bind(id, mime, base64(out), by).run();
+  await env.PHOTOS.put(id, out, { httpMetadata: { contentType: mime } });
+  await env.DB.prepare('INSERT INTO photos (id, mime, created_by) VALUES (?, ?, ?)').bind(id, mime, by).run();
   return { id, mime, width, height, size: out.length };
 }
 
@@ -75,6 +71,13 @@ export async function fetchImage(link: string): Promise<Uint8Array | Failed> {
   if (Number(res.headers.get('content-length') || 0) > MAX_UPLOAD) return { status: 413, error: 'Image must be under 15 MB' };
   const bytes = new Uint8Array(await res.arrayBuffer());
   return bytes.length > MAX_UPLOAD ? { status: 413, error: 'Image must be under 15 MB' } : bytes;
+}
+
+/** Remove a photo's file and its row. */
+export async function removePhoto(env: Env, id: string | null) {
+  if (!id) return;
+  await env.DB.prepare('DELETE FROM photos WHERE id = ?').bind(id).run();
+  await env.PHOTOS.delete(id);
 }
 
 export const photoPath = (id: string) => `/api/photos/${id}`;

@@ -8,6 +8,8 @@
     { "binding": "DB", "database_name": "twopins", "database_id": "82482fdc-5ee3-463a-8ea8-2cde00c10482", "migrations_dir": "migrations" }
   ],
   // Private Worker (workers/images) that converts uploaded photos to WebP with Cloudflare Images.
-  "services": [{ "binding": "IMAGER", "service": "twopins-images" }]
+  "services": [{ "binding": "IMAGER", "service": "twopins-images" }],
+  // Photos (covers, memories, profile pictures) as files in a private R2 bucket; served only through /api/photos/:id.
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "twopins-photos" }]
   // ACCESS_TEAM_DOMAIN and ACCESS_AUD are set as Pages environment variables once Access is set up.
 }

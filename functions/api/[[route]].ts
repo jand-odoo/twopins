@@ -5,7 +5,7 @@
 import { callerEmail, museAllowed, type Env } from '../_lib/auth';
 import { cleanPlace, describePlaces, insertPlace, PEOPLE, savedByList, slugify, STATUSES, updatePlace } from '../_lib/places';
 import { cleanEvent, hkToday, syncPlaceStatus } from '../_lib/events';
-import { fetchImage, photoIdOf, photoPath, savePhoto } from '../_lib/photos';
+import { fetchImage, photoIdOf, photoPath, removePhoto, savePhoto } from '../_lib/photos';
 
 interface User { key: string; email: string; display_name: string; initial: string; photo: string | null }
 
@@ -134,7 +134,7 @@ async function muse(request: Request, env: Env, path: string): Promise<Response>
     await db.prepare(`UPDATE places SET image_url = ?, image_w = ?, image_h = ?, image_alt = COALESCE(?, image_alt), updated_at = ${now} WHERE id = ?`)
       .bind(photoPath(saved.id), saved.width, saved.height, (alt as string | null) || null, id).run();
     const oldPhoto = photoIdOf(old?.image_url ?? null);
-    if (oldPhoto) await db.prepare('DELETE FROM photos WHERE id = ?').bind(oldPhoto).run();
+    await removePhoto(env, oldPhoto);
     return reply({ id, image: { url: photoPath(saved.id), type: saved.mime, width: saved.width, height: saved.height, bytes: saved.size } });
   }
 
@@ -201,10 +201,12 @@ async function app(request: Request, env: Env, path: string, me: User): Promise<
   }
   const photo = path.match(/^photos\/([\w-]+)$/);
   if (photo && method === 'GET') {
-    const row = await db.prepare('SELECT mime, data FROM photos WHERE id = ?').bind(photo[1]).first<{ mime: string; data: string }>();
-    if (!row) return fail(404, 'No such photo');
-    const bytes = Uint8Array.from(atob(row.data), c => c.charCodeAt(0));
-    return new Response(bytes, { headers: { 'content-type': row.mime, 'cache-control': 'private, max-age=31536000, immutable' } });
+    const file = await env.PHOTOS.get(photo[1]);
+    if (!file) return fail(404, 'No such photo');
+    return new Response(file.body, { headers: {
+      'content-type': file.httpMetadata?.contentType ?? 'application/octet-stream', 'content-length': String(file.size),
+      'cache-control': 'private, max-age=31536000, immutable', etag: file.httpEtag,
+    } });
   }
 
   // PATCH /api/users/:key -> edit a profile (name, initial, photo).
@@ -356,8 +358,8 @@ async function app(request: Request, env: Env, path: string, me: User): Promise<
   // Calendar entries and memories stay; they just lose the link to the place.
   if (method === 'DELETE' && !sub) {
     const cover = photoIdOf((await db.prepare('SELECT image_url FROM places WHERE id = ?').bind(placeId).first<{ image_url: string | null }>())?.image_url ?? null);
+    await removePhoto(env, cover);
     await db.batch([
-      db.prepare('DELETE FROM photos WHERE id = ?').bind(cover),
       db.prepare('DELETE FROM hearts WHERE place_id = ?').bind(placeId),
       db.prepare('DELETE FROM saves WHERE place_id = ?').bind(placeId),
       db.prepare('DELETE FROM comments WHERE place_id = ?').bind(placeId),
