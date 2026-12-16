@@ -17,6 +17,7 @@ import { api, ApiError, load } from './data/api';
 import { useLocation } from './data/location';
 import { animate, useBackStack } from './data/motion';
 import { EdgeBack } from './components/EdgeBack';
+import { Dock } from './components/Dock';
 
 type Tab = 'home' | 'map' | 'calendar' | 'us';
 const tabs: [Tab, IconName, string][] = [['home', 'grid', 'Places'], ['map', 'map', 'Map'], ['calendar', 'calendar', 'Calendar'], ['us', 'us', 'Us']];
@@ -296,13 +297,7 @@ export default function App() {
           onToast={announce} />
         {!selected && (
           <footer className="nav-zone">
-            <nav className="dock" aria-label="Main">
-              {tabs.map(([key, icon, label]) => (
-                <button key={key} type="button" className="tab" id={key} aria-current={tab === key ? 'page' : undefined} onClick={() => openTab(key)}>
-                  <Icon name={icon} /><span>{label}</span>
-                </button>
-              ))}
-            </nav>
+            <Dock tabs={tabs} current={tab} onPick={openTab} />
           </footer>
         )}
       </div>}
