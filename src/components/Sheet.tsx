@@ -3,7 +3,8 @@ import { Icon } from './Icon';
 import { rubber } from '../data/motion';
 
 // Bottom sheet from the prototype (.shade / .sheet). Swipe it down to close, like iOS.
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+// The title bar stays put while it scrolls; an optional footer (main actions) stays pinned to the bottom.
+export function Sheet({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
   const shadeRef = useRef<HTMLDivElement>(null);
@@ -74,12 +75,13 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   return (
     <div className="shade" ref={shadeRef} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <section className="sheet" ref={sheetRef} role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
-        <span className="sheet-grab" aria-hidden="true" />
         <div className="od-row sheet-top">
+          <span className="sheet-grab" aria-hidden="true" />
           <h2 id="sheetTitle">{title}</h2>
           <button ref={closeRef} type="button" className="round od-fixed" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
         </div>
         <div className="od-stack sheet-body">{children}</div>
+        {footer && <div className="sheet-foot">{footer}</div>}
       </section>
     </div>
   );

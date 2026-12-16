@@ -267,3 +267,12 @@ html[data-motion=tab]::view-transition-new(dock) { animation: none; }
   box-shadow: 0 12px 30px #2411282a, 0 3px 8px #2411281a; scale: 1.02;
 }
 #agendaList .schedule-row.dropping { transition: transform .2s var(--ease-out), box-shadow .2s ease, scale .2s ease; box-shadow: none; scale: 1; }
+
+/* Sheets: the title bar sticks while the body scrolls; a footer (main actions) is pinned at the bottom. */
+.sheet-top { position: sticky; top: -20px; z-index: 3; margin: -20px calc(-1 * var(--space)) 8px; padding: 20px var(--space) 8px; background: var(--surface); }
+.sheet-foot {
+  position: sticky; bottom: calc(-1 * (var(--phone-safe-bottom) + 8px)); z-index: 3;
+  margin: 4px calc(-1 * var(--space)) calc(-1 * (var(--phone-safe-bottom) + 8px));
+  padding: 12px var(--space) calc(var(--phone-safe-bottom) + 8px);
+  background: var(--surface); box-shadow: 0 -1px 0 var(--line), 0 -10px 20px -12px #1010181a;
+}

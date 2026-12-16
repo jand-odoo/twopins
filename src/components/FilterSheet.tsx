@@ -33,7 +33,12 @@ export function FilterSheet({ anchor, places, filters, query, onApply, onClose }
   const title = anchor === 'refine' ? 'Filters' : anchor === 'area' ? 'Choose an area' : 'Set a budget';
 
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={onClose} footer={
+      <div className="od-row">
+        <button type="button" className="action secondary" onClick={() => { const init = initialFilters(); setDraft(d => ({ ...d, ...Object.fromEntries(keys.map(k => [k, init[k]])) })); }}>Reset</button>
+        <button type="button" className="action primary od-fill" onClick={() => onApply(draft)}>Show {n} {n === 1 ? 'place' : 'places'}</button>
+      </div>
+    }>
       {keys.map(k => (
         <fieldset className="group" key={k}>
           <legend>{opts[k][0]}</legend>
@@ -44,10 +49,6 @@ export function FilterSheet({ anchor, places, filters, query, onApply, onClose }
           </div>
         </fieldset>
       ))}
-      <div className="od-row">
-        <button type="button" className="action secondary" onClick={() => { const init = initialFilters(); setDraft(d => ({ ...d, ...Object.fromEntries(keys.map(k => [k, init[k]])) })); }}>Reset</button>
-        <button type="button" className="action primary od-fill" onClick={() => onApply(draft)}>Show {n} {n === 1 ? 'place' : 'places'}</button>
-      </div>
     </Sheet>
   );
 }
