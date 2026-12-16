@@ -5,8 +5,22 @@ import { flushSync } from 'react-dom';
 
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** A CSS cubic-bezier() as a function of time (0 to 1), for motion run from script. */
+function bezier(x1: number, y1: number, x2: number, y2: number) {
+  const at = (p1: number, p2: number, t: number) => ((1 + 3 * p1 - 3 * p2) * t + 3 * p2 - 6 * p1) * t * t + 3 * p1 * t;
+  return (x: number) => {
+    if (x <= 0 || x >= 1) return x <= 0 ? 0 : 1;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 20; i++) { const t = (lo + hi) / 2; if (at(x1, x2, t) < x) lo = t; else hi = t; }
+    return at(y1, y2, (lo + hi) / 2);
+  };
+}
+
+const OUT = [.2, .9, .22, 1] as const, IN = [.4, 0, 1, 1] as const;
 /** The app's two motion curves (also --ease-out / --ease-in in shell.css) and how long a panel takes to slide. */
-export const EASE_OUT = 'cubic-bezier(.2,.9,.22,1)', EASE_IN = 'cubic-bezier(.4,0,1,1)', SLIDE_MS = 420;
+export const EASE_OUT = `cubic-bezier(${OUT})`, EASE_IN = `cubic-bezier(${IN})`, SLIDE_MS = 420;
+/** EASE_OUT for the map camera, so it glides in step with a panel. */
+export const easeOut = bezier(...OUT);
 
 /**
  * Apply a state change with a short animated transition (View Transitions),

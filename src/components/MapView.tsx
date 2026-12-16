@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { dragSheet, EASE_OUT, nearest, project, SLIDE_MS } from '../data/motion';
+import { dragSheet, EASE_OUT, easeOut, nearest, project, SLIDE_MS } from '../data/motion';
 import type { Map as MapLibre } from 'maplibre-gl';
 import { Icon } from './Icon';
 import { Initials, Photo, PlaceRow, savedText } from './bits';
@@ -77,7 +77,7 @@ export function MapView(props: Props) {
   const [atMax, setAtMax] = useState(false);
   const [tray, setTrayState] = useState(1);
   const [trayMax, setTrayMax] = useState(600);
-  const [deckH, setDeckH] = useState(0);       // camera's bottom padding in the overview (deck height, capped)
+  const deckPad = useRef(0);                   // overview camera's bottom padding: the list card's height, up to its middle stop
   const [deckMax, setDeckMax] = useState(600);
   const [deckStop, setDeckStop] = useState(0);
   const deckStopRef = useRef(0);
@@ -179,27 +179,35 @@ export function MapView(props: Props) {
     if (!list.length) return;
     const duration = animate ? 450 : 0;
     if (list.length === 1) {
-      map.easeTo({ center: [list[0].lng!, list[0].lat!], zoom: PLACE_ZOOM, duration, padding: pad(live.current.selected ? pxRef.current : deckH) });
+      map.easeTo({ center: [list[0].lng!, list[0].lat!], zoom: PLACE_ZOOM, duration, padding: pad(live.current.selected ? pxRef.current : deckPad.current) });
       return;
     }
     const lngs = list.map(p => p.lng!), lats = list.map(p => p.lat!);
     map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]],
       { padding: { top: 30, bottom: 30, left: 58, right: 58 }, maxZoom: 16.7, duration });
-  }, [places, deckH]);
+  }, [places]);
+  /** Overview: keep the places centred above the list card, gliding along with it or at once.
+   *  Unchanged padding is left alone, so a camera move already under way isn't cut short. */
+  function padForDeck(bottom: number, glide = false) {
+    deckPad.current = bottom;
+    const map = mapRef.current, want = pad(bottom), now = map?.getPadding();
+    if (!map || (now?.top === want.top && now.bottom === want.bottom)) return;
+    if (glide) map.easeTo({ padding: want, duration: SLIDE_MS, easing: easeOut });
+    else map.setPadding(want);
+  }
 
   // Overview: fit the matching places whenever the map opens or filters change.
   const placeKey = places.map(p => p.id).join(',');
   const fitOverview = useEffectEvent(() => {
     const map = mapRef.current;
     if (!visible || selected || !map) return;
-    map.setPadding(pad(deckH));
+    map.setPadding(pad(deckPad.current));
     if (savedView.current) {
       map.jumpTo(savedView.current);
       savedView.current = null;
     } else fitTo(places, false);
   });
   useEffect(() => { fitOverview(); }, [visible, placeKey, ready, hasSelection]);
-  useEffect(() => { if (!hasSelection && mapRef.current) mapRef.current.setPadding(pad(deckH)); }, [deckH, hasSelection]);
 
   // --- The list under the overview map is a card you slide up (peek, half, full), like the calendar's day panel.
   function deckStops(): [number, number, number] {
@@ -239,9 +247,7 @@ export function MapView(props: Props) {
     setDeckStop(n); setDeckMax(s[2]);
     placeDeck(s[n], true);
     if (n !== 2) deckListRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-    const padBottom = Math.min(s[n], s[1]);
-    setDeckH(padBottom);
-    if (live.current.visible && mapRef.current) mapRef.current.easeTo({ padding: pad(padBottom), duration: SLIDE_MS });
+    padForDeck(Math.min(s[n], s[1]), live.current.visible);
   }
   // Back from a place, a new filter, or a resize: put the card back on its stop.
   useLayoutEffect(() => {
@@ -250,7 +256,7 @@ export function MapView(props: Props) {
       const s = deckStops();
       setDeckMax(s[2]);
       placeDeck(s[deckStopRef.current], false);
-      setDeckH(Math.min(s[deckStopRef.current], s[1]));
+      padForDeck(Math.min(s[deckStopRef.current], s[1]));
     };
     fit();
     const ro = new ResizeObserver(fit);
@@ -289,7 +295,7 @@ export function MapView(props: Props) {
     setTrayMax(s[2]);
     placeTray(s[n], true);
     if (n !== 2) infoRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-    if (moveCamera && mapRef.current && live.current.selected?.lat != null) mapRef.current.easeTo({ padding: pad(s[n]), duration: SLIDE_MS });
+    if (moveCamera && mapRef.current && live.current.selected?.lat != null) mapRef.current.easeTo({ padding: pad(s[n]), duration: SLIDE_MS, easing: easeOut });
   }
 
   // Opening a place: tray slides up from the bottom while the camera flies to the place.
