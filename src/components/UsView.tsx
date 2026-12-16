@@ -29,7 +29,7 @@ function MoodFace({ who, onMood }: { who: Person; onMood?: () => void }) {
         ? <button type="button" className="mood-face" aria-label={m ? `Your mood: ${label}. Change it` : 'Set your mood'} onClick={onMood}>{face}</button>
         : <span className="mood-face" role="img" aria-label={m ? `${p.name}’s mood: ${label}` : p.name}>{face}</span>}
       <b className="mood-name od-truncate">{onMood ? 'You' : p.name}</b>
-      <span className="mood-note od-clamp-2">{m ? m.note || label : onMood ? 'How are you feeling?' : 'No mood yet'}</span>
+      {(m || onMood) && <span className="mood-note od-clamp-2">{m ? m.note || label : 'How are you feeling?'}</span>}
       {m && <span className="mood-ago">{since(m.at)}</span>}
     </div>
   );
