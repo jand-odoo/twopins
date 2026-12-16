@@ -1,10 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { smallPhoto } from '../data/days';
-import { reducedMotion } from '../data/motion';
+import { EASE_OUT as EASE, reducedMotion } from '../data/motion';
 import type { Place } from '../data/places';
-
-const EASE = 'cubic-bezier(.2,.8,.2,1)';
 
 /**
  * Full-screen photo from the place panel. It grows out of the thumbnail (`thumb`),

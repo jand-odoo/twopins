@@ -37,22 +37,24 @@ async function call<T>(method: string, path: string, body?: unknown, timeout = 0
   // iOS sometimes leaves a request hanging forever after a restart or a network switch: give up after `timeout` ms.
   const stop = new AbortController();
   const timer = timeout ? setTimeout(() => stop.abort(), timeout) : 0;
-  const res = await fetch('/api/' + path, {
-    method, credentials: 'include', signal: stop.signal,
-    headers: raw ? { 'content-type': body.type } : body ? { 'content-type': 'application/json' } : undefined,
-    body: raw ? body : body ? JSON.stringify(body) : undefined,
-  });
-  const data = await res.json().catch(() => ({}));
-  clearTimeout(timer);
-  if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error || 'Request failed');
-  return data as T;
+  try {
+    const res = await fetch('/api/' + path, {
+      method, credentials: 'include', signal: stop.signal,
+      headers: raw ? { 'content-type': body.type } : body ? { 'content-type': 'application/json' } : undefined,
+      body: raw ? body : body ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error || 'Request failed');
+    return data as T;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const kindOf = (category: string): Kind =>
   ['restaurant', 'cafe', 'bar'].includes(category) ? 'Eat' : ['market', 'museum', 'viewpoint'].includes(category) ? 'See' : 'Do';
 
-export let meKey = 'jonathan';
-const who = (userKey: string): Person => (userKey === meKey ? 'me' : 'partner');
+const who = (userKey: string): Person => (userKey === people.me.key ? 'me' : 'partner');
 const keyOf = (p: Person) => people[p].key;
 const ownerOf = (k: string): Owner => (k === 'both' ? 'both' : who(k));
 const ownerKey = (o: Owner) => (o === 'both' ? 'both' : keyOf(o));
@@ -61,11 +63,10 @@ export interface Loaded { places: Place[]; notes: Note[]; events: CalEvent[]; an
 
 export async function load(): Promise<Loaded> {
   const b = await call<Bootstrap>('GET', 'bootstrap', undefined, 12_000);
-  meKey = b.me;
+  people.me.key = b.me;
+  people.partner.key = b.users.find(u => u.key !== b.me)?.key ?? 'partner';
   // Colours stay with each person on both phones: users come sorted by key, and the first one is green.
   document.documentElement.toggleAttribute('data-swap', !!b.users.length && b.users[0].key !== b.me);
-  people.partner.key = b.users.find(u => u.key !== b.me)?.key ?? 'partner';
-  people.me.key = b.me;
   for (const u of b.users) {
     const m = b.moods?.find(x => x.user_key === u.key);
     Object.assign(people[who(u.key)], { name: u.display_name, initial: u.initial, photo: u.photo, mood: m?.emoji ? { emoji: m.emoji, note: m.note ?? '', at: m.created_at } : null });
@@ -82,7 +83,7 @@ export async function load(): Promise<Loaded> {
       liked: hearts.includes('me'), partnerLiked: hearts.includes('partner'),
       image: r.image_url ? { src: r.image_url, width: r.image_w ?? 800, height: r.image_h ?? 600, alt: r.image_alt ?? r.name } : undefined,
       lat: r.lat ?? undefined, lng: r.lng ?? undefined, address: r.address ?? undefined, label: r.label ?? undefined,
-      approx: !!r.approx, zoom: 15.5,
+      approx: !!r.approx,
     };
   });
   const notes = b.comments.map((c): Note => ({ id: c.id, placeId: c.place_id, who: who(c.user_key), text: c.body, at: c.created_at }));

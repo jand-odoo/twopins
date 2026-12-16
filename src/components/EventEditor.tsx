@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Sheet } from './Sheet';
 import { Icon } from './Icon';
 import { DateRange, rangeText } from './DateRange';
@@ -23,7 +23,7 @@ interface Props {
   onClose: () => void;
 }
 
-// Add or edit a calendar entry: someone's busy time, or a date together (from the prototype's eventEditor).
+// Add or edit a calendar entry: someone's busy time, or a date together.
 export function EventEditor({ existing, mode, place, day, places, onSave, onDelete, onVisit, onClose }: Props) {
   const linked = existing?.place || place?.id || '';
   const dateMode = mode === 'both' || !!linked || existing?.datePlan === true;
@@ -46,7 +46,7 @@ export function EventEditor({ existing, mode, place, day, places, onSave, onDele
     addedVisit: existing?.addedVisit ?? false, memory: null,
   };
   const fingerprint = JSON.stringify(draft);
-  const initial = useMemo(() => fingerprint, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [initial] = useState(fingerprint);
   const unchanged = fingerprint === initial;
 
   const changed = () => { setError(null); setAskDelete(false); };

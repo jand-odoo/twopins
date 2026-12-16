@@ -1,5 +1,6 @@
-import type { Mood } from './moods';
 // App-side place model. Rows come from the API (src/data/api.ts).
+import type { Mood } from './moods';
+
 export type Person = 'me' | 'partner';
 export type Kind = 'Eat' | 'Do' | 'See';
 
@@ -30,7 +31,6 @@ export interface Place {
   lng?: number;
   address?: string;
   label?: string;
-  zoom?: number; // MapLibre zoom when focused
   approx?: boolean;
 }
 

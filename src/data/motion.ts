@@ -5,6 +5,9 @@ import { flushSync } from 'react-dom';
 
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** The app's two motion curves (also --ease-out / --ease-in in shell.css) and how long a panel takes to slide. */
+export const EASE_OUT = 'cubic-bezier(.2,.9,.22,1)', EASE_IN = 'cubic-bezier(.4,0,1,1)', SLIDE_MS = 420;
+
 /**
  * Apply a state change with a short animated transition (View Transitions),
  * e.g. a crossfade between tabs or a place panel sliding away.
@@ -80,7 +83,8 @@ export interface SheetDrag {
   ignore?: string;                      // selector: never start a drag here
 }
 
-/** Drag a bottom sheet by touch (anywhere unless it's fully open) or by mouse (grip only). Returns a cleanup. */
+/** Drag a bottom sheet by touch (anywhere unless it's fully open) or by mouse (grip only). Returns a cleanup.
+ *  The tap a drag ends with never counts as a tap on whatever is under the finger. */
 export function dragSheet(el: HTMLElement, cfg: SheetDrag): () => void {
   type D = { x: number; y: number; px: number; grip: boolean; mode: 0 | 1 | -1; trail: { y: number; t: number }[]; last: number };
   let d: D | null = null;
@@ -108,11 +112,14 @@ export function dragSheet(el: HTMLElement, cfg: SheetDrag): () => void {
     d.last = Math.max(0, px);
     cfg.move(d.last);
   };
+  const swallow = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
   const finish = (cancelled: boolean) => {
     const was = d;
     d = null;
     if (!was || was.mode !== 1) return;
     el.classList.remove('dragging');
+    el.addEventListener('click', swallow, { capture: true, once: true });
+    setTimeout(() => el.removeEventListener('click', swallow, { capture: true }), 80);
     if (cancelled) return cfg.cancel();
     const a = was.trail[0], b = was.trail[was.trail.length - 1];
     cfg.release(was.last, b.t > a.t ? -(b.y - a.y) / (b.t - a.t) : 0);

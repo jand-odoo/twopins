@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { dragSheet, nearest, project } from '../data/motion';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { dragSheet, EASE_OUT, nearest, project, SLIDE_MS } from '../data/motion';
 import type { Map as MapLibre } from 'maplibre-gl';
 import { Icon } from './Icon';
 import { Initials, Photo, PlaceRow, savedText } from './bits';
@@ -46,7 +46,7 @@ interface Props {
   warm: boolean;                      // create the map early, before it's first shown
 }
 
-const MIN_ZOOM = 9.4, MAX_ZOOM = 17.3;
+const MIN_ZOOM = 9.4, MAX_ZOOM = 17.3, PLACE_ZOOM = 15.5;
 const cap = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 const untilText = (iso: string) => {
   const days = Math.round((Date.parse(iso + 'T23:59:59+08:00') - Date.now()) / 86_400_000);
@@ -56,7 +56,6 @@ const untilText = (iso: string) => {
 const mapped = (list: Place[]) => list.filter(p => p.lat != null && p.lng != null);
 type Group = { x: number; y: number; members: Place[]; key: string };
 const pinTransform = (g: Group, selected: boolean) => `translate3d(${g.x}px,${g.y}px,0) translate(-50%,${selected ? '-100%' : '-50%'})`;
-const TRAY_MS = 420, TRAY_EASE = 'cubic-bezier(.2,.9,.22,1)';
 
 const steps: Status[] = ['idea', 'shortlisted', 'planned', 'done'];
 
@@ -86,7 +85,7 @@ export function MapView(props: Props) {
   const deckGripRef = useRef<HTMLDivElement>(null);
   const deckListRef = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState('');
-  const [askDelete, setAskDelete] = useState<string | null>(null); // id of the place awaiting confirmation
+  const [askDelete, setAskDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [noteToDelete, setNoteToDelete] = useState<number | null>(null);
   const [credits, setCredits] = useState(false);
@@ -98,6 +97,7 @@ export function MapView(props: Props) {
   const chips = !selected && !props.visits; // quick filter chips under the top bar
   const live = useRef({ places, selected, here: props.here, visible, chips });
   live.current = { places, selected, here: props.here, visible, chips };
+  const selectedId = selected?.id, hasSelection = !!selected, hasVisits = !!props.visits, hasHere = !!props.here;
 
   // Create the map when the atlas first shows, or a moment after the app loads so the
   // first place opens instantly. The atlas is only made invisible when away, so it keeps its size.
@@ -124,7 +124,6 @@ export function MapView(props: Props) {
       if (import.meta.env.DEV || location.search.includes('debug')) (window as unknown as { __map: MapLibre }).__map = map;
     });
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, props.warm, theme]);
 
   // Theme switch restyles the map.
@@ -143,7 +142,6 @@ export function MapView(props: Props) {
     const ro = new ResizeObserver(() => { mapRef.current?.resize(); layout(); });
     ro.observe(stage);
     return () => ro.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /** Pins follow the map in the same frame as the map itself: positions are written straight to the
@@ -181,18 +179,17 @@ export function MapView(props: Props) {
     if (!list.length) return;
     const duration = animate ? 450 : 0;
     if (list.length === 1) {
-      map.easeTo({ center: [list[0].lng!, list[0].lat!], zoom: list[0].zoom ?? 15, duration, padding: pad(live.current.selected ? pxRef.current : deckH) });
+      map.easeTo({ center: [list[0].lng!, list[0].lat!], zoom: PLACE_ZOOM, duration, padding: pad(live.current.selected ? pxRef.current : deckH) });
       return;
     }
     const lngs = list.map(p => p.lng!), lats = list.map(p => p.lat!);
     map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]],
       { padding: { top: 30, bottom: 30, left: 58, right: 58 }, maxZoom: 16.7, duration });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [places, deckH]);
 
   // Overview: fit the matching places whenever the map opens or filters change.
   const placeKey = places.map(p => p.id).join(',');
-  useEffect(() => {
+  const fitOverview = useEffectEvent(() => {
     const map = mapRef.current;
     if (!visible || selected || !map) return;
     map.setPadding(pad(deckH));
@@ -200,9 +197,9 @@ export function MapView(props: Props) {
       map.jumpTo(savedView.current);
       savedView.current = null;
     } else fitTo(places, false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, placeKey, ready, !!selected]);
-  useEffect(() => { if (!selected && mapRef.current) mapRef.current.setPadding(pad(deckH)); }, [deckH]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => { fitOverview(); }, [visible, placeKey, ready, hasSelection]);
+  useEffect(() => { if (!hasSelection && mapRef.current) mapRef.current.setPadding(pad(deckH)); }, [deckH, hasSelection]);
 
   // --- The list under the overview map is a card you slide up (peek, half, full), like the calendar's day panel.
   function deckStops(): [number, number, number] {
@@ -218,19 +215,23 @@ export function MapView(props: Props) {
     const half = Math.max(peek, Math.min(top, Math.round(full * 0.52), content));
     return [peek, half, Math.max(half, Math.min(top, content))];
   }
-  function placeDeck(px: number, animate: boolean) {
-    deckPx.current = px;
-    const deck = deckRef.current, stage = stageRef.current;
-    const max = deckStops()[2];
-    if (deck) {
-      deck.style.transition = animate ? `transform ${TRAY_MS}ms ${TRAY_EASE}` : 'none';
-      deck.style.transform = `translate3d(0,${Math.max(0, max - px)}px,0)`;
+  /** Show a bottom panel `px` tall (of `max`), written straight to the elements so dragging never
+   *  re-renders React. The map's buttons ride up with it. */
+  function slidePanel(el: HTMLElement | null, px: number, max: number, animate: boolean) {
+    const stage = stageRef.current;
+    if (el) {
+      el.style.transition = animate ? `transform ${SLIDE_MS}ms ${EASE_OUT}` : 'none';
+      el.style.transform = `translate3d(0,${Math.max(0, max - px)}px,0)`;
     }
     if (stage) {
       stage.style.setProperty('--map-bottom', Math.min(px, max) + 'px');
-      stage.style.setProperty('--map-motion', animate ? TRAY_MS + 'ms' : '0ms');
+      stage.style.setProperty('--map-motion', animate ? SLIDE_MS + 'ms' : '0ms');
       stage.classList.toggle('cramped', (atlasRef.current?.clientHeight ?? 800) - px < 230);
     }
+  }
+  function placeDeck(px: number, animate: boolean) {
+    deckPx.current = px;
+    slidePanel(deckRef.current, px, deckStops()[2], animate);
   }
   function goDeck(n: number) {
     const s = deckStops();
@@ -240,11 +241,11 @@ export function MapView(props: Props) {
     if (n !== 2) deckListRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     const padBottom = Math.min(s[n], s[1]);
     setDeckH(padBottom);
-    if (live.current.visible && mapRef.current) mapRef.current.easeTo({ padding: pad(padBottom), duration: TRAY_MS });
+    if (live.current.visible && mapRef.current) mapRef.current.easeTo({ padding: pad(padBottom), duration: SLIDE_MS });
   }
   // Back from a place, a new filter, or a resize: put the card back on its stop.
   useLayoutEffect(() => {
-    if (selected || !deckRef.current) return;
+    if (hasSelection || !deckRef.current) return;
     const fit = () => {
       const s = deckStops();
       setDeckMax(s[2]);
@@ -255,11 +256,10 @@ export function MapView(props: Props) {
     const ro = new ResizeObserver(fit);
     if (atlasRef.current) ro.observe(atlasRef.current);
     return () => ro.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, placeKey, !!props.visits, !!props.here]);
+  }, [hasSelection, placeKey, hasVisits, hasHere]);
   useEffect(() => {
     const el = deckRef.current;
-    if (!el || selected) return;
+    if (!el || hasSelection) return;
     return dragSheet(el, {
       grip: '#deckGrip', list: () => deckListRef.current, open: () => deckStopRef.current === 2,
       current: () => deckPx.current, stops: deckStops,
@@ -267,10 +267,9 @@ export function MapView(props: Props) {
       release: (px, v) => { const s = deckStops(); goDeck(nearest(s, project(Math.min(px, s[2]), v))); },
       cancel: () => goDeck(deckStopRef.current),
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected]);
+  }, [hasSelection]);
 
-  // Tray stops, as in the prototype: peek, half, nearly full.
+  // Tray stops: peek, half, nearly full.
   function stops(): [number, number, number] {
     const full = atlasRef.current?.clientHeight ?? 800;
     const safe = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--phone-safe-bottom')) || 20;
@@ -278,21 +277,9 @@ export function MapView(props: Props) {
     const large = Math.max(tiny, full - Math.min(158, full * 0.25));
     return [tiny, Math.min(large - 20, Math.max(tiny + 92, Math.min(360, full * 0.49))), large];
   }
-  /** Put the tray at a height: straight to the elements, so dragging never re-renders React. */
   function placeTray(px: number, animate: boolean) {
     pxRef.current = px;
-    const detail = detailRef.current, stage = stageRef.current;
-    const max = stops()[2];
-    const motion = animate ? `transform ${TRAY_MS}ms ${TRAY_EASE}` : 'none';
-    if (detail) {
-      detail.style.transition = motion;
-      detail.style.transform = `translate3d(0,${Math.max(0, max - px)}px,0)`;
-    }
-    if (stage) {
-      stage.style.setProperty('--map-bottom', Math.min(px, max) + 'px');
-      stage.style.setProperty('--map-motion', animate ? TRAY_MS + 'ms' : '0ms');
-      stage.classList.toggle('cramped', (atlasRef.current?.clientHeight ?? 800) - px < 230);
-    }
+    slidePanel(detailRef.current, px, stops()[2], animate);
   }
   /** Snap to a stop, gliding the camera so the place stays centred above the tray. */
   function goTray(n: number, moveCamera = true) {
@@ -302,11 +289,13 @@ export function MapView(props: Props) {
     setTrayMax(s[2]);
     placeTray(s[n], true);
     if (n !== 2) infoRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-    if (moveCamera && mapRef.current && selected?.lat != null) mapRef.current.easeTo({ padding: pad(s[n]), duration: TRAY_MS });
+    if (moveCamera && mapRef.current && live.current.selected?.lat != null) mapRef.current.easeTo({ padding: pad(s[n]), duration: SLIDE_MS });
   }
 
   // Opening a place: tray slides up from the bottom while the camera flies to the place.
-  useLayoutEffect(() => {
+  // A new place starts clean: no half-typed note or delete question left from the last one.
+  const opened = useEffectEvent(() => {
+    setNote(''); setAskDelete(false); setNoteToDelete(null);
     if (!selected) { trayRef.current = 1; return; }
     const map = mapRef.current;
     if (map && !savedView.current && props.overview) {
@@ -321,22 +310,26 @@ export function MapView(props: Props) {
     placeTray(0, false);
     detailRef.current?.getBoundingClientRect(); // commit the start position before animating
     placeTray(s[1], true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id]);
+  });
+  useLayoutEffect(() => { opened(); }, [selectedId]);
   // …and the camera flies there (again once the map has loaded, if it wasn't yet).
-  useEffect(() => {
-    if (selected?.lat != null) fitTo([selected]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id, ready]);
+  const flyToSelected = useEffectEvent(() => { if (selected?.lat != null) fitTo([selected]); });
+  useEffect(() => { flyToSelected(); }, [selectedId, ready]);
 
   // Window or safe-area changes: keep the tray on its stop.
   useEffect(() => {
-    if (!selected || !atlasRef.current) return;
+    if (!hasSelection || !atlasRef.current) return;
     const ro = new ResizeObserver(() => { const s = stops(); setTrayMax(s[2]); placeTray(s[trayRef.current], false); });
     ro.observe(atlasRef.current);
     return () => ro.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id]);
+  }, [hasSelection]);
+
+  // "Delete" on a note goes back to ✕ if it isn't tapped soon.
+  useEffect(() => {
+    if (noteToDelete == null) return;
+    const t = setTimeout(() => setNoteToDelete(null), 3000);
+    return () => clearTimeout(t);
+  }, [noteToDelete]);
 
   const liveClose = useRef(props.onClosePlace);
   liveClose.current = props.onClosePlace;
@@ -356,14 +349,16 @@ export function MapView(props: Props) {
       },
       cancel: () => goTray(trayRef.current, false),
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id]);
+  }, [selectedId]);
 
   const map = mapRef.current;
-  const showMe = !!(map && ready && props.here && inHongKong(props.here));
-  const away = (p: Place) => (props.here && p.lat != null ? metresBetween(props.here, { lat: p.lat, lng: p.lng! }) : null);
+  const pinned = mapped(places);
+  const here = props.here && inHongKong(props.here) ? props.here : null;   // only shown when we're in Hong Kong
+  const showMe = !!(map && ready && here);
+  const away = (p: Place) => (here && p.lat != null ? metresBetween(here, { lat: p.lat, lng: p.lng! }) : null);
   // With our position known, the list under the map runs nearest first.
-  const deck = props.here ? [...mapped(places)].sort((a, b) => away(a)! - away(b)!) : mapped(places);
+  const deck = pinned.map(p => ({ p, m: away(p) }));
+  if (here) deck.sort((a, b) => a.m! - b.m!);
 
   /** Find me: fly to show us and the nearest few places. */
   async function findMe() {
@@ -371,7 +366,7 @@ export function MapView(props: Props) {
     if (!h || !map) return;
     if (!inHongKong(h)) return props.onToast('You’re outside Hong Kong, so there’s nothing nearby to show.');
     // Show us with the places within ~2.5 km; if none are that close, just the nearest one.
-    const sorted = [...mapped(places)].map(p => ({ p, m: metresBetween(h, { lat: p.lat!, lng: p.lng! }) })).sort((a, b) => a.m - b.m);
+    const sorted = pinned.map(p => ({ p, m: metresBetween(h, { lat: p.lat!, lng: p.lng! }) })).sort((a, b) => a.m - b.m);
     const close = sorted.filter(x => x.m <= 2500).slice(0, 5);
     const nearest = (close.length ? close : sorted.slice(0, 1)).map(x => x.p);
     if (!nearest.length) return map.easeTo({ center: [h.lng, h.lat], zoom: 15, duration: 450 });
@@ -387,7 +382,6 @@ export function MapView(props: Props) {
     map!.easeTo({ ...cam, zoom: cap(Math.max(before + 1, cam?.zoom ?? before + 1), MIN_ZOOM, MAX_ZOOM), duration: 380 });
   }
 
-  const focused = !!selected;
   const unmapped = selected && selected.lat == null;
   const both = selected && selected.liked && selected.partnerLiked;
   const f = props.filters, activeCount = activeFilters(f);
@@ -395,7 +389,13 @@ export function MapView(props: Props) {
   // The date this place is planned for (the one we came from, else the next one), and our latest memory there.
   const planned = selected ? props.events.find(e => e.id === props.activeDate && e.place === selected.id && !e.memory) ?? nextLinked(props.events, selected.id) ?? null : null;
   const lastVisit = selected ? memories(props.events).find(e => e.place === selected.id) : undefined;
+  const stage = selected ? steps.indexOf(statusOf(selected)) : -1;
   const visits = props.visits;
+
+  function like(p: Place) {
+    props.onLike(p);
+    if (!p.liked && p.partnerLiked) props.onToast('You both love this place');
+  }
 
   function post() {
     if (!selected) return;
@@ -409,7 +409,7 @@ export function MapView(props: Props) {
 
   return (
     <section id="atlas" ref={atlasRef} aria-label="Hong Kong map" aria-hidden={!visible} inert={!visible}
-      className={[focused && 'focused', unmapped && 'no-location', !visible && 'away'].filter(Boolean).join(' ')}>
+      className={[unmapped && 'no-location', !visible && 'away'].filter(Boolean).join(' ')}>
       <div id="mapStage" ref={stageRef}>
         <div id="terrain" ref={terrainRef} aria-label="Hong Kong street map" />
         <div id="pins">
@@ -439,7 +439,7 @@ export function MapView(props: Props) {
           ) : (
             <button className="area-focus" id="centerMap" type="button" aria-label={visits ? 'Recenter on all visits' : 'Fit all matching places'} onClick={() => fitTo(places)}>
               {visits ? <><Icon name="heart" /><span className="od-truncate">Our Hong Kong</span></>
-                : <><Icon name="focus" /><span>{mapped(places).length} {mapped(places).length === 1 ? 'place' : 'places'}</span></>}
+                : <><Icon name="focus" /><span>{pinned.length} {pinned.length === 1 ? 'place' : 'places'}</span></>}
             </button>
           )}
           {selected ? (
@@ -484,14 +484,14 @@ export function MapView(props: Props) {
             <button type="button" className="deck-handle" aria-label={deckStop === 2 ? 'Lower the list' : 'Show more places'}
               onClick={() => goDeck(deckStop === 2 ? 0 : deckStop + 1)}><span className="grip-line" /></button>
             <div className="deck-title od-row">
-              <b>{visits ? 'Places we’ve been' : mapped(places).length === 1 ? '1 place' : mapped(places).length + ' places'}</b>
-              <span className="hint od-fill">{props.here && !visits && mapped(places).length > 1 ? 'Nearest first' : ''}</span>
+              <b>{visits ? 'Places we’ve been' : pinned.length === 1 ? '1 place' : pinned.length + ' places'}</b>
+              <span className="hint od-fill">{here && !visits && pinned.length > 1 ? 'Nearest first' : ''}</span>
             </div>
           </div>
           <div className="od-scroll" id="deckList" ref={deckListRef}>
-            {mapped(places).length ? deck.map(p => visits
+            {deck.length ? deck.map(({ p, m }) => visits
               ? <PlaceRow key={p.id} place={p} subtitle={visits.subtitle(p)} onOpen={() => visits.onPick(p)} />
-              : <PlaceRow key={p.id} place={p} subtitle={[away(p) != null && inHongKong(props.here!) ? distanceText(away(p)!) : '', p.area, money(p)].filter(Boolean).join(' · ')} onOpen={() => props.onOpen(p)} />)
+              : <PlaceRow key={p.id} place={p} subtitle={[m != null ? distanceText(m) : '', p.area, money(p)].filter(Boolean).join(' · ')} onOpen={() => props.onOpen(p)} />)
               : <div className="map-empty"><b>{places.length ? 'No pins for these places' : 'No matching places'}</b><button className="choose" type="button" onClick={props.onClearFilters}>Clear filters</button></div>}
           </div>
         </div>
@@ -539,20 +539,17 @@ export function MapView(props: Props) {
               <fieldset className="group">
                 <legend>{statusOf(selected) === 'expired' ? 'Status · offer ended' : 'Status'}</legend>
                 <div className="status-steps">
-                  {steps.map((s, i) => {
-                    const now = steps.indexOf(statusOf(selected));
-                    return (
-                      <button key={s} type="button" className={i < now ? 'past' : i === now ? 'now' : ''} aria-pressed={i === now}
-                        onClick={() => { if (i !== now) props.onStatus(selected, s); }}>
-                        {i < now && <Icon name="tick" />}{s === 'shortlisted' ? 'Shortlist' : statusNames[s]}
-                      </button>
-                    );
-                  })}
+                  {steps.map((s, i) => (
+                    <button key={s} type="button" className={i < stage ? 'past' : i === stage ? 'now' : ''} aria-pressed={i === stage}
+                      onClick={() => { if (i !== stage) props.onStatus(selected, s); }}>
+                      {i < stage && <Icon name="tick" />}{s === 'shortlisted' ? 'Shortlist' : statusNames[s]}
+                    </button>
+                  ))}
                 </div>
               </fieldset>
               <div className="od-row saved-by"><Initials place={selected} /><span>{savedText(selected)}</span></div>
               <h3>Location</h3>
-              <p>{selected.address || selected.area}{selected.approx ? ' · Approximate pin' : ''}{away(selected) != null && inHongKong(props.here!) ? ' · ' + distanceText(away(selected)!) + ' from you' : ''}</p>
+              <p>{selected.address || selected.area}{selected.approx ? ' · Approximate pin' : ''}{away(selected) != null ? ' · ' + distanceText(away(selected)!) + ' from you' : ''}</p>
               {(selected.priceNote || selected.validUntil) && (
                 <div className={'note' + (selected.deal ? ' dealnote' : '')}>
                   {selected.validUntil && <><strong>{selected.deal ? 'Offer' : 'Available'} until {untilText(selected.validUntil)}</strong><br /></>}
@@ -580,19 +577,19 @@ export function MapView(props: Props) {
                   onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); post(); } }} />
                 <button type="button" id="post" className="primary round" aria-label="Save note" onClick={post}><Icon name="send" /></button>
               </label>
-              {askDelete !== selected.id ? (
+              {!askDelete ? (
                 <div className="od-row place-manage">
                   <button type="button" className="us-text" id="editPlace" onClick={() => props.onEdit(selected)}><Icon name="pen" />Edit details</button>
                   <span className="od-fill" />
-                  <button type="button" className="remove-date" id="deletePlace" onClick={() => setAskDelete(selected.id)}>Delete place</button>
+                  <button type="button" className="remove-date" id="deletePlace" onClick={() => setAskDelete(true)}>Delete place</button>
                 </div>
               ) : (
                 <div className="od-stack delete-check">
                   <p className="hint">Delete {selected.name} for both of you? Its hearts and notes go too. Dates and memories stay in Calendar and Us.</p>
                   <div className="od-row">
-                    <button type="button" className="action secondary od-fill" onClick={() => setAskDelete(null)}>Keep</button>
+                    <button type="button" className="action secondary od-fill" onClick={() => setAskDelete(false)}>Keep</button>
                     <button type="button" className="action remove-confirm od-fill" disabled={deleting}
-                      onClick={async () => { setDeleting(true); try { await props.onDelete(selected); setAskDelete(null); } finally { setDeleting(false); } }}>Delete</button>
+                      onClick={async () => { setDeleting(true); try { await props.onDelete(selected); setAskDelete(false); } finally { setDeleting(false); } }}>Delete</button>
                   </div>
                 </div>
               )}
@@ -602,9 +599,4 @@ export function MapView(props: Props) {
       )}
     </section>
   );
-
-  function like(p: Place) {
-    props.onLike(p);
-    if (!p.liked && p.partnerLiked) props.onToast('You both love this place');
-  }
 }

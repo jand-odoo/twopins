@@ -222,9 +222,10 @@ export function PrivacySheet({ onClose }: { onClose: () => void }) {
     <Sheet title="Privacy & storage" onClose={onClose}>
       <div className="od-stack privacy-copy">
         <div className="od-stack"><h3>Who can see Two Pins?</h3><p>Only the two of you. The site sits behind an email login that lets in just your two addresses; nobody else can open it or find it in search.</p></div>
-        <div className="od-stack"><h3>Where it’s kept</h3><p>Places, hearts, notes, dates, memories, photos and profiles are saved in your own private database, so they stay in sync between your phones.</p></div>
+        <div className="od-stack"><h3>Where it’s kept</h3><p>Places, hearts, notes, moods, dates, memories, photos and profiles are saved in your own private database, so they stay in sync between your phones.</p></div>
         <div className="od-stack"><h3>Muse</h3><p>Muse can add and update places using its own private key. It can’t see your calendar or memories.</p></div>
-        <div className="od-stack"><h3>On this phone</h3><p>Only the appearance setting (light, dark or system) is saved on this device.</p></div>
+        <div className="od-stack"><h3>Notifications</h3><p>When they’re on, alerts reach your phone through Apple’s push service, encrypted so only your phone can read them.</p></div>
+        <div className="od-stack"><h3>On this phone</h3><p>Your appearance setting, whether notifications are on, and the photos and map you’ve already seen are kept on this device so the app opens fast.</p></div>
       </div>
     </Sheet>
   );

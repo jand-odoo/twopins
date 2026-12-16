@@ -26,7 +26,6 @@ import { Dock } from './components/Dock';
 
 type Tab = 'home' | 'map' | 'calendar' | 'us';
 const tabs: [Tab, IconName, string][] = [['home', 'grid', 'Places'], ['map', 'map', 'Map'], ['calendar', 'calendar', 'Calendar'], ['us', 'us', 'Us']];
-const tabNames: Record<Tab, string> = { home: 'Places', map: 'Map', calendar: 'Calendar', us: 'Us' };
 
 type SheetState =
   | { kind: 'filters'; anchor: FilterAnchor }
@@ -113,13 +112,12 @@ export default function App() {
   // On a timeout we just stop quietly: the 3-hourly sweep will pick things up anyway.
   const [museBusy, setMuseBusy] = useState(false);
   const museRun = useRef(0);
-  const knownIds = useRef<string[]>([]);
   async function askMuse() {
     if (museBusy) return;
     const run = ++museRun.current;
     setMuseBusy(true);
     announce('Checking new reels…');
-    const before = new Set(knownIds.current);
+    const before = new Set(places.map(p => p.id));
     try {
       const asked = Date.parse((await api.askMuse()).refresh_requested_at ?? '');
       const until = Date.now() + 120_000;
@@ -141,7 +139,6 @@ export default function App() {
   useLive(refresh, status === 'ready');
   useAppUpdates();
   useEffect(() => { if (status === 'ready') resyncPush(); }, [status]);
-  knownIds.current = places.map(p => p.id);
   // Pick up the other person's changes when the app comes back to the front.
   useEffect(() => {
     const onShow = () => { if (document.visibilityState === 'visible') refresh(); };
@@ -199,12 +196,11 @@ export default function App() {
     return () => clearTimeout(t);
   }, [status, warm]);
   useEffect(() => {
-    if (!sheet && !viewing && (selectedId || settingsOpen)) {
-      const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (selectedId) closePlace(); else openSettings(false); } };
-      document.addEventListener('keydown', onKey);
-      return () => document.removeEventListener('keydown', onKey);
-    }
-  });
+    if (sheet || viewing || !(selectedId || settingsOpen)) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (selectedId) closePlace(); else openSettings(false); } };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [sheet, viewing, selectedId, settingsOpen]);
 
   const setArchived = (id: string, on: boolean) => attempt(
     () => setPlaces(list => list.map(x => (x.id === id ? { ...x, archived: on } : x))),
@@ -250,8 +246,8 @@ export default function App() {
   }
 
   // Visits map: places we've been to, from Us · Our Hong Kong.
-  const album = memories(events);
-  const visitedPlaces = [...new Set(album.map(e => byId(e.place)).filter((p): p is Place => !!p && p.lat != null))];
+  const album = useMemo(() => memories(events), [events]);
+  const visitedPlaces = useMemo(() => [...new Set(album.map(e => places.find(p => p.id === e.place)).filter((p): p is Place => !!p && p.lat != null))], [album, places]);
   const visits: VisitsMode | null = visitsMap ? {
     subtitle: p => { const n = album.filter(e => e.place === p.id); return (n.length === 1 ? dayText(n[0].start) : n.length + ' visits') + ' · ' + p.area; },
     onPick: p => { const latest = album.find(e => e.place === p.id); if (latest) setSheet({ kind: 'read', entry: latest }); },
@@ -259,7 +255,7 @@ export default function App() {
   } : null;
 
   const atlasVisible = tab === 'map' || !!selected;
-  const backLabel = tabNames[tab];
+  const backLabel = tabs.find(t => t[0] === tab)![2];
 
   return (
     <main className="phone-content">
@@ -269,7 +265,7 @@ export default function App() {
           <Icon name="pin" />
           <h2>Two Pins</h2>
           <p className="hint">{status.error}</p>
-          <button type="button" className="action secondary" onClick={() => { setStatus('loading'); status.error.includes('sign in') ? location.reload() : refresh(); }}>Try again</button>
+          <button type="button" className="action secondary" onClick={() => { setStatus('loading'); if (status.error.includes('sign in')) location.reload(); else refresh(); }}>Try again</button>
         </section>
       )}
       {status === 'ready' && <div inert={!!sheet} style={{ display: 'contents' }}>

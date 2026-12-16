@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Icon } from './Icon';
-import { rubber } from '../data/motion';
+import { EASE_OUT, rubber } from '../data/motion';
 
 // Bottom sheet from the prototype (.shade / .sheet). Swipe it down to close, like iOS.
 // The title bar stays put while it scrolls; an optional footer (main actions) stays pinned to the bottom.
@@ -23,7 +23,7 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
     if (!el || !shade) return;
     let d: { y: number; x: number; mode: 0 | 1 | -1; trail: { y: number; t: number }[]; dy: number } | null = null;
     const put = (dy: number, animate: boolean) => {
-      el.style.transition = animate ? 'transform .34s cubic-bezier(.2,.9,.22,1)' : 'none';
+      el.style.transition = animate ? `transform .34s ${EASE_OUT}` : 'none';
       el.style.transform = dy ? `translate3d(0,${dy}px,0)` : '';
       shade.style.transition = animate ? 'background-color .34s ease' : 'none';
       shade.style.backgroundColor = dy > 0 ? `rgba(9,9,19,${0.28 * Math.max(0, 1 - dy / el.offsetHeight)})` : '';

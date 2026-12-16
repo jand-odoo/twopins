@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { nearest, project, reducedMotion, rubber } from '../data/motion';
+import { dragSheet, EASE_IN, EASE_OUT, nearest, project, reducedMotion, rubber } from '../data/motion';
 import { Icon } from './Icon';
 import { Photo } from './bits';
 import { OwnerMark } from './EventEditor';
@@ -43,8 +43,6 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
   const [raised, setRaised] = useState(false);
   const [space, setSpace] = useState(240);
   const [max, setMax] = useState(560);
-  const dragging = useRef(false);
-  const dragged = useRef(false);   // a drag just ended: ignore the click that follows
   const raisedRef = useRef(raised);
   raisedRef.current = raised;
   const today = hkDay();
@@ -69,7 +67,7 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
     return () => cancelAnimationFrame(id);
   }, []);
   useEffect(() => {
-    const ro = new ResizeObserver(() => { if (!dragging.current) resize(); });
+    const ro = new ResizeObserver(() => { if (!agenda.current?.classList.contains('dragging')) resize(); });
     if (schedule.current) ro.observe(schedule.current);
     return () => ro.disconnect();
   }, [resize]);
@@ -158,79 +156,30 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
   }
 
   /** Snap the day panel up or down (animated by CSS). */
-  function settle(up: boolean) {
+  const settle = useCallback((up: boolean) => {
     const l = levels();
     setRaised(up); setSpace(l[+up]); setMax(l[1]);
-    const el = agenda.current;
-    if (el) { el.style.transform = `translate3d(0,${l[1] - l[+up]}px,0)`; }
+    if (agenda.current) agenda.current.style.transform = `translate3d(0,${l[1] - l[+up]}px,0)`;
     if (!up) list.current?.scrollTo({ top: 0, behavior: 'smooth' });
-  }
+  }, [levels]);
 
   // Drag the day panel: by its grip, by its list while it's lowered, or down from the top of the
   // raised list. Flicks count; it follows the finger without re-rendering the month.
   useEffect(() => {
     const el = agenda.current;
     if (!el) return;
-    let d: { y: number; x: number; base: number; grip: boolean; mode: 0 | 1 | -1; trail: { y: number; t: number }[]; px: number; l: [number, number] } | null = null;
-    const put = (px: number, l: [number, number]) => { el.style.transform = `translate3d(0,${l[1] - px}px,0)`; };
-    const begin = (x: number, y: number, t: number, target: HTMLElement) => {
-      const l = levels();
-      d = { x, y, base: l[+raisedRef.current], grip: !!target.closest('#agendaGrip'), mode: 0, trail: [{ y, t }], px: l[+raisedRef.current], l };
-    };
-    const follow = (x: number, y: number, t: number, e: Event) => {
-      if (!d || d.mode === -1) return;
-      const dy = y - d.y, dx = x - d.x, atTop = (list.current?.scrollTop ?? 0) <= 0;
-      if (d.mode === 0) {
-        if (raisedRef.current && atTop && dy > 0 && e.cancelable) e.preventDefault();
-        if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
-        if (Math.abs(dx) > Math.abs(dy) || !(d.grip || !raisedRef.current || (atTop && dy > 0))) { d.mode = -1; return; }
-        d.mode = 1; dragging.current = true;
-        el.classList.add('dragging');
-      }
-      if (e.cancelable) e.preventDefault();
-      d.trail.push({ y, t });
-      if (d.trail.length > 6) d.trail.shift();
-      let px = d.base - dy;
-      if (px > d.l[1]) px = d.l[1] + rubber(px - d.l[1]);
-      if (px < d.l[0]) px = d.l[0] + rubber(px - d.l[0]);
-      d.px = px;
-      put(px, d.l);
-    };
-    const finish = () => {
-      const was = d;
-      d = null;
-      if (!was || was.mode !== 1) return;
-      dragging.current = false; dragged.current = true;
-      setTimeout(() => { dragged.current = false; }, 80);
-      el.classList.remove('dragging');
-      const a = was.trail[0], b = was.trail[was.trail.length - 1];
-      const v = b.t > a.t ? -(b.y - a.y) / (b.t - a.t) : 0;
-      settle(nearest(was.l, project(was.px, v)) === 1);
-    };
-    const ts = (e: TouchEvent) => { if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY, e.timeStamp, e.target as HTMLElement); else d = null; };
-    const tm = (e: TouchEvent) => follow(e.touches[0].clientX, e.touches[0].clientY, e.timeStamp, e);
-    const pd = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse' || e.button !== 0 || !(e.target as HTMLElement).closest('#agendaGrip')) return;
-      begin(e.clientX, e.clientY, e.timeStamp, e.target as HTMLElement);
-      const mm = (m: PointerEvent) => follow(m.clientX, m.clientY, m.timeStamp, m);
-      const mu = () => { removeEventListener('pointermove', mm); removeEventListener('pointerup', mu); finish(); };
-      addEventListener('pointermove', mm);
-      addEventListener('pointerup', mu);
-    };
-    el.addEventListener('touchstart', ts, { passive: true });
-    el.addEventListener('touchmove', tm, { passive: false });
-    el.addEventListener('touchend', finish);
-    el.addEventListener('touchcancel', finish);
-    el.addEventListener('pointerdown', pd);
-    return () => {
-      el.removeEventListener('touchstart', ts);
-      el.removeEventListener('touchmove', tm);
-      el.removeEventListener('touchend', finish);
-      el.removeEventListener('touchcancel', finish);
-      el.removeEventListener('pointerdown', pd);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [levels]);
+    return dragSheet(el, {
+      grip: '#agendaGrip', list: () => list.current, open: () => raisedRef.current,
+      current: () => levels()[+raisedRef.current], stops: levels,
+      move: px => {
+        const [low, high] = levels();
+        if (px < low) px = low + rubber(px - low);
+        el.style.transform = `translate3d(0,${high - px}px,0)`;
+      },
+      release: (px, v) => settle(nearest(levels(), project(px, v)) === 1),
+      cancel: () => settle(raisedRef.current),
+    });
+  }, [levels, settle]);
 
   // Hold a plan for a moment, then drag it up or down to change the day's order.
   const reorderRef = useRef(onReorder);
@@ -342,16 +291,18 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
     if (!el || reducedMotion()) return choose(target);
     const width = el.offsetWidth;
     const out = el.animate([{ transform: `translateX(${fromX}px)`, opacity: 1 - Math.min(0.6, Math.abs(fromX) / width) }, { transform: `translateX(${-step * width * 0.35}px)`, opacity: 0 }],
-      { duration: 130, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+      { duration: 130, easing: EASE_IN, fill: 'forwards' });
     out.onfinish = () => {
       flushSync(() => choose(target));
       el.style.transform = '';
       out.cancel();
-      el.animate([{ transform: `translateX(${step * width * 0.35}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.2,.9,.22,1)' });
+      el.animate([{ transform: `translateX(${step * width * 0.35}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: EASE_OUT });
     };
   }
 
   // Swipe the month grid sideways to change month; it follows the finger.
+  const slide = useRef(slideMonth);
+  slide.current = slideMonth;
   useEffect(() => {
     const el = days.current;
     if (!el) return;
@@ -380,8 +331,8 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
       const a = was.trail[0], b = was.trail[was.trail.length - 1];
       const v = b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;
       el.style.opacity = '';
-      if (Math.abs(was.dx) > 64 || Math.abs(v) > 0.45) { el.style.transition = ''; slideMonth(was.dx < 0 ? 1 : -1, was.dx * 0.9); }
-      else { el.style.transition = 'transform .3s cubic-bezier(.2,.9,.22,1)'; el.style.transform = ''; }
+      if (Math.abs(was.dx) > 64 || Math.abs(v) > 0.45) { el.style.transition = ''; slide.current(was.dx < 0 ? 1 : -1, was.dx * 0.9); }
+      else { el.style.transition = `transform .3s ${EASE_OUT}`; el.style.transform = ''; }
     };
     el.addEventListener('touchstart', ts, { passive: true });
     el.addEventListener('touchmove', tm, { passive: false });
@@ -393,7 +344,7 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
       el.removeEventListener('touchend', te);
       el.removeEventListener('touchcancel', te);
     };
-  });
+  }, []);
 
   return (
     <section id="schedule" ref={schedule} aria-label="Shared calendar" style={{ '--agenda-space': space + 'px' } as CSSProperties}>
@@ -421,7 +372,7 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
       <section id="agenda" ref={agenda} aria-labelledby="dayTitle" data-raised={raised}
         style={{ height: max, transform: `translate3d(0,${max - space}px,0)`, transition: settled ? undefined : 'none' }}>
         <button id="agendaGrip" type="button" aria-expanded={raised} aria-controls="agendaList"
-          onClick={() => { if (!dragged.current) settle(!raised); }}
+          onClick={() => settle(!raised)}
           onKeyDown={e => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); settle(e.key === 'ArrowUp'); } }}>
           <span className="grip-line" />
           <span className="od-row day-intro">

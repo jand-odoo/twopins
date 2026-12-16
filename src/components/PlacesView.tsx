@@ -50,6 +50,7 @@ export function PlacesView(p: Props) {
   const stopEditing = () => setEditing(false);
   if (editing && (archivedView || !p.shown.length)) setEditing(false);
 
+  const hasPlaces = p.shown.length > 0;   // the grid (and so the hold gesture) only exists with places
   useEffect(() => {
     const el = grid.current;
     if (!el) return;
@@ -81,7 +82,7 @@ export function PlacesView(p: Props) {
       el.removeEventListener('click', click, true);
       el.removeEventListener('contextmenu', menu);
     };
-  }, [p.shown.length > 0]);
+  }, [hasPlaces]);
 
   useEffect(() => {
     if (!editing) return;

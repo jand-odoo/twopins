@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { Photo } from './bits';
 import { MemoryImage, Stars } from './MemorySheets';
@@ -255,24 +255,28 @@ function Milestones({ album, byId }: { album: CalEvent[]; byId: (id: string | nu
 function MiniMap({ places, theme }: { places: Place[]; theme: 'light' | 'dark' }) {
   const box = useRef<HTMLDivElement>(null);
   const key = places.map(p => p.id).join(',');
+  // Drawn again only when the set of places or the theme changes, not on every refresh.
+  const draw = useEffectEvent((maplibregl: typeof import('../map/loadMap').default, container: HTMLElement) => {
+    const lngs = places.map(p => p.lng!), lats = places.map(p => p.lat!);
+    const map = new maplibregl.Map({
+      container, style: mapStyle(theme), interactive: false, attributionControl: false,
+      bounds: [[Math.min(...lngs) - 0.004, Math.min(...lats) - 0.004], [Math.max(...lngs) + 0.004, Math.max(...lats) + 0.004]],
+      fitBoundsOptions: { padding: 34, maxZoom: 15 },
+    });
+    for (const p of places) {
+      const el = document.createElement('div');
+      el.className = 'visit-heart';
+      el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21S2 14.9 2 8.3C2 3 8.5 1 12 6.3 15.5 1 22 3 22 8.3 22 14.9 12 21 12 21Z"/></svg>';
+      new maplibregl.Marker({ element: el }).setLngLat([p.lng!, p.lat!]).addTo(map);
+    }
+    return map;
+  });
   useEffect(() => {
     let map: import('maplibre-gl').Map | null = null, cancelled = false;
     import('../map/loadMap').then(({ default: maplibregl }) => {
-      if (cancelled || !box.current) return;
-      const lngs = places.map(p => p.lng!), lats = places.map(p => p.lat!);
-      map = new maplibregl.Map({
-        container: box.current, style: mapStyle(theme), interactive: false, attributionControl: false,
-        bounds: [[Math.min(...lngs) - 0.004, Math.min(...lats) - 0.004], [Math.max(...lngs) + 0.004, Math.max(...lats) + 0.004]],
-        fitBoundsOptions: { padding: 34, maxZoom: 15 },
-      });
-      for (const p of places) {
-        const el = document.createElement('div');
-        el.className = 'visit-heart';
-        el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21S2 14.9 2 8.3C2 3 8.5 1 12 6.3 15.5 1 22 3 22 8.3 22 14.9 12 21 12 21Z"/></svg>';
-        new maplibregl.Marker({ element: el }).setLngLat([p.lng!, p.lat!]).addTo(map);
-      }
+      if (!cancelled && box.current) map = draw(maplibregl, box.current);
     });
     return () => { cancelled = true; map?.remove(); };
-  }, [key, theme]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, theme]);
   return <div id="albumCanvas" ref={box} aria-hidden="true" />;
 }

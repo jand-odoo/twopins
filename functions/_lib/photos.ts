@@ -3,16 +3,18 @@
 // twopins-images Worker (Cloudflare Images); if that fails, JPEG/PNG/WebP files are
 // kept as they are.
 import type { Env } from './auth';
+import { newId } from './common';
 
-export const MAX_UPLOAD = 15_000_000;      // what we accept in
-const MAX_STORED = 10_000_000;             // biggest file we keep
+const MAX_UPLOAD = 15_000_000;   // what we accept in
+const MAX_STORED = 10_000_000;   // biggest file we keep
+const MAX_SIDE = 1600;           // px, longest side of the stored photo
 const KEEP_AS_IS = ['image/jpeg', 'image/png', 'image/webp'];
 
 export type Saved = { id: string; mime: string; width: number | null; height: number | null; size: number };
 export type Failed = { status: number; error: string };
 
 /** What the bytes really are, from their first bytes (never trust the label). */
-export function sniff(b: Uint8Array): string | null {
+function sniff(b: Uint8Array): string | null {
   const ascii = (from: number, to: number) => String.fromCharCode(...b.subarray(from, to));
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
   if (b[0] === 0x89 && ascii(1, 4) === 'PNG') return 'image/png';
@@ -26,8 +28,8 @@ export function sniff(b: Uint8Array): string | null {
   return null;
 }
 
-/** Shrink to at most `maxSide` px, convert to WebP, store. Returns the new photo or why it failed. */
-export async function savePhoto(env: Env, bytes: Uint8Array, by: string, maxSide = 1600): Promise<Saved | Failed> {
+/** Shrink, convert to WebP, store. Returns the new photo or why it failed. */
+export async function savePhoto(env: Env, bytes: Uint8Array, by: string): Promise<Saved | Failed> {
   if (!bytes.length) return { status: 400, error: 'The image is empty' };
   if (bytes.length > MAX_UPLOAD) return { status: 413, error: 'Image must be under 15 MB' };
   const type = sniff(bytes);
@@ -35,15 +37,15 @@ export async function savePhoto(env: Env, bytes: Uint8Array, by: string, maxSide
 
   let out = bytes, mime = type, width: number | null = null, height: number | null = null;
   try {
-    const webp = await toWebp(env, bytes, maxSide);
-    if (webp) ({ out, width, height } = webp), mime = 'image/webp';
+    const webp = await toWebp(env, bytes, MAX_SIDE);
+    if (webp) { ({ out, width, height } = webp); mime = 'image/webp'; }
   } catch (e) {
     console.warn('WebP conversion failed, keeping the original', e);
   }
   if (mime !== 'image/webp' && !KEEP_AS_IS.includes(mime)) return { status: 415, error: 'Could not convert this image; send a JPEG, PNG or WebP' };
   if (out.length > MAX_STORED) return { status: 413, error: 'Image is too large to store; send one under 10 MB' };
 
-  const id = 'photo-' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+  const id = newId('photo');
   await env.PHOTOS.put(id, out, { httpMetadata: { contentType: mime } });
   await makeSmall(env, id, out).catch(e => console.warn('Small copy failed; made on first view instead', e));
   await env.DB.prepare('INSERT INTO photos (id, mime, created_by) VALUES (?, ?, ?)').bind(id, mime, by).run();
@@ -104,5 +106,16 @@ export async function removePhoto(env: Env, id: string | null) {
   await env.PHOTOS.delete([id, smallKey(id)]);
 }
 
-export const photoPath = (id: string) => `/api/photos/${id}`;
-export const photoIdOf = (url: string | null) => url?.match(/^\/api\/photos\/([\w-]+)$/)?.[1] ?? null;
+const PATH = '/api/photos/';
+export const photoPath = (id: string) => PATH + id;
+export const photoIdOf = (url: string | null) => (url?.startsWith(PATH) && /^[\w-]+$/.test(url.slice(PATH.length)) ? url.slice(PATH.length) : null);
+
+/** Delete photos nothing shows any more (replaced, removed, or picked and never saved) once they're a day old.
+ *  Photos are linked from exactly three places: a profile, a memory, and a place's cover. */
+export async function sweepPhotos(env: Env) {
+  const { results } = await env.DB.prepare(`SELECT id FROM photos WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')
+      AND id NOT IN (SELECT photo FROM users WHERE photo IS NOT NULL)
+      AND id NOT IN (SELECT memory_photo FROM events WHERE memory_photo IS NOT NULL)
+      AND ? || id NOT IN (SELECT image_url FROM places WHERE image_url IS NOT NULL)`).bind(PATH).all<{ id: string }>();
+  for (const { id } of results) await removePhoto(env, id);
+}

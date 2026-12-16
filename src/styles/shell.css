@@ -92,7 +92,7 @@ body {
 @keyframes pull-spin{to{transform:rotate(360deg)}}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
-/* ---------------------------------------------------------------- Motion & map layout (polish pass)
+/* ---------------------------------------------------------------- Motion & map layout
    The map fills the whole atlas and never resizes; the list (#mapDeck) and the place panel (#detail)
    float over it. The panel moves with transform only, so dragging it is smooth and the map can't flicker. */
 :root { --ease-out: cubic-bezier(.2,.9,.22,1); --ease-in: cubic-bezier(.4,0,1,1); }
@@ -158,7 +158,7 @@ button, .place-row, .map-marker, .tab { -webkit-user-select: none; user-select: 
 #monthDays { touch-action: pan-y; will-change: transform; }
 .nav-zone { z-index: 2; }
 /* Toggles change colour softly instead of snapping. */
-.choose, .owner, .fav-tabs span, .switcher button, .theme-option, .tab, .chip, .chip:before, #detailHeart, #interest, .cal-day .num, .heart:before {
+.choose, .owner, .fav-tabs span, .theme-option, .tab, .chip, .chip:before, #detailHeart, #interest, .cal-day .num, .heart:before {
   transition: transform var(--in) var(--bounce), background-color .2s ease, color .2s ease, box-shadow .2s ease;
 }
 button:active { transition-duration: 110ms; }
@@ -309,7 +309,7 @@ html[data-motion=tab]::view-transition-new(dock) { animation: none; }
   --pull:0px;--fade:0;transition:background .3s}
 #photoViewer .pv-glow{position:absolute;inset:-80px;background-size:cover;background-position:center;filter:blur(48px) saturate(1.5) brightness(.5);transform:scale(1.15);opacity:calc(1 - var(--fade) * 1.2);transition:opacity .3s}
 #photoViewer .pv-glow::after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,rgb(0 0 0 / .25),transparent 30%,transparent 60%,rgb(0 0 0 / .55))}
-#photoViewer .pv-stage{position:absolute;inset:0;transform:translateY(var(--pull)) scale(calc(1 - var(--fade) * .3));transform-origin:50% 40%;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+#photoViewer .pv-stage{position:absolute;inset:0;transform:translateY(var(--pull)) scale(calc(1 - var(--fade) * .3));transform-origin:50% 40%;transition:transform .3s var(--ease-out)}
 #photoViewer.dragging :is(.pv-stage,.pv-glow){transition:none}
 #photoViewer .pv-photo{position:absolute;box-shadow:0 24px 60px rgb(0 0 0 / .45);will-change:transform}
 #photoViewer .pv-zoom{position:absolute;inset:0;transform-origin:0 0;will-change:transform}

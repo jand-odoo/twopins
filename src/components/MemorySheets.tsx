@@ -27,7 +27,7 @@ interface EditorProps {
   onClose: () => void;
 }
 
-// Mark a date as visited, add a memory, or edit one (prototype's memoryEditor).
+// Mark a date as visited, add a memory, or edit one.
 export function MemoryEditor({ entry, place, places, events, onSave, onDelete, onClose }: EditorProps) {
   const existing = entry?.memory ?? null;
   const today = hkDay();

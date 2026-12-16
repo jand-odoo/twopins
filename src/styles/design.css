@@ -1,4 +1,4 @@
-/* Design CSS ported verbatim from the Open Design prototype (design/prototype.html). */
+/* Design CSS from the Open Design prototype (design/prototype.html); shell.css fits it to a real phone. */
 /* OD-LAYOUT-PRIMITIVES v1 — structure only: display, flex/grid, overflow, wrapping, ratio, geometry.
    Put this @layer first; product CSS outside the layer wins ordinary layout rules.
    Native hidden and closed-dialog states take precedence over component display rules. */
@@ -60,8 +60,6 @@
 :root [hidden]:where(:not([hidden="until-found" i])) { display: none; }
 /* /OD-LAYOUT-PRIMITIVES v1 */
 
-    /* Native hidden remains authoritative over component flex/grid styles. */
-    [hidden]:not([hidden="until-found" i]) { display: none !important; }
 @font-face{font-family:"Instrument Sans";src:url("/fonts/instrumentsans.woff2") format("woff2");font-weight:400 700;font-display:swap}
 :root{
  --paper:#f7f7f9;--white:#fff;--surface:#fff;--ink:#19191d;--muted:#66666f;
@@ -214,7 +212,7 @@ p{font-size:var(--regular);line-height:1.5}
  #promo:hover:before{background:var(--lemon)}
  #promo:hover{color:var(--ticket)}
 }
-@media(max-width:374px){.header-tools{gap:8px}.brand{gap:4px}.brand svg{width:35px}.brand-name{font-size:24px}:root{--space:12px;--gap:8px;--word:26px;--radius:20px}.chip{gap:4px;font-size:12px}.filters{gap:4px}.badge{padding-inline:7px;left:8px}.badge .od-icon{display:none}.title{font-size:15px}.status-bar{padding-inline:16px}}
+@media(max-width:374px){.brand{gap:4px}.brand svg{width:35px}.brand-name{font-size:24px}:root{--space:12px;--gap:8px;--word:26px;--radius:20px}.chip{gap:4px;font-size:12px}.filters{gap:4px}.badge{padding-inline:7px;left:8px}.badge .od-icon{display:none}.title{font-size:15px}}
 @media(max-width:340px){.brand svg{width:30px}.brand-name{font-size:22px}.header-tools{gap:6px}}
 @media(prefers-reduced-transparency:reduce){.dock,.cost,.heart:before{backdrop-filter:none;-webkit-backdrop-filter:none}.dock{background:var(--surface)}.cost,.heart[aria-pressed=false]:before{background:#282830}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
@@ -222,7 +220,6 @@ p{font-size:var(--regular);line-height:1.5}
 /* Location and shared collection */
 :root{--pin-red:#d92d52;--pin-text:#fff;--map-shadow:0 3px 10px #16223526,0 1px 2px #16182b18;--info-radius:28px}
 #atlas{display:grid;min-height:0;height:100%;grid-template-rows:minmax(0,1fr) auto;background:var(--paper);isolation:isolate}
-#atlas.focused{grid-template-rows:minmax(0,1fr) var(--tray,340px)}
 #mapStage{position:relative;min-height:0;overflow:hidden;background:var(--well);isolation:isolate}
 #terrain{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 #terrain:active{cursor:grabbing}
@@ -263,8 +260,6 @@ p{font-size:var(--regular);line-height:1.5}
 .nearby .place-row:only-child{width:100%}
 .map-empty{padding:16px;display:flex;gap:8px;align-items:center;justify-content:space-between}
 #detail{min-height:0;border-radius:var(--info-radius) var(--info-radius) 0 0;background:var(--surface);overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr);position:relative;box-shadow:0 -6px 28px #18233814;animation:up var(--in) ease-out}
-#atlas.focused #mapStage{border-bottom:0}
-#atlas.focused{background:var(--well)}
 #grip{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;padding:32px var(--space) 12px}
 #grip:active{cursor:grabbing}
 #handle{cursor:grab;position:absolute;top:0;left:calc(50% - 50px);width:100px;height:44px;align-items:flex-start;padding-top:12px}
@@ -297,28 +292,17 @@ p{font-size:var(--regular);line-height:1.5}
 #together{padding:4px var(--space) calc(104px + var(--phone-safe-bottom));scrollbar-width:none}
 .us-head{padding:4px 0 12px}
 .us-head h1{font-family:var(--display);font-weight:var(--display-weight);letter-spacing:var(--display-space);font-size:var(--word)}
-.couple{display:grid;grid-template-columns:28px 38px}
-.couple i{font-style:normal;font-size:var(--label);font-weight:650;width:38px;height:38px;border:2px solid var(--paper);border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--paper)}
-.couple i+i{background:var(--blush);color:var(--cherry);--od-icon-size:16px}
-.couple .od-icon{fill:currentColor}
-.us-block{--od-gap:12px;margin:16px 0 28px}
-.us-block h2{font-size:20px}
 .inspire{background:var(--blush);color:var(--jam);border-radius:var(--radius);padding:20px 16px;gap:12px;text-align:left;--od-icon-size:22px}
 .inspire .od-field{gap:4px}
 .inspire b{font-weight:650;font-size:var(--regular)}
 .inspire span span{font-size:var(--small);color:var(--ink)}
-.switcher{padding:4px;background:var(--well);border-radius:var(--pill)}
-.switcher button{min-height:44px;font-size:var(--label);font-weight:600;border-radius:var(--pill)}
-.switcher [aria-pressed=true]{color:var(--jam);background:var(--surface);box-shadow:var(--soft)}
 .us-rows{background:var(--surface);border-radius:var(--radius);box-shadow:var(--soft)}
 .us-rows .place-row+.place-row{border-top:1px solid var(--line);border-radius:0}
 .us-rows .place-row:last-child{border-bottom-left-radius:var(--radius);border-bottom-right-radius:var(--radius)}
 .us-rows>p{padding:16px}
 .message{text-align:left;display:block;overflow-wrap:anywhere;background:var(--surface)}
-.preview-note{padding-inline:4px}
 #info::-webkit-scrollbar,#together::-webkit-scrollbar{display:none}
-#toast{z-index:3}
-@media(hover:hover){.place-row:hover,.message:hover,.switcher button:hover,.map-tools button:hover,.magnify button:enabled:hover,.place-actions a:hover,.inspire:hover{color:var(--jam);box-shadow:var(--soft),inset 0 0 0 1px var(--cherry)}}
+@media(hover:hover){.place-row:hover,.message:hover,.map-tools button:hover,.magnify button:enabled:hover,.place-actions a:hover,.inspire:hover{color:var(--jam);box-shadow:var(--soft),inset 0 0 0 1px var(--cherry)}}
 @media(max-width:350px){.summary .mini{height:56px;width:56px}.summary h2{font-size:19px}.place-actions .action{font-size:13px}.meta-line strong{font-size:16px}}
 @media(prefers-reduced-motion:reduce){.selected-pin span,#detail{animation:none}}
 
@@ -377,7 +361,7 @@ p{font-size:var(--regular);line-height:1.5}
 .trip-band .mark{width:5px;height:5px}
 .trip-band[data-person=both] .mark{width:10px;height:10px}
 .trip-band span{min-width:0}
-#legend{display:flex;align-items:center;justify-content:center;gap:24px;min-height:40px;font-size:12px;font-weight:550}
+#legend{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 16px;min-height:40px;font-size:12px;font-weight:550}
 #legend span{display:flex;align-items:center;gap:6px}
 #agenda{position:absolute;bottom:0;left:0;width:100%;border-radius:var(--sheet-edge) var(--sheet-edge) 0 0;background:var(--surface);height:var(--agenda-space,240px);display:grid;grid-template-rows:auto minmax(0,1fr);box-shadow:0 -6px 28px #20152a0a,0 -1px 2px var(--ambient);overflow:hidden;z-index:2}
 #agendaGrip{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:10px var(--space) 12px;min-height:64px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
@@ -413,7 +397,6 @@ p{font-size:var(--regular);line-height:1.5}
 .calendar-form{display:grid;gap:16px}
 .calendar-form label,.calendar-form legend{font-size:var(--label);line-height:1.4;font-weight:610}
 .calendar-form .od-field{gap:6px;min-width:0;grid-template-columns:minmax(0,1fr)}
-.calendar-form .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .calendar-form :is(input:not([type=checkbox]),select,textarea){margin:0;min-width:0;max-width:100%;width:100%;font:450 var(--regular)/1.35 var(--type);border:0;color:var(--ink);background:var(--well);border-radius:14px;padding:10px 12px;min-height:44px}
 .calendar-form input[type=date],.calendar-form input[type=time]{padding-inline:8px;font-size:15px;appearance:none;-webkit-appearance:none}
 .calendar-form textarea{resize:vertical;outline-color:var(--jam)}
@@ -426,8 +409,6 @@ p{font-size:var(--regular);line-height:1.5}
 .pref-switch:disabled{opacity:.4;cursor:default}
 .all-day input:after,.pref-switch:after{content:"";width:22px;height:22px;border-radius:50%;background:var(--surface);box-shadow:var(--soft);transition:transform var(--fast)}
 .all-day input:checked:after,.pref-switch:checked:after{transform:translateX(18px)}
-.event-problem{padding:12px;background:var(--blush);border-radius:16px;font-size:var(--label);overflow-wrap:anywhere}
-.event-problem b{display:block;color:var(--jam);margin-bottom:4px}
 .calendar-form .remove-date{justify-self:center;font-weight:580;font-size:var(--label)}
 .calendar-form .action{width:100%}
 .calendar-form .action.remove-confirm{color:var(--jam);background:var(--blush)}
@@ -437,7 +418,7 @@ p{font-size:var(--regular);line-height:1.5}
  .month-panel{margin-top:6px}
  .month-step{min-height:44px}
 }
-@media(max-width:374px){:root{--cal-space:8px}.month-panel{padding-inline:4px}.calendar-form .pair{gap:8px}.calendar-form input[type=date]{font-size:14px}}
+@media(max-width:374px){:root{--cal-space:8px}.month-panel{padding-inline:4px}.calendar-form input[type=date]{font-size:14px}}
 @media(hover:hover){
  .month-step button:hover,.edit-entry:hover{background:var(--well);color:var(--jam)}
  .cal-day:not([aria-pressed=true]):hover .num{background:var(--blush);color:var(--jam)}
@@ -448,7 +429,6 @@ p{font-size:var(--regular);line-height:1.5}
 #schedule .month-step [data-icon=left]{--od-icon-size:18px}
 #schedule .day-intro{max-width:100%}
 #schedule .day-intro #dayTitle{min-width:0}
-#schedule .agenda-sample{font-size:12px;color:var(--muted)}
 .calendar-form .action{min-width:0}
 .calendar-form .od-stack{--od-gap:8px}
 #sheet .calendar-form .owners .owner{font-size:13px}
@@ -457,12 +437,8 @@ p{font-size:var(--regular);line-height:1.5}
 /* Us · shared dates and saved places */
 #together{min-width:0;scroll-padding:12px 0 128px;--pair-glass:rgba(255,255,255,.91);--photo-ink:#231f23;--photo-cherry:#ce2047;--us-title:20px;--us-caption:13px;--us-card:24px}
 #together .us-head{padding:4px 0 16px;min-height:56px}
-.us-pair{position:relative;display:grid;grid-template-columns:27px 36px;padding-right:2px}
-.us-pair i{display:grid;place-items:center;border-radius:50%;width:36px;height:36px;box-shadow:0 0 0 2px var(--paper),var(--soft);font-size:var(--label);font-weight:650;font-style:normal;color:var(--paper);background:var(--ink)}
-.us-pair i+i{background:var(--blush);color:var(--jam)}
-.us-pair b,.love-emblem,.when-pill,.hero-arrow{display:flex;align-items:center;justify-content:center;border-radius:var(--pill);box-shadow:var(--highlight);backdrop-filter:blur(14px) saturate(145%);-webkit-backdrop-filter:blur(14px) saturate(145%)}
-.us-pair b{position:absolute;bottom:-2px;left:23px;width:17px;height:17px;color:var(--white);background:var(--pin-red);--od-icon-size:10px;box-shadow:0 0 0 1.5px var(--paper)}
-:is(.us-pair,.cover-label,.love-emblem,.visited-pin,.saved-stars,.star-on) .od-icon{fill:currentColor}
+.love-emblem,.when-pill,.hero-arrow{display:flex;align-items:center;justify-content:center;border-radius:var(--pill);box-shadow:var(--highlight);backdrop-filter:blur(14px) saturate(145%);-webkit-backdrop-filter:blur(14px) saturate(145%)}
+:is(.cover-label,.love-emblem,.saved-stars,.star-on) .od-icon{fill:currentColor}
 .next-outing{background:var(--surface);box-shadow:var(--soft),var(--photo);border-radius:var(--us-card);overflow:clip}
 .outing-cover{display:flex;isolation:isolate;position:relative;flex-direction:column;align-items:stretch;justify-content:space-between;gap:44px;width:100%;min-height:196px;overflow:clip;text-align:left;padding:16px;border-radius:var(--us-card) var(--us-card) 16px 16px;color:var(--white);background:#752b41}
 .outing-cover:focus-visible,.love-tile:focus-visible{outline-offset:-3px}
@@ -502,13 +478,10 @@ p{font-size:var(--regular);line-height:1.5}
 .love-shot :is(.od-media,.empty-photo){aspect-ratio:1.48;--od-icon-size:32px}
 .love-emblem{position:absolute;right:8px;top:8px;width:24px;height:24px;--od-icon-size:14px}
 .love-name{font-size:var(--place-size);letter-spacing:var(--place-space);font-weight:var(--place-weight)}
-.love-tile .hint,.preview-note{font-size:var(--us-caption);font-weight:500}
-#together .preview-note{margin-top:16px;line-height:1.5}
+.love-tile .hint{font-size:var(--us-caption);font-weight:500}
 @media(max-width:365px){.fav-tabs span{padding-inline:6px}.outing-controls{padding-inline:12px}.outing-controls button{font-size:var(--small)}}
 /* Scrapbook */
 .scrapbook .section-line{margin:0}
-.example-line{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:var(--small);font-weight:500}
-.example-line button{min-height:44px;color:var(--jam);font-weight:580}
 .timeline{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:minmax(0,1fr)}
 .timeline li{padding:0 0 16px 24px;position:relative;isolation:isolate}
 .timeline li:last-child{padding-bottom:0}
@@ -531,7 +504,6 @@ p{font-size:var(--regular);line-height:1.5}
 #showMap{width:100%;position:relative;overflow:clip;border-radius:var(--radius);background:var(--well);box-shadow:var(--photo)}
 #albumCanvas{display:block;min-width:0;width:100%;height:168px}
 #showMap span{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:6px;--od-icon-size:16px;font-size:var(--small);font-weight:620;box-shadow:var(--lens),var(--map-shadow);padding:8px 12px;border-radius:var(--pill);background:var(--control);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-.visited-pin{color:var(--jam)}
 .milestone{padding:12px 16px;font-size:var(--label);font-weight:500;line-height:1.5;overflow-wrap:anywhere}
 .milestone+.milestone{border-top:1px solid var(--line)}
 .milestone b{font-weight:640;color:var(--jam);display:block}
@@ -579,7 +551,7 @@ p{font-size:var(--regular);line-height:1.5}
  box-shadow:inset 0 1px 3px #ffffff4a,inset 0 -2px 4px #170e1b14,0 0 0 4px var(--surface),0 5px 12px var(--ambient),0 12px 24px var(--cast)
 }
 [data-theme=dark] .person-portrait{--face-text:color-mix(in srgb,var(--who) 30%,#0b0b10)}
-.person-portrait img,.us-pair img{display:block;width:100%;aspect-ratio:1;height:auto;object-fit:cover;border-radius:50%}
+.person-portrait img{display:block;width:100%;aspect-ratio:1;height:auto;object-fit:cover;border-radius:50%}
 .person-portrait[data-double=true]{font-size:26px}
 .profile-pencil{position:absolute;bottom:0;right:0;display:grid;place-items:center;border-radius:50%;background:var(--surface);color:var(--ink);box-shadow:var(--soft),var(--photo);width:28px;height:28px;--od-icon-size:14px}
 .profile-pencil .od-icon{stroke-width:2.1}
@@ -632,11 +604,9 @@ label.pref-row{--od-gap:8px;cursor:pointer}
 .profile-form .choose{gap:6px;--od-icon-size:17px}
 .profile-form .error{line-height:1.45;font-weight:530}
 .profile-form button:disabled{opacity:.55}
-#profileInitial{text-transform:uppercase}
 .privacy-copy{line-height:1.5;--od-gap:16px}
 .privacy-copy h3{font-size:var(--regular);letter-spacing:-.02em;font-weight:650}
 .privacy-copy p{font-size:15px;color:var(--muted);overflow-wrap:anywhere}
-#legend{flex-wrap:wrap;gap:4px 16px}
 #legend [data-person=partner],.ev-copy small,.saved-by,.owner,#dayStatus{overflow-wrap:anywhere}
 @media(hover:hover){.theme-option:hover,.person-choice:hover,.pref-row:hover{color:var(--jam)}.person-choice:hover .profile-pencil{color:var(--jam);background:var(--blush)}}
 @media(max-width:360px){#settings{--portrait-diameter:72px;--profile-gap:20px}.people{padding-inline:0}.pref-row{padding-inline:12px;--od-gap:8px}.theme-swatch{width:50px}}

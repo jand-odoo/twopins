@@ -3,20 +3,14 @@
 // /api/muse/*  Muse, the AI assistant. Needs the service key (Authorization: Bearer …).
 // /api/*       The app. Needs a Cloudflare Access login that matches a row in `users`.
 import { callerEmail, museAllowed, type Env } from '../_lib/auth';
+import { exists, fail, hkToday, isPastDay, newId, NOW, readJson, reply } from '../_lib/common';
 import { cleanPlace, describePlaces, insertPlace, PEOPLE, savedByList, slugify, STATUSES, updatePlace } from '../_lib/places';
-import { cleanEvent, hkToday, syncPlaceStatus } from '../_lib/events';
+import { cleanEvent, syncPlaceStatus } from '../_lib/events';
 import { deliver, validEndpoint, validKey, type Ping } from '../_lib/push';
-import { fetchImage, photoIdOf, photoPath, readPhoto, removePhoto, savePhoto } from '../_lib/photos';
+import { fetchImage, photoIdOf, photoPath, readPhoto, removePhoto, savePhoto, sweepPhotos } from '../_lib/photos';
 
 interface User { key: string; email: string; display_name: string; initial: string; photo: string | null }
 
-const reply = (data: unknown, status = 200) =>
-  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-const fail = (status: number, error: string) => reply({ error }, status);
-const readJson = async (request: Request) => {
-  const body = await request.json().catch(() => null);
-  return body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
-};
 /** SQL for "after everything already on that day" (binds the day). */
 const lastOnDay = '(SELECT COALESCE(MAX(position), 0) + 1 FROM events WHERE start_day = ?)';
 // The moods you can pick on the Us tab (same list as src/data/moods.ts).
@@ -25,9 +19,6 @@ const MOOD_LABELS: Record<string, string> = { '🥰': 'Loved', '😊': 'Happy', 
 const MOODS = Object.keys(MOOD_LABELS);
 const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t);
 const dayName = (day: string) => new Date(day + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-const exists = (db: D1Database, table: 'places' | 'events' | 'photos', id: string) => db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).bind(id).first();
-const newId = (prefix: string) => prefix + '-' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
-const now = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
 // "Ask Muse to check now": the app sets a flag, Muse polls it (cheap: one indexed read) and acks after a sweep.
 // Kept in `settings` as ISO 8601 UTC timestamps, so they compare correctly in any time zone.
@@ -41,9 +32,9 @@ const putSetting = (db: D1Database, key: string, value: string) =>
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(key, value);
 
 // Live updates: every open app keeps a WebSocket to one shared room; after a change we tell the room,
-// and it tells the apps to reload their data. Asking Muse to check and Muse's acks aren't changes.
+// and it tells the apps to reload their data. These change nothing the other phone shows.
 const room = (env: Env) => env.LIVE?.get(env.LIVE.idFromName('us'));
-const QUIET = new Set(['refresh-request', 'muse/refresh/ack', 'push']);
+const QUIET = new Set(['refresh-request', 'muse/refresh/ack', 'push', 'photos']);
 function changed(env: Env, waitUntil: (p: Promise<unknown>) => void, request: Request, res: Response, by: string, path: string) {
   if (request.method === 'GET' || !res.ok || QUIET.has(path)) return res;
   const live = room(env);
@@ -130,7 +121,7 @@ async function muse(request: Request, env: Env, path: string, outbox: Ping[]): P
     let id = (slug as string | undefined) ?? slugify(`${clean.values.name}-${clean.values.area}`);
     if (!slug && (await exists(db, 'places', id))) id += '-' + Date.now().toString(36);
     await insertPlace(db, id, clean.values, 'muse', savedBy);
-    outbox.push({ from: 'muse', title: 'Muse added a place', body: [clean.values.name, clean.values.area].filter(Boolean).join(' · ') });
+    outbox.push({ from: 'muse', title: 'Muse added a place', body: `${clean.values.name} · ${clean.values.area}` });
     return reply({ id, created: true, place: (await describePlaces(db, 'AND id = ?', [id], true))[0] }, 201);
   }
 
@@ -144,7 +135,7 @@ async function muse(request: Request, env: Env, path: string, outbox: Ping[]): P
   if (m[2]) {
     if (method !== 'PUT' && method !== 'POST') return fail(405, 'Use PUT with image bytes or {"url": …}');
     const type = (request.headers.get('content-type') || '').split(';')[0].trim();
-    let bytes: Uint8Array, alt: unknown = new URL(request.url).searchParams.get('alt');
+    let bytes: Uint8Array, alt: unknown = url.searchParams.get('alt');
     if (type === 'application/json') {
       const body = await readJson(request);
       if (!body || typeof body.url !== 'string') return fail(400, 'Send {"url": "https://…"} or the image bytes');
@@ -160,10 +151,9 @@ async function muse(request: Request, env: Env, path: string, outbox: Ping[]): P
     const saved = await savePhoto(env, bytes, 'muse');
     if ('error' in saved) return fail(saved.status, saved.error);
     const old = await db.prepare('SELECT image_url FROM places WHERE id = ?').bind(id).first<{ image_url: string | null }>();
-    await db.prepare(`UPDATE places SET image_url = ?, image_w = ?, image_h = ?, image_alt = COALESCE(?, image_alt), updated_at = ${now} WHERE id = ?`)
+    await db.prepare(`UPDATE places SET image_url = ?, image_w = ?, image_h = ?, image_alt = COALESCE(?, image_alt), updated_at = ${NOW} WHERE id = ?`)
       .bind(photoPath(saved.id), saved.width, saved.height, (alt as string | null) || null, id).run();
-    const oldPhoto = photoIdOf(old?.image_url ?? null);
-    await removePhoto(env, oldPhoto);
+    await removePhoto(env, photoIdOf(old?.image_url ?? null));
     return reply({ id, image: { url: photoPath(saved.id), type: saved.mime, width: saved.width, height: saved.height, bytes: saved.size } });
   }
 
@@ -255,14 +245,16 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
     if (await exists(db, 'places', id)) id += '-' + Date.now().toString(36);
     const savedBy = savedByList(body.saved_by);
     await insertPlace(db, id, clean.values, me.key, savedBy?.length ? savedBy : [me.key]);
-    outbox.push({ from: me.key, title: `${me.display_name} added a place`, body: [clean.values.name, clean.values.area].filter(Boolean).join(' · ') });
+    outbox.push({ from: me.key, title: `${me.display_name} added a place`, body: `${clean.values.name} · ${clean.values.area}` });
     return reply({ id }, 201);
   }
 
   // Photos: POST /api/photos (image bytes) and GET /api/photos/:id (?size=small for the 512 px copy).
+  // Each upload also clears out old photos that nothing shows any more.
   if (method === 'POST' && path === 'photos') {
     const saved = await savePhoto(env, new Uint8Array(await request.arrayBuffer()), me.key);
     if ('error' in saved) return fail(saved.status, saved.error);
+    await sweepPhotos(env).catch(e => console.warn('photo sweep failed', e));
     return reply({ id: saved.id }, 201);
   }
   const photo = path.match(/^photos\/([\w-]+)$/);
@@ -313,8 +305,7 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
     const body = await readJson(request);
     const value = body?.value;
     if (value == null) await db.prepare("DELETE FROM settings WHERE key = 'anniversary'").run();
-    else if (typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value) && value >= '1901-01-01' && value <= hkToday())
-      await db.prepare("INSERT INTO settings (key, value) VALUES ('anniversary', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(value).run();
+    else if (isPastDay(value)) await putSetting(db, 'anniversary', value).run();
     else return fail(400, 'value must be a date from 1901 through today');
     return reply({ ok: true });
   }
@@ -341,7 +332,7 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
     const place = await db.prepare('SELECT name FROM places WHERE id = ?').bind(placeId).first<{ name: string }>();
     if (!place) return fail(400, 'Choose a saved place');
     const day = body.day;
-    if (typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day) || day < '1901-01-01' || day > hkToday()) return fail(400, 'day must be today or earlier');
+    if (!isPastDay(day)) return fail(400, 'day must be today or earlier');
     const memory = await cleanMemory(db, body);
     if ('error' in memory) return fail(400, memory.error);
     const id = newId('visit');
@@ -357,7 +348,7 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
     const ids = body?.ids;
     if (!Array.isArray(ids) || !ids.length || ids.length > 100 || !ids.every(i => typeof i === 'string' && /^[\w-]+$/.test(i)))
       return fail(400, 'ids must be a list of event ids');
-    await db.batch(ids.map((id, i) => db.prepare(`UPDATE events SET position = ?, updated_at = ${now} WHERE id = ?`).bind(i + 1, id)));
+    await db.batch(ids.map((id, i) => db.prepare(`UPDATE events SET position = ?, updated_at = ${NOW} WHERE id = ?`).bind(i + 1, id)));
     return reply({ ok: true });
   }
   const ev = path.match(/^events\/([\w-]+)(\/memory)?$/);
@@ -374,7 +365,7 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
       // Moving to another day puts it at the end of that day's list.
       const moved = e.start_day !== old.start_day;
       await db.prepare(`UPDATE events SET owner = ?, title = ?, start_day = ?, end_day = ?, start_time = NULL, end_time = NULL, place_id = ?, note = ?, date_plan = ?,
-                        position = ${moved ? lastOnDay : 'position'}, updated_at = ${now} WHERE id = ?`)
+                        position = ${moved ? lastOnDay : 'position'}, updated_at = ${NOW} WHERE id = ?`)
         .bind(...[e.owner, e.title, e.start_day, e.end_day, e.place_id, e.note, e.date_plan, ...(moved ? [e.start_day] : []), id]).run();
       await syncPlaceStatus(db, old.place_id);
       if (e.place_id !== old.place_id) await syncPlaceStatus(db, e.place_id);
@@ -391,7 +382,7 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
       if (!body) return fail(400, 'Send a JSON object');
       const memory = await cleanMemory(db, body);
       if ('error' in memory) return fail(400, memory.error);
-      await db.prepare(`UPDATE events SET visited = 1, memory_note = ?, memory_rating = ?, memory_photo = ?, updated_at = ${now} WHERE id = ?`)
+      await db.prepare(`UPDATE events SET visited = 1, memory_note = ?, memory_rating = ?, memory_photo = ?, updated_at = ${NOW} WHERE id = ?`)
         .bind(memory.note, memory.rating, memory.photo, id).run();
       await markDone(db, old.place_id, memory.rating);
       return reply({ ok: true });
@@ -399,7 +390,7 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
     if (isMemory && method === 'DELETE') {
       // A visit added straight from "Add memory" only exists for its memory, so it goes too.
       if (old.added_visit) await db.prepare('DELETE FROM events WHERE id = ?').bind(id).run();
-      else await db.prepare(`UPDATE events SET visited = 0, memory_note = NULL, memory_rating = NULL, memory_photo = NULL, updated_at = ${now} WHERE id = ?`).bind(id).run();
+      else await db.prepare(`UPDATE events SET visited = 0, memory_note = NULL, memory_rating = NULL, memory_photo = NULL, updated_at = ${NOW} WHERE id = ?`).bind(id).run();
       return reply({ ok: true });
     }
     return fail(405, 'Method not allowed');
@@ -412,7 +403,7 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
 
   // PUT /api/places/:id/archive -> hide it from the feed and map; DELETE -> bring it back.
   if (sub === 'archive' && !commentId && (method === 'PUT' || method === 'DELETE')) {
-    await db.prepare(`UPDATE places SET archived_at = ${method === 'PUT' ? `strftime('%Y-%m-%dT%H:%M:%fZ','now')` : 'NULL'} WHERE id = ?`).bind(placeId).run();
+    await db.prepare(`UPDATE places SET archived_at = ${method === 'PUT' ? NOW : 'NULL'} WHERE id = ?`).bind(placeId).run();
     return reply({ ok: true });
   }
 
@@ -492,6 +483,6 @@ async function cleanMemory(db: D1Database, b: Record<string, unknown>): Promise<
 async function markDone(db: D1Database, placeId: string | null, rating: number | null) {
   if (!placeId) return;
   const upcoming = await db.prepare("SELECT 1 FROM events WHERE place_id = ? AND owner = 'both' AND visited = 0 AND end_day >= ?").bind(placeId, hkToday()).first();
-  await db.prepare(`UPDATE places SET status = CASE WHEN ? THEN status ELSE 'done' END, rating = COALESCE(?, rating), updated_at = ${now} WHERE id = ?`)
+  await db.prepare(`UPDATE places SET status = CASE WHEN ? THEN status ELSE 'done' END, rating = COALESCE(?, rating), updated_at = ${NOW} WHERE id = ?`)
     .bind(upcoming ? 1 : 0, rating, placeId).run();
 }

@@ -1,4 +1,5 @@
 // Place fields: validation, create-or-update, and the JSON shape Muse reads back.
+import { isDay, NOW } from './common';
 
 export const STATUSES = ['idea', 'shortlisted', 'planned', 'done', 'expired'];
 export const PEOPLE = ['jonathan', 'partner'];
@@ -9,7 +10,7 @@ const text = (max: number, required = false): Check => v =>
 const int = (min: number, max: number): Check => v => (v == null ? null : Number.isInteger(v) && (v as number) >= min && (v as number) <= max ? null : `must be a whole number ${min}–${max}`);
 const num = (min: number, max: number): Check => v => (v == null ? null : typeof v === 'number' && v >= min && v <= max ? null : `must be a number ${min}–${max}`);
 const bool: Check = v => (v == null || typeof v === 'boolean' ? null : 'must be true or false');
-const day: Check = v => (v == null ? null : typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(Date.parse(v)) ? null : 'must be a date like 2027-01-10');
+const day: Check = v => (v == null || isDay(v) ? null : 'must be a date like 2027-01-10');
 const oneOf = (list: string[]): Check => v => (v == null ? null : list.includes(v as string) ? null : 'must be one of ' + list.join(', '));
 const link = (max: number): Check => v => text(max)(v) ?? (v == null || /^(https:\/\/|http:\/\/|\/)/.test(v as string) ? null : 'must be a link');
 const tags: Check = v => (v == null ? null : Array.isArray(v) && v.length <= 12 && v.every(t => typeof t === 'string' && t.length <= 30) ? null : 'must be a list of up to 12 short words');
@@ -43,8 +44,6 @@ export function cleanPlace(body: Record<string, unknown>, creating: boolean): { 
 export const slugify = (s: string) =>
   s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'place';
 
-const now = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
-
 export async function insertPlace(db: D1Database, id: string, values: Record<string, unknown>, addedBy: string, savedBy: string[]) {
   const cols = Object.keys(values);
   await db.batch([
@@ -56,7 +55,7 @@ export async function insertPlace(db: D1Database, id: string, values: Record<str
 export async function updatePlace(db: D1Database, id: string, values: Record<string, unknown>, savedBy: string[] = []) {
   const cols = Object.keys(values);
   const steps = savedBy.map(k => db.prepare('INSERT OR IGNORE INTO saves (place_id, user_key) VALUES (?, ?)').bind(id, k));
-  if (cols.length) steps.unshift(db.prepare(`UPDATE places SET ${cols.map(c => c + ' = ?').join(', ')}, updated_at = ${now} WHERE id = ?`).bind(...cols.map(c => values[c]), id));
+  if (cols.length) steps.unshift(db.prepare(`UPDATE places SET ${cols.map(c => c + ' = ?').join(', ')}, updated_at = ${NOW} WHERE id = ?`).bind(...cols.map(c => values[c]), id));
   if (steps.length) await db.batch(steps);
 }
 
