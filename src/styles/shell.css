@@ -6,6 +6,13 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
+/* iPhone home-screen app with a translucent status bar: WebKit shrinks the
+   viewport by the status-bar height while the page is shorter than the screen,
+   so fixed content stops short of the bottom. Making <html> as tall as the
+   screen avoids it. min() keeps it correct when the status bar is opaque. */
+@media (display-mode: standalone) {
+  html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); }
+}
 body {
   overflow: hidden;
   font-family: var(--type);
@@ -20,9 +27,7 @@ body {
    stays phone-width and centred so the layout matches the design. */
 .phone-content {
   position: fixed;
-  inset: 0 0 auto;
-  /* --app-height: real screen height on the iPhone home-screen app (see main.tsx). */
-  height: var(--app-height, 100%);
+  inset: 0;
   margin: 0 auto;
   max-width: 480px;
   overflow: hidden;
