@@ -47,6 +47,22 @@
       .boot button { font: inherit; font-weight: 600; color: #fff; background: #d92d52; border: 0; border-radius: 999px; padding: 11px 22px; }
       .boot button.quiet { color: inherit; background: none; padding: 4px; text-decoration: underline; }
       @keyframes boot-breathe { 50% { opacity: .55; transform: scale(.96); } }
+
+      /* A phone turned sideways: iPhone can't lock a web app's rotation, so ask to turn it back. */
+      #upright { display: none; }
+      @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+        #upright { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center;
+          background: var(--paper, #f7f7f9); color: var(--muted, #66666f); font: 500 15px/1.4 var(--type, -apple-system, system-ui, sans-serif); letter-spacing: -.015em; }
+        [data-theme=dark] #upright { background: var(--paper, #0e0e11); color: var(--muted, #b4b4bd); }
+        #upright p { margin: 0; }
+        #upright strong { color: var(--ink, #19191d); font-size: 20px; font-weight: 700; }
+        [data-theme=dark] #upright strong { color: var(--ink, #f4f4f6); }
+        .upright-phone { position: relative; width: 30px; height: 50px; margin-bottom: 18px; border: 3px solid var(--jam, #c61d45); border-radius: 9px;
+          animation: upright-turn 2.6s cubic-bezier(.2, .9, .22, 1) infinite; }
+        .upright-phone::before { content: ""; position: absolute; top: 4px; left: 50%; width: 9px; height: 3px; margin-left: -4.5px; border-radius: 2px; background: var(--jam, #c61d45); }
+        @keyframes upright-turn { 0%, 20% { transform: rotate(-90deg); } 60%, 100% { transform: rotate(0); } }
+        @media (prefers-reduced-motion: reduce) { .upright-phone { animation: none; } }
+      }
     </style>
   </head>
   <body>
@@ -58,6 +74,11 @@
           <button type="button" onclick="twopinsReset()">Reset app</button>
         </div>
       </section>
+    </div>
+    <div id="upright">
+      <div class="upright-phone"></div>
+      <p><strong>Turn your phone upright</strong></p>
+      <p>Everything’s right where you left it.</p>
     </div>
     <script>
       // If the app's code never starts (a broken saved copy), offer a clean reload after 8 s.
