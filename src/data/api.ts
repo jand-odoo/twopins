@@ -11,7 +11,7 @@ interface Row {
   source_url: string | null; status: string;
 }
 interface EventRow {
-  id: string; owner: string; title: string; start_day: string; end_day: string; start_time: string | null; end_time: string | null;
+  id: string; owner: string; title: string; start_day: string; end_day: string; position?: number;
   place_id: string | null; note: string | null; date_plan: number; added_visit: number; visited: number;
   memory_note: string | null; memory_rating: number | null; memory_photo: string | null;
 }
@@ -77,7 +77,7 @@ export async function load(): Promise<Loaded> {
   });
   const notes = b.comments.map((c): Note => ({ id: c.id, placeId: c.place_id, who: who(c.user_key), text: c.body, at: c.created_at }));
   const events = b.events.map((e): CalEvent => ({
-    id: e.id, owner: ownerOf(e.owner), title: e.title, start: e.start_day, end: e.end_day, from: e.start_time ?? '', to: e.end_time ?? '',
+    id: e.id, owner: ownerOf(e.owner), title: e.title, start: e.start_day, end: e.end_day, pos: e.position ?? 0,
     place: e.place_id, note: e.note ?? '', datePlan: !!e.date_plan, addedVisit: !!e.added_visit,
     memory: e.visited ? { note: e.memory_note ?? '', rating: e.memory_rating ?? 0, photo: e.memory_photo } : null,
   }));
@@ -87,7 +87,7 @@ export async function load(): Promise<Loaded> {
 const enc = encodeURIComponent;
 const eventBody = (e: CalEvent) => ({
   owner: ownerKey(e.owner), title: e.title, start_day: e.start, end_day: e.end,
-  start_time: e.from || null, end_time: e.from ? e.to : null, place_id: e.place, note: e.note,
+  place_id: e.place, note: e.note,
 });
 const memoryBody = (m: Memory) => ({ note: m.note, rating: m.rating || null, photo: m.photo });
 
@@ -105,6 +105,7 @@ export const api = {
   addEvent: (e: CalEvent) => call<{ id: string }>('POST', 'events', eventBody(e)),
   saveEvent: (e: CalEvent) => call('PATCH', `events/${enc(e.id)}`, eventBody(e)),
   removeEvent: (id: string) => call('DELETE', `events/${enc(id)}`),
+  orderEvents: (ids: string[]) => call('PUT', 'events/order', { ids }),
   saveMemory: (id: string, m: Memory) => call('PUT', `events/${enc(id)}/memory`, memoryBody(m)),
   removeMemory: (id: string) => call('DELETE', `events/${enc(id)}/memory`),
   addVisit: (placeId: string, day: string, m: Memory) => call<{ id: string }>('POST', 'visits', { place_id: placeId, day, ...memoryBody(m) }),

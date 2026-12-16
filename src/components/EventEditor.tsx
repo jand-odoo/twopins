@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
 import { Sheet } from './Sheet';
 import { Icon } from './Icon';
+import { DateRange, rangeText } from './DateRange';
 import type { Place } from '../data/places';
 import {
-  compactPartner, endAt, eventWhen, hkDay, isOuting, overlaps, ownerName, shortDate, startAt, type CalEvent, type Owner,
+  compactPartner, hkDay, isOuting, ownerName, type CalEvent, type Owner,
 } from '../data/days';
 
 export function OwnerMark({ who }: { who: Owner }) {
@@ -16,7 +17,6 @@ interface Props {
   place?: Place | null;         // pre-linked place (from a place's detail)
   day: string;                  // default start day
   places: Place[];
-  events: CalEvent[];
   onSave: (e: CalEvent) => Promise<void>;
   onDelete: (e: CalEvent) => Promise<void>;
   onVisit: (e: CalEvent) => void;
@@ -24,7 +24,7 @@ interface Props {
 }
 
 // Add or edit a calendar entry: someone's busy time, or a date together (from the prototype's eventEditor).
-export function EventEditor({ existing, mode, place, day, places, events, onSave, onDelete, onVisit, onClose }: Props) {
+export function EventEditor({ existing, mode, place, day, places, onSave, onDelete, onVisit, onClose }: Props) {
   const linked = existing?.place || place?.id || '';
   const dateMode = mode === 'both' || !!linked || existing?.datePlan === true;
   const startDefault = existing?.start || (place && day < hkDay() ? hkDay() : day);
@@ -33,42 +33,28 @@ export function EventEditor({ existing, mode, place, day, places, events, onSave
   const [title, setTitle] = useState(existing?.title || place?.name || '');
   const [start, setStart] = useState(startDefault);
   const [end, setEnd] = useState(existing?.end || startDefault);
-  const [allDay, setAllDay] = useState(!(existing?.from || (!existing && dateMode)));
-  const [from, setFrom] = useState(existing?.from || '18:30');
-  const [to, setTo] = useState(existing?.to || '20:30');
+  const [picking, setPicking] = useState(false);
   const [note, setNote] = useState(existing?.note || '');
   const [error, setError] = useState<[string, string] | null>(null);
-  const [confirmed, setConfirmed] = useState('');
   const [askDelete, setAskDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLDivElement>(null);
 
   const draft: CalEvent = {
     id: existing?.id || '', owner: who, datePlan: who === 'both', title: title.trim(), start, end,
-    from: allDay ? '' : from, to: allDay ? '' : to, place: who === 'both' ? placeId || null : null, note: note.trim(),
+    pos: existing?.pos ?? 0, place: who === 'both' ? placeId || null : null, note: note.trim(),
     addedVisit: existing?.addedVisit ?? false, memory: null,
   };
-  const problem = (d: CalEvent): [string, string] | null => {
-    if (!d.start) return ['evStart', 'Choose a valid start date.'];
-    if (!d.end || d.end < d.start) return ['evEnd', 'Choose an end date on or after the start.'];
-    if (!allDay && !d.from) return ['evFrom', 'Set a start time or choose All day.'];
-    if (!allDay && !d.to) return ['evTo', 'Set an end time or choose All day.'];
-    if (!allDay && endAt(d) <= startAt(d)) return ['evTo', 'Choose a later end time or move the end date to the next day.'];
-    return null;
-  };
-  const clashes = problem(draft) ? [] : overlaps(events, draft);
   const fingerprint = JSON.stringify(draft);
   const initial = useMemo(() => fingerprint, []); // eslint-disable-line react-hooks/exhaustive-deps
   const unchanged = fingerprint === initial;
 
-  const changed = () => { setError(null); setConfirmed(''); setAskDelete(false); };
+  const changed = () => { setError(null); setAskDelete(false); };
   const show = (e: [string, string]) => { setError(e); requestAnimationFrame(() => document.getElementById(e[0])?.focus()); };
 
   async function save() {
     const d = { ...draft, title: draft.title || places.find(p => p.id === draft.place)?.name || '' };
-    const err = !d.title ? (['evTitle', 'Enter a title for this event.'] as [string, string]) : problem(d);
-    if (err) return show(err);
-    if (clashes.length && confirmed !== fingerprint) { setConfirmed(fingerprint); return; }
+    if (!d.title) return show(['evTitle', 'Enter a title for this event.']);
     setBusy(true);
     try { await onSave(d); } catch { setError(['saveEvent', 'Couldn’t save that. Try again.']); setBusy(false); }
   }
@@ -105,37 +91,20 @@ export function EventEditor({ existing, mode, place, day, places, events, onSave
           <input type="text" id="evTitle" required maxLength={100} placeholder="Trip, meeting or dinner" value={title}
             onChange={e => setTitle(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); save(); } }} />
         </label>
-        <div className="pair">
-          <label className="od-field">Starts
-            <input type="date" id="evStart" required value={start} min="1901-01-01" max="9998-12-31" onChange={e => {
-              const v = e.target.value;
-              if (v && (end === start || end < v)) setEnd(v);
-              setStart(v);
-            }} />
-          </label>
-          <label className="od-field">Ends
-            <input type="date" id="evEnd" required value={end} min={start} max="9998-12-31" onChange={e => setEnd(e.target.value)} />
-          </label>
+        <div className="od-field">
+          <span id="evWhenLabel">When</span>
+          <button type="button" id="evWhen" className="when-field" aria-expanded={picking} aria-labelledby="evWhenLabel evWhen"
+            onClick={() => setPicking(!picking)}>
+            <Icon name="calendar" /><span className="od-fill">{rangeText(start, end)}</span><Icon name="chevron" />
+          </button>
         </div>
-        <label className="all-day">All day<input id="evAll" type="checkbox" role="switch" checked={allDay} onChange={e => { setAllDay(e.target.checked); changed(); }} /></label>
-        {!allDay && (
-          <div className="pair" id="evTimes">
-            <label className="od-field">Start time<input type="time" id="evFrom" value={from} onChange={e => setFrom(e.target.value)} /></label>
-            <label className="od-field">End time<input type="time" id="evTo" value={to} onChange={e => setTo(e.target.value)} /></label>
-          </div>
-        )}
+        {picking && <DateRange start={start} end={end} onChange={(a, b) => { setStart(a); setEnd(b); changed(); }} />}
         <label className="od-field">Notes (optional)
           <textarea id="evNote" rows={2} maxLength={600} placeholder="Add a detail for each other" value={note} onChange={e => setNote(e.target.value)} />
         </label>
-        {clashes.length > 0 && (
-          <div className="event-problem" role="status">
-            <b>Schedule conflict</b>
-            {clashes.map((x, i) => <span key={x.id}>{i > 0 && <br />}{ownerName(x.owner)} · {x.title} · {x.start === x.end ? shortDate(x.start) + ' · ' : ''}{eventWhen(x)}</span>)}
-          </div>
-        )}
         {error && <p className="error" role="alert">{error[1]}</p>}
         <button type="button" className="action primary" id="saveEvent" disabled={busy} onClick={save}>
-          {clashes.length && confirmed === fingerprint ? 'Save anyway' : existing ? 'Save changes' : who === 'both' ? 'Save date' : 'Save event'}
+          {existing ? 'Save changes' : who === 'both' ? 'Save date' : 'Save event'}
         </button>
         {existing && isOuting(existing) && existing.start <= hkDay() && unchanged && (
           <button type="button" className="action secondary" onClick={() => onVisit(existing)}><Icon name="tick" />Mark as visited</button>

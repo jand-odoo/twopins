@@ -7,8 +7,8 @@ import { OwnerMark } from './EventEditor';
 import { MemoryImage } from './MemorySheets';
 import { people, type Place } from '../data/places';
 import {
-  compactPartner, dateAt, dayEvents, dayText, eventWhen, firstDay, hkDay, hkNow, orderEvents, overlaps, ownerName,
-  shiftDay, shortDate, showDate, startAt, stepMonth, type CalEvent, type Owner,
+  compactPartner, dateAt, dayEvents, dayText, eventWhen, firstDay, hkDay, multiDay, orderEvents, ownerName,
+  shiftDay, shortDate, showDate, stepMonth, type CalEvent, type Owner,
 } from '../data/days';
 
 interface Props {
@@ -20,6 +20,7 @@ interface Props {
   onEdit: (e: CalEvent) => void;
   onOpenPlace: (p: Place) => void;
   onReadMemory: (e: CalEvent) => void;
+  onReorder: (ids: string[]) => void;   // the day's single-day entries, top first
 }
 
 const travel = /trip|flight|holiday|travel|vacation|away/i;
@@ -28,11 +29,11 @@ const rangeIcon = (e: CalEvent) => (travel.test(e.title) ? <Icon name="plane" />
 function EventArt({ e, place }: { e: CalEvent; place?: Place }): ReactNode {
   if (e.memory) return <MemoryImage photo={e.memory.photo} place={place} title={e.title} />;
   if (place) return <Photo place={place} />;
-  return <Icon name={e.start < e.end && travel.test(e.title) ? 'plane' : e.owner === 'both' ? 'heart' : e.from ? 'clock' : 'calendar'} />;
+  return <Icon name={e.start < e.end && travel.test(e.title) ? 'plane' : e.owner === 'both' ? 'heart' : 'calendar'} />;
 }
 
 // Shared calendar: month grid with multi-day bands, and a day agenda in a draggable bottom sheet.
-export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpenPlace, onReadMemory }: Props) {
+export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpenPlace, onReadMemory, onReorder }: Props) {
   const schedule = useRef<HTMLElement>(null);
   const monthScroll = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -96,7 +97,7 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
     const lanes: number[] = [];
     const bands: ReactNode[] = [];
     for (const e of spans) {
-      const first = Math.max(0, col(start, e.start)), last = Math.min(6, col(start, e.end) - (e.to === '00:00' ? 1 : 0));
+      const first = Math.max(0, col(start, e.start)), last = Math.min(6, col(start, e.end));
       if (last < first) continue;
       let track = lanes.findIndex(t => t < first);
       if (track < 0) track = lanes.length;
@@ -133,12 +134,13 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
 
   // --- agenda
   const rows = dayEvents(events, day);
-  const now = hkNow();
-  const next = rows.length ? null : events.filter(e => !e.memory && e.start > day && startAt(e) >= now).sort(orderEvents)[0];
+  const next = rows.length ? null : events.filter(e => !e.memory && e.start > day).sort(orderEvents)[0];
   const busy = new Set(rows.map(e => e.owner));
-  const status = !rows.length ? 'Both free' : rows.some(e => overlaps(events, e).length) ? 'Overlap'
+  const status = !rows.length ? 'Both free'
     : busy.size === 1 && busy.has('partner') ? compactPartner() + ' busy' : busy.size === 1 && busy.has('me') ? 'You’re busy'
-    : rows.length + ' event' + (rows.length === 1 ? '' : 's');
+    : rows.length + ' plan' + (rows.length === 1 ? '' : 's');
+
+  const movable = rows.filter(e => !multiDay(e)).length;
 
   function openEntry(e: CalEvent) {
     const place = byId(e.place);
@@ -221,6 +223,109 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [levels]);
+
+  // Hold a plan for a moment, then drag it up or down to change the day's order.
+  const reorderRef = useRef(onReorder);
+  reorderRef.current = onReorder;
+  useEffect(() => {
+    const box = list.current;
+    if (!box) return;
+    let timer = 0, swallow = false;
+    let press: { x: number; y: number; row: HTMLElement } | null = null;
+    let drag: { row: HTMLElement; rows: HTMLElement[]; from: number; to: number; y0: number; step: number; mids: number[] } | null = null;
+    const gapOf = (rows: HTMLElement[]) => (rows.length > 1 ? Math.max(0, rows[1].offsetTop - rows[0].offsetTop - rows[0].offsetHeight) : 0);
+    const lift = () => {
+      if (!press) return;
+      const rows = [...box.querySelectorAll<HTMLElement>('.schedule-row[data-movable=true]')];
+      const from = rows.indexOf(press.row);
+      if (from < 0) return;
+      drag = { row: press.row, rows, from, to: from, y0: press.y, step: press.row.offsetHeight + gapOf(rows), mids: rows.map(r => r.offsetTop + r.offsetHeight / 2) };
+      swallow = true;
+      press.row.classList.add('lifted');
+      box.classList.add('reordering');
+      navigator.vibrate?.(8);
+    };
+    const begin = (x: number, y: number, target: EventTarget | null) => {
+      swallow = false;
+      const row = (target as HTMLElement | null)?.closest<HTMLElement>('.schedule-row[data-movable=true]');
+      if (!row) return;
+      press = { x, y, row };
+      timer = window.setTimeout(lift, 380);
+    };
+    const follow = (x: number, y: number, e: Event) => {
+      if (press && !drag) {
+        if (Math.hypot(x - press.x, y - press.y) > 8) { clearTimeout(timer); press = null; }
+        return;
+      }
+      if (!drag) return;
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      const d = drag, dy = Math.max(d.mids[0] - d.mids[d.from] - 12, Math.min(d.mids[d.mids.length - 1] - d.mids[d.from] + 12, y - d.y0));
+      d.row.style.transform = `translate3d(0,${dy}px,0)`;
+      const centre = d.mids[d.from] + dy;
+      const to = d.mids.filter((m, i) => i !== d.from && m < centre).length;
+      if (to === d.to) return;
+      d.to = to;
+      d.rows.forEach((r, i) => {
+        if (i === d.from) return;
+        const shift = d.from < to && i > d.from && i <= to ? -d.step : d.from > to && i >= to && i < d.from ? d.step : 0;
+        r.style.transform = shift ? `translate3d(0,${shift}px,0)` : '';
+      });
+    };
+    const finish = (e?: Event) => {
+      clearTimeout(timer);
+      press = null;
+      if (!drag) return;
+      e?.stopPropagation();
+      const { row, rows, from, to } = drag, gap = gapOf(rows);
+      drag = null;
+      box.classList.remove('reordering');
+      let off = 0;
+      if (to > from) for (let i = from + 1; i <= to; i++) off += rows[i].offsetHeight + gap;
+      else for (let i = to; i < from; i++) off -= rows[i].offsetHeight + gap;
+      row.classList.add('dropping');
+      row.style.transform = `translate3d(0,${off}px,0)`;
+      window.setTimeout(() => {
+        if (to !== from) {
+          const ids = rows.map(r => r.dataset.id!);
+          ids.splice(to, 0, ...ids.splice(from, 1));
+          flushSync(() => reorderRef.current(ids));
+        }
+        rows.forEach(r => { r.style.transform = ''; });
+        row.classList.remove('lifted', 'dropping');
+      }, reducedMotion() ? 0 : 200);
+    };
+    const ts = (e: TouchEvent) => { if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY, e.target); else finish(); };
+    const tm = (e: TouchEvent) => follow(e.touches[0].clientX, e.touches[0].clientY, e);
+    const pd = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      begin(e.clientX, e.clientY, e.target);
+      const mm = (m: PointerEvent) => follow(m.clientX, m.clientY, m);
+      const mu = () => { removeEventListener('pointermove', mm); removeEventListener('pointerup', mu); finish(); };
+      addEventListener('pointermove', mm);
+      addEventListener('pointerup', mu);
+    };
+    // A long press opens nothing: swallow the click that follows it.
+    const click = (e: MouseEvent) => { if (swallow) { e.preventDefault(); e.stopPropagation(); swallow = false; } };
+    const menu = (e: Event) => { if (press || drag) e.preventDefault(); };
+    box.addEventListener('touchstart', ts, { passive: true });
+    box.addEventListener('touchmove', tm, { passive: false });
+    box.addEventListener('touchend', finish);
+    box.addEventListener('touchcancel', finish);
+    box.addEventListener('pointerdown', pd);
+    box.addEventListener('click', click, true);
+    box.addEventListener('contextmenu', menu);
+    return () => {
+      clearTimeout(timer);
+      box.removeEventListener('touchstart', ts);
+      box.removeEventListener('touchmove', tm);
+      box.removeEventListener('touchend', finish);
+      box.removeEventListener('touchcancel', finish);
+      box.removeEventListener('pointerdown', pd);
+      box.removeEventListener('click', click, true);
+      box.removeEventListener('contextmenu', menu);
+    };
+  }, []);
 
   /** Change month with a slide (also used by the arrows). */
   function slideMonth(step: 1 | -1, fromX = 0) {
@@ -321,15 +426,15 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
           {rows.map(e => {
             const place = byId(e.place);
             const title = place && place.name !== e.title ? e.title + ' · ' + place.name : e.title;
-            const warn = e.memory ? ' · Visited' : overlaps(events, e).length ? ' · Overlap' : '';
+            const when = eventWhen(e), warn = e.memory ? ' · Visited' : '';
             return (
-              <article key={e.id} className="schedule-row" data-person={e.owner}>
+              <article key={e.id} className="schedule-row" data-person={e.owner} data-id={e.id} data-movable={movable > 1 && !multiDay(e)}>
                 <button className="event-link" type="button" onClick={() => openEntry(e)}
                   aria-label={(e.memory ? 'View memory for ' : place ? 'View place for ' : 'Edit ') + title}>
                   <span className="ev-art"><EventArt e={e} place={place} /></span>
                   <span className="od-field od-fill ev-copy">
                     <strong className="od-clamp-2">{title}</strong>
-                    <small><b>{ownerName(e.owner)}</b> · {eventWhen(e)}{warn}</small>
+                    <small><b>{ownerName(e.owner)}</b>{when && ' · ' + when}{warn}</small>
                     {e.note && <span className="ev-note od-clamp-2">{e.note}</span>}
                   </span>
                 </button>
@@ -343,7 +448,7 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
               <span className="od-field od-fill ev-copy">
                 <span className="next-label">Next up · {showDate(next.start, { weekday: 'short', day: 'numeric', month: 'short', year: next.start.slice(0, 4) === day.slice(0, 4) ? undefined : 'numeric' })}</span>
                 <strong className="od-clamp-2">{next.title}</strong>
-                <small><b>{ownerName(next.owner)}</b> · {next.start === next.end ? eventWhen(next) : (next.from ? next.from + ' · ' : '') + 'Until ' + shortDate(next.end) + (next.to ? ' at ' + next.to : '')}</small>
+                <small><b>{ownerName(next.owner)}</b>{next.start < next.end && ' · Until ' + shortDate(next.end)}</small>
               </span>
               <Icon name="right" />
             </button>
@@ -353,7 +458,7 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
             <span className="od-fill" />
             <button type="button" className="add-entry" onClick={() => onAdd('me')}><Icon name="plus" />Add event</button>
           </div>
-          <p className="data-hint">Hong Kong time · Shared between you both</p>
+          <p className="data-hint">{movable > 1 ? 'Hold and drag a plan to reorder · ' : ''}Shared between you both</p>
         </div>
       </section>
     </section>

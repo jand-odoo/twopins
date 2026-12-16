@@ -12,7 +12,7 @@ Design source: `design/prototype.html` (Open Design export) and brief: `design/b
 ## What's in the app
 - **Places**: cards, search, filters (area, budget, status, expiring soon, activity, mood, deals, liked), add a place, "ends soon" badge
 - **Map**: pins and clusters; place detail with hearts, status, notes, plan a date, mark as visited, view memory
-- **Calendar**: shared month view (you, partner, together), multi-day bands, day agenda, clash warnings
+- **Calendar**: shared month view (you, partner, together), multi-day bands, day agenda; whole-day plans (no times) picked with a range calendar, hold and drag to reorder a day
 - **Us**: next date, favourites, memories timeline with photos and ratings, "Our Hong Kong" map of visits, milestones, recent notes
 - **Settings**: both profiles (name, initials, photo), anniversary countdown, light/dark/system
 - **Feels native**: swipe from the left edge (or the phone's back) closes the top screen; drag/flick the place panel, the day panel and sheets; swipe months; pull to refresh; screen transitions

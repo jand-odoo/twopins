@@ -239,7 +239,11 @@ export default function App() {
             onAdd={mode => setSheet({ kind: 'event', existing: null, mode, place: null })}
             onEdit={editEvent}
             onOpenPlace={p => openPlace(p, events.find(e => e.place === p.id && calDay >= e.start && calDay <= e.end)?.id ?? null)}
-            onReadMemory={e => setSheet({ kind: 'read', entry: e })} />
+            onReadMemory={e => setSheet({ kind: 'read', entry: e })}
+            onReorder={ids => {
+              setEvents(list => list.map(e => (ids.includes(e.id) ? { ...e, pos: ids.indexOf(e.id) + 1 } : e)));
+              api.orderEvents(ids).catch(() => { announce('Couldn’t save the new order. Try again.'); refresh(); });
+            }} />
         )}
         {tab === 'us' && !settingsOpen && (
           <UsView places={places} events={events} notes={notes} anniversary={anniversary} theme={theme}
@@ -333,7 +337,7 @@ export default function App() {
           onSave={async changes => { await api.editPlace(sheet.place.id, changes); await refresh(); closeSheet(); announce('Changes saved'); }} />
       )}
       {sheet?.kind === 'event' && (
-        <EventEditor existing={sheet.existing} mode={sheet.mode} place={sheet.place} day={calDay} places={places} events={events}
+        <EventEditor existing={sheet.existing} mode={sheet.mode} place={sheet.place} day={calDay} places={places}
           onSave={d => saveEvent(d, sheet.existing)} onDelete={deleteEvent}
           onVisit={markVisited} onClose={closeSheet} />
       )}

@@ -3,11 +3,10 @@
 export const hkToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Hong_Kong', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && new Date(v + 'T00:00:00Z').toISOString().startsWith(v);
-const isTime = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
 export interface EventInput {
-  owner: string; title: string; start_day: string; end_day: string; start_time: string | null; end_time: string | null;
+  owner: string; title: string; start_day: string; end_day: string;
   place_id: string | null; note: string | null; date_plan: number;
 }
 
@@ -19,15 +18,12 @@ export async function cleanEvent(db: D1Database, b: Record<string, unknown>, peo
   if (!title || title.length > 100) return { error: 'title is required (max 100 characters)' };
   if (!isDay(b.start_day) || !isDay(b.end_day)) return { error: 'start_day and end_day must be dates like 2027-01-10' };
   if (b.end_day < b.start_day) return { error: 'end_day must be on or after start_day' };
-  const timed = b.start_time != null || b.end_time != null;
-  if (timed && !(isTime(b.start_time) && isTime(b.end_time))) return { error: 'start_time and end_time must both be times like 18:30' };
-  if (timed && b.start_day === b.end_day && (b.end_time as string) <= (b.start_time as string)) return { error: 'end_time must be after start_time' };
   const place = owner === 'both' && typeof b.place_id === 'string' && b.place_id ? b.place_id : null;
   if (place && !(await db.prepare('SELECT 1 FROM places WHERE id = ?').bind(place).first())) return { error: 'No such place' };
   const note = str(b.note);
   if (note.length > 600) return { error: 'note must be at most 600 characters' };
   return {
-    owner, title, start_day: b.start_day, end_day: b.end_day, start_time: timed ? (b.start_time as string) : null, end_time: timed ? (b.end_time as string) : null,
+    owner, title, start_day: b.start_day, end_day: b.end_day,
     place_id: place, note: note || null, date_plan: owner === 'both' ? 1 : 0,
   };
 }

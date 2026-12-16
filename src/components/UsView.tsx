@@ -171,7 +171,7 @@ export function UsView(props: Props) {
 
 function DateHero({ e, place, onOpenPlace, onJumpDate, onEditDate, onVisit }: Props & { e: CalEvent; place?: Place }) {
   const day = showDate(e.start, { weekday: 'short', day: 'numeric', month: 'short' });
-  const sub = [place?.area, e.from || 'All day'].filter(Boolean).join(' · ');
+  const sub = [place?.area, e.start < e.end ? 'Until ' + shortDate(e.end) : ''].filter(Boolean).join(' · ') || day;
   return (
     <article className="next-outing">
       <button className="outing-cover" type="button" onClick={() => (place ? onOpenPlace(place, e.id) : onJumpDate(e))}>
@@ -180,7 +180,7 @@ function DateHero({ e, place, onOpenPlace, onJumpDate, onEditDate, onVisit }: Pr
         <span className="cover-bottom">
           <span className="od-field od-fill">
             <strong className="od-clamp-2">{e.title}</strong>
-            <span className="cover-line"><Icon name={place ? 'pin' : 'clock'} /><span className="od-truncate">{sub}</span></span>
+            <span className="cover-line"><Icon name={place ? 'pin' : 'calendar'} /><span className="od-truncate">{sub}</span></span>
           </span>
           <span className="hero-arrow"><Icon name="right" /></span>
         </span>

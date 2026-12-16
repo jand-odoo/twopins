@@ -16,6 +16,8 @@ const readJson = async (request: Request) => {
   const body = await request.json().catch(() => null);
   return body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
 };
+/** SQL for "after everything already on that day" (binds the day). */
+const lastOnDay = '(SELECT COALESCE(MAX(position), 0) + 1 FROM events WHERE start_day = ?)';
 const exists = (db: D1Database, table: 'places' | 'events' | 'photos', id: string) => db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).bind(id).first();
 const newId = (prefix: string) => prefix + '-' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
 const now = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -132,7 +134,7 @@ async function everything(db: D1Database) {
     db.prepare('SELECT place_id, user_key FROM saves'),
     db.prepare('SELECT place_id, user_key FROM hearts'),
     db.prepare('SELECT id, place_id, user_key, body, created_at FROM comments ORDER BY created_at'),
-    db.prepare('SELECT * FROM events ORDER BY start_day, start_time'),
+    db.prepare('SELECT * FROM events ORDER BY start_day, position, created_at'),
     db.prepare('SELECT key, value FROM settings'),
   ]);
   return {
@@ -209,9 +211,9 @@ async function app(request: Request, env: Env, path: string, me: User): Promise<
     const e = await cleanEvent(db, body, PEOPLE);
     if ('error' in e) return fail(400, e.error);
     const id = newId('event');
-    await db.prepare(`INSERT INTO events (id, owner, title, start_day, end_day, start_time, end_time, place_id, note, date_plan, created_by)
-                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(id, e.owner, e.title, e.start_day, e.end_day, e.start_time, e.end_time, e.place_id, e.note, e.date_plan, me.key).run();
+    await db.prepare(`INSERT INTO events (id, owner, title, start_day, end_day, place_id, note, date_plan, created_by, position)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${lastOnDay})`)
+      .bind(id, e.owner, e.title, e.start_day, e.end_day, e.place_id, e.note, e.date_plan, me.key, e.start_day).run();
     await syncPlaceStatus(db, e.place_id);
     return reply({ id }, 201);
   }
@@ -227,11 +229,20 @@ async function app(request: Request, env: Env, path: string, me: User): Promise<
     const memory = await cleanMemory(db, body);
     if ('error' in memory) return fail(400, memory.error);
     const id = newId('visit');
-    await db.prepare(`INSERT INTO events (id, owner, title, start_day, end_day, place_id, date_plan, added_visit, visited, memory_note, memory_rating, memory_photo, created_by)
-                      VALUES (?, 'both', ?, ?, ?, ?, 1, 1, 1, ?, ?, ?, ?)`)
-      .bind(id, place.name, day, day, placeId, memory.note, memory.rating, memory.photo, me.key).run();
+    await db.prepare(`INSERT INTO events (id, owner, title, start_day, end_day, place_id, date_plan, added_visit, visited, memory_note, memory_rating, memory_photo, created_by, position)
+                      VALUES (?, 'both', ?, ?, ?, ?, 1, 1, 1, ?, ?, ?, ?, ${lastOnDay})`)
+      .bind(id, place.name, day, day, placeId, memory.note, memory.rating, memory.photo, me.key, day).run();
     await markDone(db, placeId, memory.rating);
     return reply({ id }, 201);
+  }
+  // PUT /api/events/order {ids} -> the day's entries in this order (first = top).
+  if (method === 'PUT' && path === 'events/order') {
+    const body = await readJson(request);
+    const ids = body?.ids;
+    if (!Array.isArray(ids) || !ids.length || ids.length > 100 || !ids.every(i => typeof i === 'string' && /^[\w-]+$/.test(i)))
+      return fail(400, 'ids must be a list of event ids');
+    await db.batch(ids.map((id, i) => db.prepare(`UPDATE events SET position = ?, updated_at = ${now} WHERE id = ?`).bind(i + 1, id)));
+    return reply({ ok: true });
   }
   const ev = path.match(/^events\/([\w-]+)(\/memory)?$/);
   if (ev) {
@@ -244,8 +255,11 @@ async function app(request: Request, env: Env, path: string, me: User): Promise<
       if (!body) return fail(400, 'Send a JSON object');
       const e = await cleanEvent(db, body, PEOPLE);
       if ('error' in e) return fail(400, e.error);
-      await db.prepare(`UPDATE events SET owner = ?, title = ?, start_day = ?, end_day = ?, start_time = ?, end_time = ?, place_id = ?, note = ?, date_plan = ?, updated_at = ${now} WHERE id = ?`)
-        .bind(e.owner, e.title, e.start_day, e.end_day, e.start_time, e.end_time, e.place_id, e.note, e.date_plan, id).run();
+      // Moving to another day puts it at the end of that day's list.
+      const moved = e.start_day !== old.start_day;
+      await db.prepare(`UPDATE events SET owner = ?, title = ?, start_day = ?, end_day = ?, start_time = NULL, end_time = NULL, place_id = ?, note = ?, date_plan = ?,
+                        position = ${moved ? lastOnDay : 'position'}, updated_at = ${now} WHERE id = ?`)
+        .bind(...[e.owner, e.title, e.start_day, e.end_day, e.place_id, e.note, e.date_plan, ...(moved ? [e.start_day] : []), id]).run();
       await syncPlaceStatus(db, old.place_id);
       if (e.place_id !== old.place_id) await syncPlaceStatus(db, e.place_id);
       return reply({ ok: true });

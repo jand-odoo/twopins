@@ -513,7 +513,7 @@ export function MapView(props: Props) {
               <button type="button" id="planIt" className="action primary od-fill" onClick={() => props.onPlan(selected, planned)}><Icon name="calendar" />{planned ? 'Edit date' : 'Plan a date'}</button>
             </div>
             <div className="extras od-stack">
-              {planned && <p className="date-stamp"><Icon name="calendar" />{dayText(planned.start) + (planned.from ? ' · ' + planned.from : '')}</p>}
+              {planned && <p className="date-stamp"><Icon name="calendar" />{dayText(planned.start)}</p>}
               {planned && planned.start <= hkDay() && (
                 <button type="button" className="visit-line" id="visitPlace" onClick={() => props.onVisit(planned)}><Icon name="tick" />Mark as visited</button>
               )}

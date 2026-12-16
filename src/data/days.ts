@@ -6,14 +6,13 @@ export type Owner = Person | 'both';
 export interface Memory { note: string; rating: number; photo: string | null }
 export interface CalEvent {
   id: string; owner: Owner; title: string; start: string; end: string;
-  from: string; to: string;          // "HH:MM", or '' for all day
+  pos: number;                       // hand-set order within its start day
   place: string | null; note: string; datePlan: boolean; addedVisit: boolean;
   memory: Memory | null;
 }
 
 const hkFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Hong_Kong', year: 'numeric', month: '2-digit', day: '2-digit' });
 export const hkDay = () => hkFormatter.format(new Date());
-export const hkNow = () => hkDay() + 'T' + new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Hong_Kong', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
 
 const stamp = (d: Date) => d.toISOString().slice(0, 10);
 export const dateAt = (s: string) => new Date(s + 'T12:00:00Z');
@@ -38,26 +37,16 @@ export const ownerName = (o: Owner) => (o === 'me' ? 'You' : o === 'both' ? 'Tog
 /** Partner's name, or their initial when the name is long (for tight spots). */
 export const compactPartner = () => (Array.from(people.partner.name).length > 9 ? people.partner.initial : people.partner.name);
 
-export const startAt = (e: Pick<CalEvent, 'start' | 'from'>) => e.start + 'T' + (e.from || '00:00');
-export const endAt = (e: Pick<CalEvent, 'end' | 'to'>) => e.end + 'T' + (e.to || '24:00');
-export const orderEvents = (a: CalEvent, b: CalEvent) => startAt(a).localeCompare(startAt(b));
+export const orderEvents = (a: CalEvent, b: CalEvent) => a.start.localeCompare(b.start) || a.pos - b.pos;
 export const isOuting = (e: CalEvent) => e.owner === 'both' && (e.datePlan || !!e.place);
 
+/** A day's entries: trips spanning several days first, then the hand-set order. */
+export const multiDay = (e: CalEvent) => e.start < e.end;
 export const dayEvents = (events: CalEvent[], d: string) =>
-  events.filter(e => e.start <= d && e.end >= d && !(e.end === d && e.start < d && e.to === '00:00')).sort(orderEvents);
+  events.filter(e => e.start <= d && e.end >= d).sort((a, b) => Number(multiDay(b)) - Number(multiDay(a)) || orderEvents(a, b));
 
-/** Other entries that clash with this one (same person, or anything involving both). */
-export function overlaps(events: CalEvent[], c: Pick<CalEvent, 'id' | 'owner' | 'start' | 'end' | 'from' | 'to' | 'memory'>) {
-  if (c.memory) return [];
-  return events.filter(e => !e.memory && e.id !== c.id && (e.owner === 'both' || c.owner === 'both' || c.owner === e.owner)
-    && startAt(c) < endAt(e) && startAt(e) < endAt(c)).sort(orderEvents);
-}
-
-export function eventWhen(e: CalEvent) {
-  const times = e.from ? e.from + '–' + e.to : 'All day';
-  if (e.start === e.end) return times;
-  return e.from ? shortDate(e.start) + ' ' + e.from + ' – ' + shortDate(e.end) + ' ' + e.to : shortDate(e.start) + ' – ' + shortDate(e.end);
-}
+/** "12 – 15 Dec" for a trip; '' for a single day. */
+export const eventWhen = (e: CalEvent) => (multiDay(e) ? shortDate(e.start) + ' – ' + shortDate(e.end) : '');
 
 /** The next (or most recent) planned date for a place, not yet visited. */
 export function nextLinked(events: CalEvent[], placeId: string) {
