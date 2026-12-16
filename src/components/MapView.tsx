@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { nearest, project, rubber } from '../data/motion';
 import type { Map as MapLibre } from 'maplibre-gl';
 import { Icon } from './Icon';
 import { Initials, Photo, PlaceRow, savedText } from './bits';
@@ -39,6 +40,7 @@ interface Props {
   here: Here | null;
   locating: boolean;
   onLocate: () => Promise<Here | null>;
+  warm: boolean;                      // create the map early, before it's first shown
 }
 
 const MIN_ZOOM = 9.4, MAX_ZOOM = 17.3;
@@ -49,6 +51,9 @@ const untilText = (iso: string) => {
   return days < 0 ? date + ' · ended' : days === 0 ? date + ' · ends today' : `${date} · ${days} day${days === 1 ? '' : 's'} left`;
 };
 const mapped = (list: Place[]) => list.filter(p => p.lat != null && p.lng != null);
+type Group = { x: number; y: number; members: Place[]; key: string };
+const pinTransform = (g: Group, selected: boolean) => `translate3d(${g.x}px,${g.y}px,0) translate(-50%,${selected ? '-100%' : '-50%'})`;
+const TRAY_MS = 420, TRAY_EASE = 'cubic-bezier(.2,.9,.22,1)';
 
 export function MapView(props: Props) {
   const { visible, places, selected, theme } = props;
@@ -57,22 +62,34 @@ export function MapView(props: Props) {
   const atlasRef = useRef<HTMLElement>(null);
   const gripRef = useRef<HTMLDivElement>(null);
   const infoRef = useRef<HTMLDivElement>(null);
+  const detailRef = useRef<HTMLElement>(null);
+  const deckRef = useRef<HTMLDivElement>(null);
+  const meRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibre | null>(null);
   const savedView = useRef<{ center: [number, number]; zoom: number } | null>(null);
   const [ready, setReady] = useState(false);
-  const [, tick] = useReducer((n: number) => n + 1, 0);
-  const [zoom, setZoom] = useState(10);
+  const readyRef = useRef(false);
+  const [atMin, setAtMin] = useState(false);
+  const [atMax, setAtMax] = useState(false);
   const [tray, setTrayState] = useState(1);
-  const [trayPx, setTrayPx] = useState(340);
+  const [trayMax, setTrayMax] = useState(600);
+  const [deckH, setDeckH] = useState(0);
   const [note, setNote] = useState('');
   const [askDelete, setAskDelete] = useState<string | null>(null); // id of the place awaiting confirmation
   const [deleting, setDeleting] = useState(false);
   const [noteToDelete, setNoteToDelete] = useState<number | null>(null);
-  const drag = useRef<{ start: number; h: number } | null>(null);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const trayRef = useRef(1);          // current stop, for the gesture handlers
+  const pxRef = useRef(0);            // tray height on screen right now
+  const pinEls = useRef(new Map<string, HTMLElement>());
+  const groupKey = useRef('');
+  const live = useRef({ places, selected, here: props.here, visible });
+  live.current = { places, selected, here: props.here, visible };
 
-  // Create the map the first time the atlas becomes visible.
+  // Create the map when the atlas first shows, or a moment after the app loads so the
+  // first place opens instantly. The atlas is only made invisible when away, so it keeps its size.
   useEffect(() => {
-    if (!visible || mapRef.current || !terrainRef.current) return;
+    if (!(visible || props.warm) || mapRef.current || !terrainRef.current) return;
     let cancelled = false;
     import('../map/loadMap').then(({ default: maplibregl }) => {
       if (cancelled || !terrainRef.current) return;
@@ -83,17 +100,19 @@ export function MapView(props: Props) {
         minZoom: MIN_ZOOM, maxZoom: MAX_ZOOM,
         maxBounds: [[113.5, 21.9], [114.7, 22.7]],
         attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false,
+        fadeDuration: 150,
       });
       map.touchZoomRotate.disableRotation();
       map.keyboard.disableRotation();
-      map.on('move', () => { tick(); setZoom(map.getZoom()); });
-      map.once('load', () => setReady(true));
+      map.on('move', () => layout());
+      map.on('zoom', () => { const z = map.getZoom(); setAtMin(z <= MIN_ZOOM + 0.01); setAtMax(z >= MAX_ZOOM - 0.01); });
+      map.once('load', () => { readyRef.current = true; setReady(true); });
       mapRef.current = map;
       if (import.meta.env.DEV || location.search.includes('debug')) (window as unknown as { __map: MapLibre }).__map = map;
-      tick();
     });
     return () => { cancelled = true; };
-  }, [visible, theme]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, props.warm, theme]);
 
   // Theme switch restyles the map.
   const styled = useRef(theme);
@@ -103,15 +122,45 @@ export function MapView(props: Props) {
     mapRef.current.setStyle(mapStyle(theme));
   }, [theme]);
 
-  // Keep the canvas sized to its stage (tab switches, tray drags).
+  // The map fills the whole atlas and never changes size when panels move (that made it flicker);
+  // it only resizes with the window.
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    const ro = new ResizeObserver(() => { mapRef.current?.resize(); tick(); });
+    const ro = new ResizeObserver(() => { mapRef.current?.resize(); layout(); });
     ro.observe(stage);
     return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Pins follow the map in the same frame as the map itself: positions are written straight to the
+   *  elements; React only re-renders when the grouping changes. */
+  function layout() {
+    const map = mapRef.current;
+    if (!map || !readyRef.current) return;
+    const { places, selected, here } = live.current;
+    const next: Group[] = [];
+    const list = selected ? mapped([selected]) : mapped(places);
+    const near = map.getZoom() >= 16 ? 48 : 76;
+    for (const p of list) {
+      const pt = map.project([p.lng!, p.lat!]);
+      const g = next.find(g => Math.abs(g.x - pt.x) < near && Math.abs(g.y - pt.y) < 46);
+      if (g && !selected && map.getZoom() < MAX_ZOOM) {
+        const n = g.members.length;
+        g.x = (g.x * n + pt.x) / (n + 1); g.y = (g.y * n + pt.y) / (n + 1); g.members.push(p);
+      } else next.push({ x: pt.x, y: pt.y, members: [p], key: '' });
+    }
+    for (const g of next) g.key = (selected ? 'sel:' : '') + g.members.map(m => m.id).join('-');
+    const key = next.map(g => g.key).join('|');
+    if (key !== groupKey.current) { groupKey.current = key; setGroups(next); }
+    else for (const g of next) { const el = pinEls.current.get(g.key); if (el) el.style.transform = pinTransform(g, !!selected); }
+    const me = meRef.current;
+    if (me && here) { const pt = map.project([here.lng, here.lat]); me.style.transform = `translate(${pt.x}px,${pt.y}px) translate(-50%,-50%)`; }
+  }
+  useLayoutEffect(() => { layout(); });
+
+  // --- the bottom panels sit over the map; the camera's padding keeps things centred in the visible part.
+  const pad = (bottom: number) => ({ top: 60, bottom, left: 0, right: 0 });
   const fitTo = useCallback((points: Place[], animate = true) => {
     const map = mapRef.current;
     if (!map) return;
@@ -119,73 +168,188 @@ export function MapView(props: Props) {
     if (!list.length) return;
     const duration = animate ? 450 : 0;
     if (list.length === 1) {
-      map.easeTo({ center: [list[0].lng!, list[0].lat!], zoom: list[0].zoom ?? 15, duration });
+      map.easeTo({ center: [list[0].lng!, list[0].lat!], zoom: list[0].zoom ?? 15, duration, padding: pad(live.current.selected ? pxRef.current : deckH) });
       return;
     }
     const lngs = list.map(p => p.lng!), lats = list.map(p => p.lat!);
     map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]],
-      { padding: { top: 80, bottom: 80, left: 58, right: 58 }, maxZoom: 16.7, duration });
-  }, [places]);
+      { padding: { top: 30, bottom: 30, left: 58, right: 58 }, maxZoom: 16.7, duration });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [places, deckH]);
 
   // Overview: fit the matching places whenever the map opens or filters change.
   const placeKey = places.map(p => p.id).join(',');
   useEffect(() => {
-    if (visible && !selected && mapRef.current) {
-      if (savedView.current) {
-        mapRef.current.jumpTo(savedView.current);
-        savedView.current = null;
-      } else fitTo(places, false);
-    }
+    const map = mapRef.current;
+    if (!visible || selected || !map) return;
+    map.setPadding(pad(deckH));
+    if (savedView.current) {
+      map.jumpTo(savedView.current);
+      savedView.current = null;
+    } else fitTo(places, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, placeKey, ready, !!selected]);
+  useEffect(() => { if (!selected && mapRef.current) mapRef.current.setPadding(pad(deckH)); }, [deckH]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Focus on a selected place; remember the overview camera to return to.
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!selected || !map) return;
-    if (!savedView.current && props.overview) {
-      const c = map.getCenter();
-      savedView.current = { center: [c.lng, c.lat], zoom: map.getZoom() };
-    }
-    setTray(1);
-    infoRef.current?.scrollTo(0, 0);
-    if (selected.lat != null) requestAnimationFrame(() => fitTo([selected]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id, ready]);
+  // The list under the overview map: its height becomes the camera's bottom padding.
+  useLayoutEffect(() => {
+    const deck = deckRef.current;
+    if (!deck) return;
+    const ro = new ResizeObserver(() => setDeckH(deck.offsetHeight));
+    ro.observe(deck);
+    return () => ro.disconnect();
+  }, [selected?.id]);
 
   // Tray stops, as in the prototype: peek, half, nearly full.
-  function stops() {
+  function stops(): [number, number, number] {
     const full = atlasRef.current?.clientHeight ?? 800;
     const safe = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--phone-safe-bottom')) || 20;
     const tiny = (gripRef.current?.offsetHeight ?? 120) + Math.max(20, safe);
     const large = Math.max(tiny, full - Math.min(158, full * 0.25));
     return [tiny, Math.min(large - 20, Math.max(tiny + 92, Math.min(360, full * 0.49))), large];
   }
-  function setTray(n: number) { setTrayState(n); setTrayPx(stops()[n]); if (n !== 2) infoRef.current?.scrollTo(0, 0); }
-  useLayoutEffect(() => {
-    if (!selected || !atlasRef.current) return;
-    const ro = new ResizeObserver(() => { if (!drag.current) setTrayPx(stops()[tray]); });
-    ro.observe(atlasRef.current);
-    return () => ro.disconnect();
-  });
-
-  // Pins: grouped by screen distance, like the prototype.
-  const map = mapRef.current;
-  type Group = { x: number; y: number; members: Place[] };
-  const groups: Group[] = [];
-  if (map && ready) {
-    const shown = selected ? mapped([selected]) : mapped(places);
-    const near = map.getZoom() >= 16 ? 48 : 76;
-    for (const p of shown) {
-      const pt = map.project([p.lng!, p.lat!]);
-      const g = groups.find(g => Math.abs(g.x - pt.x) < near && Math.abs(g.y - pt.y) < 46);
-      if (g && map.getZoom() < MAX_ZOOM) {
-        const n = g.members.length;
-        g.x = (g.x * n + pt.x) / (n + 1); g.y = (g.y * n + pt.y) / (n + 1); g.members.push(p);
-      } else groups.push({ x: pt.x, y: pt.y, members: [p] });
+  /** Put the tray at a height: straight to the elements, so dragging never re-renders React. */
+  function placeTray(px: number, animate: boolean) {
+    pxRef.current = px;
+    const detail = detailRef.current, stage = stageRef.current;
+    const max = stops()[2];
+    const motion = animate ? `transform ${TRAY_MS}ms ${TRAY_EASE}` : 'none';
+    if (detail) {
+      detail.style.transition = motion;
+      detail.style.transform = `translate3d(0,${Math.max(0, max - px)}px,0)`;
+    }
+    if (stage) {
+      stage.style.setProperty('--map-bottom', Math.min(px, max) + 'px');
+      stage.style.setProperty('--map-motion', animate ? TRAY_MS + 'ms' : '0ms');
+      stage.classList.toggle('cramped', (atlasRef.current?.clientHeight ?? 800) - px < 230);
     }
   }
-  const meDot = map && ready && props.here && inHongKong(props.here) ? map.project([props.here.lng, props.here.lat]) : null;
+  /** Snap to a stop, gliding the camera so the place stays centred above the tray. */
+  function goTray(n: number, moveCamera = true) {
+    const s = stops();
+    trayRef.current = n;
+    setTrayState(n);
+    setTrayMax(s[2]);
+    placeTray(s[n], true);
+    if (n !== 2) infoRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    if (moveCamera && mapRef.current && selected?.lat != null) mapRef.current.easeTo({ padding: pad(s[n]), duration: TRAY_MS });
+  }
+
+  // Opening a place: tray slides up from the bottom while the camera flies to the place.
+  useLayoutEffect(() => {
+    if (!selected) { trayRef.current = 1; return; }
+    const map = mapRef.current;
+    if (map && !savedView.current && props.overview) {
+      const c = map.getCenter();
+      savedView.current = { center: [c.lng, c.lat], zoom: map.getZoom() };
+    }
+    const s = stops();
+    setTrayMax(s[2]);
+    infoRef.current?.scrollTo(0, 0);
+    trayRef.current = 1;
+    setTrayState(1);
+    placeTray(0, false);
+    detailRef.current?.getBoundingClientRect(); // commit the start position before animating
+    placeTray(s[1], true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id]);
+  // …and the camera flies there (again once the map has loaded, if it wasn't yet).
+  useEffect(() => {
+    if (selected?.lat != null) fitTo([selected]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id, ready]);
+
+  // Window or safe-area changes: keep the tray on its stop.
+  useEffect(() => {
+    if (!selected || !atlasRef.current) return;
+    const ro = new ResizeObserver(() => { const s = stops(); setTrayMax(s[2]); placeTray(s[trayRef.current], false); });
+    ro.observe(atlasRef.current);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id]);
+
+  // Overview: the map's controls sit above the list.
+  useLayoutEffect(() => {
+    if (selected || !stageRef.current) return;
+    stageRef.current.style.setProperty('--map-bottom', deckH + 'px');
+    stageRef.current.style.setProperty('--map-motion', '0ms');
+    stageRef.current.classList.remove('cramped');
+  }, [selected, deckH]);
+
+  const liveClose = useRef(props.onClosePlace);
+  liveClose.current = props.onClosePlace;
+  // Dragging the tray: from the grip, from anywhere while it isn't fully open, or down from the top
+  // of the details when they're scrolled to the top. Flicks carry it to the next stop; far enough down closes it.
+  useEffect(() => {
+    const el = detailRef.current;
+    if (!el) return;
+    type Drag = { x: number; y: number; px: number; grip: boolean; mode: 0 | 1 | -1; trail: { y: number; t: number }[]; last: number };
+    let d: Drag | null = null;
+    const begin = (x: number, y: number, t: number, target: HTMLElement) => {
+      d = target.closest('input, textarea, select, #detailHeart') ? null
+        : { x, y, px: pxRef.current, grip: !!target.closest('#grip'), mode: 0, trail: [{ y, t }], last: pxRef.current };
+    };
+    const follow = (x: number, y: number, t: number, e: Event) => {
+      if (!d || d.mode === -1) return;
+      const dy = y - d.y, dx = x - d.x;
+      if (d.mode === 0) {
+        const atTop = (infoRef.current?.scrollTop ?? 0) <= 0;
+        if (atTop && dy > 0 && e.cancelable) e.preventDefault(); // keep a pull-down ours from the first move
+        if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
+        if (Math.abs(dx) > Math.abs(dy) || !(d.grip || trayRef.current < 2 || (atTop && dy > 0))) { d.mode = -1; return; }
+        d.mode = 1;
+        el.classList.add('dragging');
+      }
+      if (e.cancelable) e.preventDefault();
+      d.trail.push({ y, t });
+      if (d.trail.length > 6) d.trail.shift();
+      const s = stops();
+      let px = d.px - dy;
+      if (px > s[2]) px = s[2] + rubber(px - s[2]);
+      d.last = Math.max(0, px);
+      placeTray(d.last, false);
+    };
+    const finish = (cancelled: boolean) => {
+      const was = d;
+      d = null;
+      if (!was || was.mode !== 1) return;
+      el.classList.remove('dragging');
+      if (cancelled) return goTray(trayRef.current, false);
+      const a = was.trail[0], b = was.trail[was.trail.length - 1];
+      const v = b.t > a.t ? -(b.y - a.y) / (b.t - a.t) : 0; // px/ms, + = up
+      const s = stops();
+      if (was.last < s[0] - 48 || (trayRef.current === 0 && v < -0.7 && was.last < s[0])) { liveClose.current(); return; }
+      goTray(nearest(s, project(Math.min(was.last, s[2]), v)));
+    };
+    const ts = (e: TouchEvent) => { if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY, e.timeStamp, e.target as HTMLElement); else d = null; };
+    const tm = (e: TouchEvent) => follow(e.touches[0].clientX, e.touches[0].clientY, e.timeStamp, e);
+    const te = (e: TouchEvent) => finish(e.type === 'touchcancel');
+    // Mouse: only the grip drags (as on a desktop browser).
+    const pd = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || !(e.target as HTMLElement).closest('#grip')) return;
+      begin(e.clientX, e.clientY, e.timeStamp, e.target as HTMLElement);
+      const mm = (m: PointerEvent) => follow(m.clientX, m.clientY, m.timeStamp, m);
+      const mu = () => { removeEventListener('pointermove', mm); removeEventListener('pointerup', mu); finish(false); };
+      addEventListener('pointermove', mm);
+      addEventListener('pointerup', mu);
+    };
+    el.addEventListener('touchstart', ts, { passive: true });
+    el.addEventListener('touchmove', tm, { passive: false });
+    el.addEventListener('touchend', te);
+    el.addEventListener('touchcancel', te);
+    el.addEventListener('pointerdown', pd);
+    return () => {
+      el.removeEventListener('touchstart', ts);
+      el.removeEventListener('touchmove', tm);
+      el.removeEventListener('touchend', te);
+      el.removeEventListener('touchcancel', te);
+      el.removeEventListener('pointerdown', pd);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id]);
+
+  const map = mapRef.current;
+  const showMe = !!(map && ready && props.here && inHongKong(props.here));
   const away = (p: Place) => (props.here && p.lat != null ? metresBetween(props.here, { lat: p.lat, lng: p.lng! }) : null);
   // With our position known, the list under the map runs nearest first.
   const deck = props.here ? [...mapped(places)].sort((a, b) => away(a)! - away(b)!) : mapped(places);
@@ -201,14 +365,15 @@ export function MapView(props: Props) {
     const nearest = (close.length ? close : sorted.slice(0, 1)).map(x => x.p);
     if (!nearest.length) return map.easeTo({ center: [h.lng, h.lat], zoom: 15, duration: 450 });
     const lngs = [h.lng, ...nearest.map(p => p.lng!)], lats = [h.lat, ...nearest.map(p => p.lat!)];
-    map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: { top: 90, bottom: 90, left: 60, right: 60 }, maxZoom: 16, duration: 600 });
+    map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: { top: 40, bottom: 40, left: 60, right: 60 }, maxZoom: 16, duration: 600 });
   }
 
   function openGroup(g: Group) {
     if (g.members.length === 1) return props.visits ? props.visits.onPick(g.members[0]) : props.onOpen(g.members[0]);
     const before = map!.getZoom();
-    fitTo(g.members, false);
-    map!.easeTo({ zoom: cap(Math.max(before + 1, map!.getZoom()), MIN_ZOOM, MAX_ZOOM), duration: 350 });
+    const lngs = g.members.map(p => p.lng!), lats = g.members.map(p => p.lat!);
+    const cam = map!.cameraForBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: { top: 30, bottom: 30, left: 58, right: 58 }, maxZoom: 16.7 });
+    map!.easeTo({ ...cam, zoom: cap(Math.max(before + 1, cam?.zoom ?? before + 1), MIN_ZOOM, MAX_ZOOM), duration: 380 });
   }
 
   const focused = !!selected;
@@ -226,26 +391,26 @@ export function MapView(props: Props) {
     if (!text) return;
     props.onNote(selected, text);
     setNote('');
-    setTray(2);
-    requestAnimationFrame(() => infoRef.current?.scrollTo(0, infoRef.current.scrollHeight));
+    goTray(2);
+    requestAnimationFrame(() => infoRef.current?.scrollTo({ top: infoRef.current.scrollHeight, behavior: 'smooth' }));
   }
 
   return (
-    <section id="atlas" ref={atlasRef} aria-label="Hong Kong map" hidden={!visible}
-      className={[focused && 'focused', unmapped && 'no-location'].filter(Boolean).join(' ')}
-      style={{ '--tray': trayPx + 'px' } as CSSProperties}>
+    <section id="atlas" ref={atlasRef} aria-label="Hong Kong map" aria-hidden={!visible} inert={!visible}
+      className={[focused && 'focused', unmapped && 'no-location', !visible && 'away'].filter(Boolean).join(' ')}>
       <div id="mapStage" ref={stageRef}>
         <div id="terrain" ref={terrainRef} aria-label="Hong Kong street map" />
         <div id="pins">
-          {meDot && (
-            <div className="me-dot" aria-label="You are here" role="img" style={{ transform: `translate(${meDot.x}px,${meDot.y}px) translate(-50%,-50%)` }}><span /></div>
+          {showMe && (
+            <div className="me-dot" ref={meRef} aria-label="You are here" role="img"><span /></div>
           )}
           {groups.map(g => {
             const p = g.members[0], many = g.members.length > 1;
-            const style = { transform: `translate(${g.x}px,${g.y}px) translate(-50%,${selected ? '-100%' : '-50%'})` };
-            if (selected) return <div key={p.id} className="map-marker selected-pin" aria-hidden="true" style={style}><span><Icon name="pin" /></span></div>;
+            const ref = (el: HTMLElement | null) => { if (el) pinEls.current.set(g.key, el); else pinEls.current.delete(g.key); };
+            const style = { transform: pinTransform(g, !!selected) };
+            if (selected) return <div key={g.key} ref={ref} className="map-marker selected-pin" aria-hidden="true" style={style}><span><Icon name="pin" /></span></div>;
             return (
-              <button key={g.members.map(m => m.id).join('-')} type="button" className={'map-marker ' + (many ? 'cluster' : 'single') + (visits && !many ? ' visited' : '')} style={style}
+              <button key={g.key} ref={ref} type="button" className={'map-marker ' + (many ? 'cluster' : 'single') + (visits && !many ? ' visited' : '')} style={style}
                 aria-label={many ? `Zoom into ${g.members.length} places` : p.name} onClick={() => openGroup(g)}>
                 <span>{many ? g.members.length : visits ? <Icon name="heart" /> : money(p) || <Icon name="pin" />}</span>
               </button>
@@ -266,7 +431,7 @@ export function MapView(props: Props) {
             </button>
           )}
           {selected ? (
-            <button className="round" id="mapExtra" type="button" aria-label={tray === 0 ? 'Show details' : 'Collapse details'} onClick={() => setTray(tray === 0 ? 1 : 0)}>
+            <button className="round" id="mapExtra" type="button" aria-label={tray === 0 ? 'Show details' : 'Collapse details'} onClick={() => goTray(tray === 0 ? 1 : 0)}>
               <Icon name={tray === 0 ? 'lessMap' : 'moreMap'} />
             </button>
           ) : visits ? (
@@ -281,15 +446,15 @@ export function MapView(props: Props) {
               <Icon name="locate" />
             </button>
           )}
-          <button type="button" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => map?.zoomIn()}><Icon name="plus" /></button>
-          <button type="button" aria-label="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={() => map?.zoomOut()}><Icon name="minus" /></button>
+          <button type="button" aria-label="Zoom in" disabled={atMax} onClick={() => map?.zoomIn({ duration: 260 })}><Icon name="plus" /></button>
+          <button type="button" aria-label="Zoom out" disabled={atMin} onClick={() => map?.zoomOut({ duration: 260 })}><Icon name="minus" /></button>
         </div>
         <div className="credits"><a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
         {unmapped && <div id="unmapped"><Icon name="pin" /><strong>{selected.area}</strong><span>No exact pin saved</span></div>}
       </div>
 
       {!selected && (
-        <div id="mapDeck" aria-label="Places on this map">
+        <div id="mapDeck" ref={deckRef} aria-label="Places on this map">
           {mapped(places).length ? (
             <div className="od-rail nearby" key={props.here ? 'nearest' : 'all'}>
               {deck.map(p => visits
@@ -303,37 +468,17 @@ export function MapView(props: Props) {
       )}
 
       {selected && (
-        <section id="detail" aria-label="Place details">
-          <div id="grip" ref={gripRef}
-            onPointerDown={e => {
-              if ((e.target as HTMLElement).closest('#detailHeart') || e.button !== 0) return;
-              drag.current = { start: e.clientY, h: trayPx };
-              e.currentTarget.setPointerCapture(e.pointerId);
-            }}
-            onPointerMove={e => {
-              if (!drag.current) return;
-              const s = stops();
-              setTrayPx(cap(drag.current.h + (drag.current.start - e.clientY), s[0], s[2]));
-            }}
-            onPointerUp={e => {
-              if (!drag.current) return;
-              const dy = drag.current.start - e.clientY, s = stops();
-              const dist = s.map(v => Math.abs(v - drag.current!.h - dy));
-              const nearest = dist.indexOf(Math.min(...dist));
-              drag.current = null;
-              if (Math.abs(dy) < 5) setTray(tray === 2 ? 1 : tray + 1);
-              else setTray(nearest === tray && Math.abs(dy) > 30 ? cap(tray + Math.sign(dy), 0, 2) : nearest);
-            }}
-            onPointerCancel={() => { drag.current = null; setTray(tray); }}>
+        <section id="detail" ref={detailRef} aria-label="Place details" style={{ height: trayMax }}>
+          <div id="grip" ref={gripRef}>
             <button id="handle" type="button" aria-label={tray === 2 ? 'Collapse details' : 'Expand place details'}
-              onClick={e => { if (e.detail === 0) setTray(tray === 2 ? 1 : tray + 1); }}><span /></button>
+              onClick={() => goTray(tray === 2 ? 1 : tray + 1)}><span /></button>
             <div className="od-row summary">
               <div className="mini"><Photo place={selected} /></div>
               <div className="od-field od-fill"><h2 className="od-clamp-2">{selected.name}</h2><span className="od-truncate hint">{selected.area} · {selected.label || selected.kind}</span></div>
               <button className="round od-fixed" id="detailHeart" type="button" aria-label="Like this place" aria-pressed={selected.liked} onClick={() => like(selected)}><Icon name="heart" /></button>
             </div>
           </div>
-          <div className="od-scroll" id="info" ref={infoRef} inert={tray === 0} style={{ visibility: tray === 0 && !drag.current ? 'hidden' : 'visible' }}>
+          <div className="od-scroll" id="info" ref={infoRef} inert={tray === 0} data-tray={tray}>
             <div className="od-row meta-line">
               <strong>{money(selected) || 'Price varies'}</strong>
               {selected.deal && <b className="offer">{selected.deal}</b>}
@@ -394,7 +539,7 @@ export function MapView(props: Props) {
               <label className="write-note od-row">
                 <input className="od-fill" maxLength={350} aria-label="Add a note" placeholder="Add a note…" value={note}
                   onChange={e => setNote(e.target.value)}
-                  onFocus={() => { if (tray !== 2) setTray(2); }}
+                  onFocus={() => { if (trayRef.current !== 2) goTray(2); }}
                   onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); post(); } }} />
                 <button type="button" id="post" className="primary round" aria-label="Save note" onClick={post}><Icon name="send" /></button>
               </label>

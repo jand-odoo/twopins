@@ -15,6 +15,7 @@ Design source: `design/prototype.html` (Open Design export) and brief: `design/b
 - **Calendar**: shared month view (you, partner, together), multi-day bands, day agenda, clash warnings
 - **Us**: next date, favourites, memories timeline with photos and ratings, "Our Hong Kong" map of visits, milestones, recent notes
 - **Settings**: both profiles (name, initials, photo), anniversary countdown, light/dark/system
+- **Feels native**: swipe from the left edge (or the phone's back) closes the top screen; drag/flick the place panel, the day panel and sheets; swipe months; pull to refresh; screen transitions
 
 Planning a date for a place marks it *planned*; adding a memory marks it *done* and keeps the rating.
 

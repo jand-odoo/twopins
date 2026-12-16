@@ -15,6 +15,8 @@ import { initialFilters, selectPlaces, type Filters, type Note, type Person, typ
 import { dayText, hkDay, memories, type CalEvent, type Memory, type Owner } from './data/days';
 import { api, ApiError, load } from './data/api';
 import { useLocation } from './data/location';
+import { animate, useBackStack } from './data/motion';
+import { EdgeBack } from './components/EdgeBack';
 
 type Tab = 'home' | 'map' | 'calendar' | 'us';
 const tabs: [Tab, IconName, string][] = [['home', 'grid', 'Places'], ['map', 'map', 'Map'], ['calendar', 'calendar', 'Calendar'], ['us', 'us', 'Us']];
@@ -57,7 +59,7 @@ export default function App() {
   const [systemDark, setSystemDark] = useState(darkQuery.matches);
   const [toast, setToast] = useState('');
   const toastTimer = useRef<number>(undefined);
-  const scrollMemo = useRef(0);
+  const [warm, setWarm] = useState(false);
   const geo = useLocation();
 
   const theme: 'light' | 'dark' = appearance === 'system' ? (systemDark ? 'dark' : 'light') : appearance;
@@ -108,31 +110,51 @@ export default function App() {
   }
 
   const scroller = () => document.getElementById(tab === 'us' ? 'together' : tab === 'calendar' ? 'agendaList' : 'browse');
+  const closeSheet = useCallback(() => animate(() => setSheet(null), 'sheet'), []);
   function openTab(next: Tab) {
-    setSelectedId(null); setActiveDate(null); setToast('');
-    if (next !== 'map') setVisitsMap(false);
-    if (next === 'us' && settingsOpen) { setSettingsOpen(false); return; }
-    setSettingsOpen(false);
-    if (next === tab) {
-      if (next === 'map' && visitsMap) setVisitsMap(false);
-      else if (next === 'calendar') setCalDay(hkDay());
-      else scroller()?.scrollTo(0, 0);
+    // Tapping the tab you're on scrolls it back to the top (or today), without a transition.
+    if (next === tab && !selectedId && !settingsOpen && !(next === 'map' && visitsMap)) {
+      if (next === 'calendar') setCalDay(hkDay());
+      else scroller()?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
     }
-    setTab(next);
+    animate(() => {
+      setSelectedId(null); setActiveDate(null); setToast('');
+      if (next !== 'map') setVisitsMap(false);
+      if (next === 'us' && settingsOpen) { setSettingsOpen(false); return; }
+      setSettingsOpen(false);
+      if (next === tab && next === 'map' && visitsMap) setVisitsMap(false);
+      setTab(next);
+    }, 'tab');
   }
   function openPlace(p: Place, dateId: string | null = null) {
-    scrollMemo.current = scroller()?.scrollTop ?? 0;
-    setToast(''); setSheet(null);
-    setActiveDate(dateId);
-    setSelectedId(p.id);
+    animate(() => {
+      setToast(''); setSheet(null);
+      setActiveDate(dateId);
+      setSelectedId(p.id);
+    }, 'open-place');
   }
   function closePlace() {
-    setSelectedId(null); setActiveDate(null);
-    requestAnimationFrame(() => scroller()?.scrollTo(0, scrollMemo.current));
+    animate(() => { setSelectedId(null); setActiveDate(null); }, 'close-place');
   }
+  const openSettings = (open: boolean) => animate(() => setSettingsOpen(open), open ? 'push' : 'pop');
+  // Every open layer gets a history entry, so the phone's back (and our edge swipe) closes the top one.
+  const depth = (sheet ? 1 : 0) + (selectedId ? 1 : 0) + (visitsMap ? 1 : 0) + (settingsOpen ? 1 : 0);
+  useBackStack(depth, () => {
+    if (sheet) closeSheet();
+    else if (selectedId) closePlace();
+    else if (visitsMap) animate(() => { setVisitsMap(false); setTab('us'); }, 'tab');
+    else if (settingsOpen) openSettings(false);
+  });
+  // A moment after the app is ready, build the map quietly so the first place opens instantly.
+  useEffect(() => {
+    if (status !== 'ready' || warm) return;
+    const t = window.setTimeout(() => setWarm(true), 1200);
+    return () => clearTimeout(t);
+  }, [status, warm]);
   useEffect(() => {
     if (!sheet && (selectedId || settingsOpen)) {
-      const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (selectedId) closePlace(); else setSettingsOpen(false); } };
+      const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (selectedId) closePlace(); else openSettings(false); } };
       document.addEventListener('keydown', onKey);
       return () => document.removeEventListener('keydown', onKey);
     }
@@ -141,7 +163,6 @@ export default function App() {
   const setLiked = (id: string, liked: boolean) => setPlaces(list => list.map(x => (x.id === id ? { ...x, liked } : x)));
   const toggleLike = (p: Place) => attempt(() => setLiked(p.id, !p.liked), () => setLiked(p.id, p.liked), () => api.heart(p.id, !p.liked));
   const startOver = () => { setFilters(initialFilters()); setQuery(''); document.getElementById('browse')?.scrollTo(0, 0); };
-  const closeSheet = useCallback(() => setSheet(null), []);
   const byId = (id: string | null) => places.find(p => p.id === id);
 
   // --- dates and memories
@@ -154,27 +175,27 @@ export default function App() {
   async function saveEvent(d: CalEvent, existing: CalEvent | null) {
     if (existing) await api.saveEvent(d); else await api.addEvent(d);
     await refresh();
-    setSheet(null);
+    closeSheet();
     if (!selected && !(existing && calDay >= d.start && calDay <= d.end)) setCalDay(d.start);
     announce(d.place && d.start >= hkDay() ? 'Saved to Calendar and Us' : 'Saved to Calendar');
   }
   async function deleteEvent(e: CalEvent) {
     await api.removeEvent(e.id);
     await refresh();
-    setSheet(null); setActiveDate(null);
+    animate(() => { setSheet(null); setActiveDate(null); }, 'sheet');
     announce('Event removed');
   }
   async function saveMemory(target: CalEvent | null, placeId: string, day: string, memory: Memory) {
     const existed = !!target?.memory;
     if (target) await api.saveMemory(target.id, memory); else await api.addVisit(placeId, day, memory);
     await refresh();
-    setSheet(null);
+    closeSheet();
     announce(existed ? 'Memory updated' : 'Saved to Our memories');
   }
   async function deleteMemory(e: CalEvent) {
     await api.removeMemory(e.id);
     await refresh();
-    setSheet(null);
+    closeSheet();
     announce('Memory deleted');
   }
 
@@ -184,7 +205,7 @@ export default function App() {
   const visits: VisitsMode | null = visitsMap ? {
     subtitle: p => { const n = album.filter(e => e.place === p.id); return (n.length === 1 ? dayText(n[0].start) : n.length + ' visits') + ' · ' + p.area; },
     onPick: p => { const latest = album.find(e => e.place === p.id); if (latest) setSheet({ kind: 'read', entry: latest }); },
-    onExit: () => { setVisitsMap(false); setTab('us'); },
+    onExit: () => animate(() => { setVisitsMap(false); setTab('us'); }, 'tab'),
   } : null;
 
   const atlasVisible = tab === 'map' || !!selected;
@@ -201,7 +222,9 @@ export default function App() {
         </section>
       )}
       {status === 'ready' && <div inert={!!sheet} style={{ display: 'contents' }}>
-        {tab === 'home' && !selected && (
+        {/* The tab stays mounted (just hidden) under an open place, so going back is instant and keeps your scroll. */}
+        <div className="views" inert={!!selected} style={{ display: 'contents', visibility: selected ? 'hidden' : undefined }}>
+        {tab === 'home' && (
           <PlacesView shown={shown} filters={filters} query={query} dark={theme === 'dark'}
             onQuery={q => { setQuery(q); document.getElementById('browse')?.scrollTo(0, 0); }}
             onFilters={setFilters}
@@ -210,35 +233,36 @@ export default function App() {
             onTheme={() => setAppearance(theme === 'dark' ? 'light' : 'dark')}
             onLike={toggleLike} onOpen={p => openPlace(p)} onClear={startOver} />
         )}
-        {tab === 'calendar' && !selected && (
+        {tab === 'calendar' && (
           <CalendarView events={events} places={places} day={calDay} onDay={setCalDay}
             onAdd={mode => setSheet({ kind: 'event', existing: null, mode, place: null })}
             onEdit={editEvent}
             onOpenPlace={p => openPlace(p, events.find(e => e.place === p.id && calDay >= e.start && calDay <= e.end)?.id ?? null)}
             onReadMemory={e => setSheet({ kind: 'read', entry: e })} />
         )}
-        {tab === 'us' && !selected && !settingsOpen && (
+        {tab === 'us' && !settingsOpen && (
           <UsView places={places} events={events} notes={notes} anniversary={anniversary} theme={theme}
-            onSettings={() => setSettingsOpen(true)}
+            onSettings={() => openSettings(true)}
             onPlanDate={() => planDate()}
             onOpenPlace={(p, dateId) => openPlace(p, dateId ?? null)}
-            onJumpDate={e => { setCalDay(e.start); setTab('calendar'); }}
+            onJumpDate={e => animate(() => { setCalDay(e.start); setTab('calendar'); }, 'tab')}
             onEditDate={e => setSheet({ kind: 'event', existing: e, mode: 'both', place: null })}
             onVisit={markVisited}
             onAddMemory={() => setSheet({ kind: 'memory', entry: null, place: null })}
             onReadMemory={e => setSheet({ kind: 'read', entry: e })}
-            onVisitsMap={() => { setVisitsMap(true); setTab('map'); }} />
+            onVisitsMap={() => animate(() => { setVisitsMap(true); setTab('map'); }, 'tab')} />
         )}
-        {tab === 'us' && !selected && settingsOpen && (
+        {tab === 'us' && settingsOpen && (
           <SettingsView anniversary={anniversary} appearance={appearance} onAppearance={setAppearance}
-            onBack={() => setSettingsOpen(false)}
+            onBack={() => openSettings(false)}
             onEditProfile={who => setSheet({ kind: 'profile', who })}
             onAnniversary={() => setSheet({ kind: 'anniversary' })}
             onPrivacy={() => setSheet({ kind: 'privacy' })} />
         )}
-        <MapView visible={atlasVisible} overview={tab === 'map'} places={visits ? visitedPlaces : shown} selected={selected}
+        </div>
+        <MapView visible={atlasVisible} warm={warm} overview={tab === 'map'} places={visits ? visitedPlaces : shown} selected={selected}
           backLabel={backLabel} theme={theme} notes={notes} events={events} activeDate={activeDate} visits={visits}
-          onOpen={p => openPlace(p)} onClosePlace={closePlace} onBack={() => { if (visitsMap) setVisitsMap(false); else openTab('home'); }}
+          onOpen={p => openPlace(p)} onClosePlace={closePlace} onBack={() => { if (visitsMap) animate(() => setVisitsMap(false), 'tab'); else openTab('home'); }}
           onFilters={() => setSheet({ kind: 'filters', anchor: 'refine' })}
           onClearFilters={startOver} onLike={toggleLike}
           onStatus={(p, next) => {
@@ -283,16 +307,17 @@ export default function App() {
         )}
       </div>}
       {status === 'ready' && <PullToRefresh onRefresh={refresh} disabled={!!sheet || !!selected} />}
+      {status === 'ready' && <EdgeBack enabled={depth > 0} />}
       {toast && <div role="status" aria-live="polite" id="toast">{toast}</div>}
 
       {sheet?.kind === 'filters' && (
         <FilterSheet anchor={sheet.anchor} places={places} filters={filters} query={query}
-          onApply={f => { setFilters(f); setSheet(null); document.getElementById('browse')?.scrollTo(0, 0); }} onClose={closeSheet} />
+          onApply={f => { setFilters(f); closeSheet(); document.getElementById('browse')?.scrollTo(0, 0); }} onClose={closeSheet} />
       )}
       {sheet?.kind === 'add' && (
         <AddPlaceSheet places={places} onClose={closeSheet}
           onSave={async ({ added, merged }) => {
-            setSheet(null);
+            closeSheet();
             startOver();
             try {
               if (added) {
@@ -310,7 +335,7 @@ export default function App() {
       )}
       {sheet?.kind === 'editPlace' && (
         <EditPlaceSheet place={sheet.place} onClose={closeSheet}
-          onSave={async changes => { await api.editPlace(sheet.place.id, changes); await refresh(); setSheet(null); announce('Changes saved'); }} />
+          onSave={async changes => { await api.editPlace(sheet.place.id, changes); await refresh(); closeSheet(); announce('Changes saved'); }} />
       )}
       {sheet?.kind === 'event' && (
         <EventEditor existing={sheet.existing} mode={sheet.mode} place={sheet.place} day={calDay} places={places} events={events}
@@ -327,10 +352,10 @@ export default function App() {
           onViewPlace={selected ? undefined : () => { const p = byId(sheet.entry.place); if (p) { setVisitsMap(false); openPlace(p); } }}
           onClose={closeSheet} />
       )}
-      {sheet?.kind === 'profile' && <ProfileEditor who={sheet.who} onClose={closeSheet} onSaved={async () => { await refresh(); setSheet(null); announce('Changes saved'); }} />}
+      {sheet?.kind === 'profile' && <ProfileEditor who={sheet.who} onClose={closeSheet} onSaved={async () => { await refresh(); closeSheet(); announce('Changes saved'); }} />}
       {sheet?.kind === 'anniversary' && (
         <AnniversaryEditor since={anniversary} onClose={closeSheet}
-          onSave={async v => { await api.saveAnniversary(v); await refresh(); setSheet(null); announce(v ? 'Changes saved' : 'Anniversary removed'); }} />
+          onSave={async v => { await api.saveAnniversary(v); await refresh(); closeSheet(); announce(v ? 'Changes saved' : 'Anniversary removed'); }} />
       )}
       {sheet?.kind === 'privacy' && <PrivacySheet onClose={closeSheet} />}
     </main>

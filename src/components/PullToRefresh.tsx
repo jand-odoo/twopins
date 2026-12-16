@@ -25,7 +25,7 @@ export function PullToRefresh({ onRefresh, disabled }: { onRefresh: () => Promis
     const start = (e: TouchEvent) => {
       if (live.current.busy || live.current.disabled || e.touches.length !== 1) return;
       const target = e.target as HTMLElement;
-      if (target.closest('#atlas, .shade, input, textarea, select, #agendaGrip, .od-rail')) return;
+      if (target.closest('#atlas, .shade, input, textarea, select, #agenda, #monthDays, .od-rail')) return;
       const el = target.closest<HTMLElement>('.od-scroll');
       if (!el || el.scrollTop > 0) return;
       state.current = { y: e.touches[0].clientY, x: e.touches[0].clientX, el, active: false };

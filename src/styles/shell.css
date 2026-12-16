@@ -90,3 +90,74 @@ body {
 .pull-spin{width:20px;height:20px;border-radius:50%;border:2.5px solid color-mix(in srgb,var(--jam) 25%,transparent);border-top-color:var(--jam);animation:pull-spin .8s linear infinite}
 @keyframes pull-spin{to{transform:rotate(360deg)}}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------------------------------------------------------------- Motion & map layout (polish pass)
+   The map fills the whole atlas and never resizes; the list (#mapDeck) and the place panel (#detail)
+   float over it. The panel moves with transform only, so dragging it is smooth and the map can't flicker. */
+:root { --ease-out: cubic-bezier(.2,.9,.22,1); --ease-in: cubic-bezier(.4,0,1,1); }
+#atlas { position: absolute; inset: var(--phone-safe-top) 0 0; display: block; height: auto; z-index: 1; overflow: hidden; }
+#atlas.away { visibility: hidden; pointer-events: none; }
+#atlas #mapStage { position: absolute; inset: 0; container-type: normal; }
+#atlas #mapDeck { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; }
+#atlas #detail { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; animation: none; will-change: transform; transform: translate3d(0,100%,0); contain: layout paint; }
+#detail.dragging { transition: none !important; }
+#info[data-tray="0"], #info[data-tray="1"] { overflow-y: hidden; touch-action: none; }
+#info[data-tray="0"] { visibility: hidden; }
+#detail.dragging #info { visibility: visible; }
+#mapStage .magnify { bottom: 24px; }
+#mapStage :is(.magnify, .credits) { transform: translate3d(0, calc(-1 * var(--map-bottom, 0px)), 0); transition: transform var(--map-motion, 0ms) var(--ease-out), opacity .2s ease; }
+#mapStage.cramped .magnify { opacity: 0; pointer-events: none; }
+#unmapped { padding-bottom: var(--map-bottom, 0px); padding-top: 60px; }
+.map-marker { will-change: transform; }
+
+/* Sheets slide all the way up, like iOS; the backdrop fades. */
+.shade { animation: fade .28s ease-out; }
+.sheet { animation: sheet-in .42s var(--ease-out); will-change: transform; }
+.sheet.dragging { transition: none !important; }
+@keyframes sheet-in { from { transform: translate3d(0,100%,0); } }
+
+/* Swipe-from-the-edge back indicator */
+.edge-back { position: fixed; top: 50%; left: 0; z-index: 40; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--surface); color: var(--ink); box-shadow: var(--soft), 0 6px 18px var(--ambient); pointer-events: none; --od-icon-size: 20px; }
+.edge-back.ready { background: var(--jam); color: var(--white); }
+
+/* Screen changes (View Transitions; skipped where unsupported or with reduced motion). */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .2s; animation-timing-function: ease; }
+.dock { view-transition-name: dock; }
+html[data-motion=push]::view-transition-old(root) { animation: vt-fade-out .2s ease both; }
+html[data-motion=push]::view-transition-new(root) { animation: vt-from-right .32s var(--ease-out) both; }
+html[data-motion=pop]::view-transition-old(root) { animation: vt-to-right .26s var(--ease-in) both; }
+html[data-motion=pop]::view-transition-new(root) { animation: vt-fade-in .2s ease both; }
+html[data-motion=open-place]::view-transition-old(root) { animation: vt-fade-out .24s ease both; }
+html[data-motion=open-place]::view-transition-new(root) { animation: vt-fade-in .24s ease both; }
+html[data-motion=close-place] #detail { view-transition-name: detail; }
+::view-transition-old(detail) { animation: vt-drop .3s var(--ease-in) both; }
+html[data-motion=sheet] .shade { view-transition-name: shade; }
+html[data-motion=sheet] .sheet { view-transition-name: sheet; }
+html[data-motion=sheet]::view-transition-old(root), html[data-motion=sheet]::view-transition-new(root) { animation: none; }
+::view-transition-old(sheet) { animation: vt-drop .28s var(--ease-in) both; }
+::view-transition-old(shade) { animation: vt-fade-out .28s ease both; }
+::view-transition-group(dock) { animation-duration: .2s; }
+@keyframes vt-fade-in { from { opacity: 0; } }
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-from-right { from { opacity: 0; transform: translateX(32px); } }
+@keyframes vt-to-right { to { opacity: 0; transform: translateX(32px); } }
+@keyframes vt-drop { to { transform: translateY(100%); } }
+
+/* Feel like an app, not a web page: no image previews or text selection on long-press of controls. */
+img { -webkit-touch-callout: none; -webkit-user-drag: none; }
+button, .place-row, .map-marker, .tab { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.sheet { position: relative; }
+.sheet-grab { position: absolute; top: 8px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--muted) 35%, var(--surface)); }
+/* Calendar: the day panel moves with transform; the month grid can be swiped sideways. */
+#agenda { transition: transform .42s var(--ease-out); will-change: transform; }
+#agenda.dragging { transition: none; }
+#agenda[data-raised=false] #agendaList { overflow-y: hidden; touch-action: none; }
+#agendaArrow { transition: transform .3s var(--ease-out); }
+#monthDays { touch-action: pan-y; will-change: transform; }
+.nav-zone { z-index: 2; }
+/* Toggles change colour softly instead of snapping. */
+.choose, .owner, .fav-tabs span, .switcher button, .theme-option, .tab, .chip, .chip:before, #detailHeart, #interest, .cal-day .num, .heart:before {
+  transition: transform var(--in) var(--bounce), background-color .2s ease, color .2s ease, box-shadow .2s ease;
+}
+button:active { transition-duration: 110ms; }
