@@ -226,7 +226,7 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
       await db.prepare(`INSERT INTO push_subs (endpoint, user_key, p256dh, auth) VALUES (?, ?, ?, ?)
         ON CONFLICT(endpoint) DO UPDATE SET user_key = excluded.user_key, p256dh = excluded.p256dh, auth = excluded.auth`)
         .bind(body.endpoint, me.key, keys.p256dh, keys.auth).run();
-      if (body.hello) outbox.push({ from: me.key, to: body.endpoint as string, title: 'Notifications are on', body: 'We’ll tell you about new places, moods, notes and plans.' });
+      if (body.hello) outbox.push({ from: me.key, to: body.endpoint as string, title: 'Notifications on', body: 'You’re all set 💕' });
       return reply({ ok: true }, 201);
     }
   }
