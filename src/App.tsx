@@ -4,7 +4,8 @@ import { PlacesView } from './components/PlacesView';
 import { MapView } from './components/MapView';
 import { FilterSheet, type FilterAnchor } from './components/FilterSheet';
 import { AddPlaceSheet } from './components/AddPlaceSheet';
-import { initialFilters, sampleNotes, samplePlaces, selectPlaces, type Filters, type Note, type Place } from './data/places';
+import { initialFilters, selectPlaces, type Filters, type Note, type Place } from './data/places';
+import { api, ApiError, load } from './data/api';
 
 type Tab = 'home' | 'map' | 'calendar' | 'us';
 const tabs: [Tab, IconName, string][] = [['home', 'grid', 'Places'], ['map', 'map', 'Map'], ['calendar', 'calendar', 'Calendar'], ['us', 'us', 'Us']];
@@ -17,8 +18,9 @@ function initialTheme(): 'light' | 'dark' {
 }
 
 export default function App() {
-  const [places, setPlaces] = useState<Place[]>(samplePlaces);
-  const [notes, setNotes] = useState<Note[]>(sampleNotes);
+  const [places, setPlaces] = useState<Place[]>([]);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | { error: string }>('loading');
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<Tab>('home');
@@ -49,6 +51,28 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(''), 2400);
   }, []);
 
+  const refresh = useCallback(async () => {
+    try {
+      const data = await load();
+      setPlaces(data.places); setNotes(data.notes); setStatus('ready');
+    } catch (e) {
+      setStatus({ error: e instanceof ApiError && e.status === 403 ? 'This account isn’t on the list for Two Pins.'
+        : e instanceof ApiError && e.status === 401 ? 'Please sign in again.' : 'Couldn’t load your places. Check your connection and try again.' });
+    }
+  }, []);
+  useEffect(() => { refresh(); }, [refresh]);
+  // Pick up the other person's changes when the app comes back to the front.
+  useEffect(() => {
+    const onShow = () => { if (document.visibilityState === 'visible') refresh(); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => document.removeEventListener('visibilitychange', onShow);
+  }, [refresh]);
+  // Optimistic change: show it now, undo it if the server says no.
+  async function attempt(change: () => void, undo: () => void, request: () => Promise<unknown>) {
+    change();
+    try { await request(); } catch { undo(); announce('Couldn’t save that. Try again.'); }
+  }
+
   const browse = () => document.getElementById('browse');
   function openTab(next: Tab) {
     setSelectedId(null);
@@ -72,14 +96,23 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKey);
   });
 
-  const toggleLike = (p: Place) => setPlaces(list => list.map(x => (x.id === p.id ? { ...x, liked: !x.liked } : x)));
+  const setLiked = (id: string, liked: boolean) => setPlaces(list => list.map(x => (x.id === id ? { ...x, liked } : x)));
+  const toggleLike = (p: Place) => attempt(() => setLiked(p.id, !p.liked), () => setLiked(p.id, p.liked), () => api.heart(p.id, !p.liked));
   const startOver = () => { setFilters(initialFilters()); setQuery(''); browse()?.scrollTo(0, 0); };
   const closeSheet = useCallback(() => setSheet(null), []);
   const atlasVisible = tab === 'map' || !!selected;
 
   return (
     <main className="phone-content">
-      <div inert={!!sheet} style={{ display: 'contents' }}>
+      {typeof status === 'object' && (
+        <section className="placeholder">
+          <Icon name="pin" />
+          <h2>Two Pins</h2>
+          <p className="hint">{status.error}</p>
+          <button type="button" className="action secondary" onClick={() => { setStatus('loading'); status.error.includes('sign in') ? location.reload() : refresh(); }}>Try again</button>
+        </section>
+      )}
+      {status === 'ready' && <div inert={!!sheet} style={{ display: 'contents' }}>
         {tab === 'home' && !selected && (
           <PlacesView shown={shown} filters={filters} query={query} dark={theme === 'dark'}
             onQuery={q => { setQuery(q); browse()?.scrollTo(0, 0); }}
@@ -101,7 +134,10 @@ export default function App() {
           onOpen={openPlace} onClosePlace={closePlace} onBack={() => openTab('home')}
           onFilters={() => setSheet({ kind: 'filters', anchor: 'refine' })}
           onClearFilters={startOver} onLike={toggleLike}
-          onNote={(p, text) => setNotes(n => [...n, { placeId: p.id, who: 'me', text }])}
+          onNote={(p, text) => {
+            const note: Note = { placeId: p.id, who: 'me', text };
+            attempt(() => setNotes(n => [...n, note]), () => setNotes(n => n.filter(x => x !== note)), () => api.note(p.id, text));
+          }}
           onToast={announce} />
         {!selected && (
           <footer className="nav-zone">
@@ -114,7 +150,7 @@ export default function App() {
             </nav>
           </footer>
         )}
-      </div>
+      </div>}
       {toast && <div role="status" aria-live="polite" id="toast">{toast}</div>}
       {sheet?.kind === 'filters' && (
         <FilterSheet anchor={sheet.anchor} places={places} filters={filters} query={query}
@@ -122,15 +158,21 @@ export default function App() {
       )}
       {sheet?.kind === 'add' && (
         <AddPlaceSheet places={places} onClose={closeSheet}
-          onSave={({ added, merged }) => {
+          onSave={async ({ added, merged }) => {
             setSheet(null);
             startOver();
-            if (added) { setPlaces(list => [added, ...list]); announce('Place added'); }
-            if (merged) {
-              const grew = merged.savedBy.length > (places.find(p => p.id === merged.id)?.savedBy.length ?? 0);
-              setPlaces(list => list.map(p => (p.id === merged.id ? merged : p)));
-              announce(grew ? 'Saved by both of you' : 'Already saved');
-            }
+            try {
+              if (added) {
+                await api.add({ name: added.name, area: added.area, category: { Eat: 'restaurant', Do: 'activity', See: 'viewpoint' }[added.kind], price: added.price, savedBy: added.savedBy });
+                announce('Place added');
+              }
+              if (merged) {
+                const grew = merged.savedBy.length > (places.find(p => p.id === merged.id)?.savedBy.length ?? 0);
+                await api.addSavers(merged.id, merged.savedBy);
+                announce(grew ? 'Saved by both of you' : 'Already saved');
+              }
+              await refresh();
+            } catch { announce('Couldn’t save that. Try again.'); }
           }} />
       )}
     </main>

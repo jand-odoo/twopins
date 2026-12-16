@@ -50,7 +50,6 @@ export function AddPlaceSheet({ places, onSave, onClose }: {
           </div>
         )}
         {error && <p className="error" role="alert">{error}</p>}
-        <p className="hint">New places stay until you reload, for now.</p>
         <button type="button" className="action primary" onClick={save}>{existing ? (changed ? 'Keep both initials' : 'Show existing place') : 'Save place'}</button>
       </div>
     </Sheet>

@@ -20,7 +20,7 @@ export function FilterSheet({ anchor, places, filters, query, onApply, onClose }
     area: ['Location', ['All HK', ...new Set(places.map(p => p.area))]],
     budget: ['Budget per person', ['Any', ...Object.keys(budgetLimit)]],
     kind: ['Activity', ['All', 'Eat', 'Do', 'See']],
-    mood: ['Mood', ['Any', 'Scenic', 'Chill', 'Indoors']],
+    mood: ['Mood', ['Any', ...new Set(places.map(p => p.mood).filter(Boolean))]],
     deals: ['Promotions', [false, true]],
     liked: ['Favourites', [false, true]],
   };

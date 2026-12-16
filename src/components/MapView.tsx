@@ -25,6 +25,11 @@ interface Props {
 
 const MIN_ZOOM = 9.4, MAX_ZOOM = 17.3;
 const cap = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+const untilText = (iso: string) => {
+  const days = Math.round((Date.parse(iso + 'T23:59:59+08:00') - Date.now()) / 86_400_000);
+  const date = new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return days < 0 ? date + ' · ended' : days === 0 ? date + ' · ends today' : `${date} · ${days} day${days === 1 ? '' : 's'} left`;
+};
 const mapped = (list: Place[]) => list.filter(p => p.lat != null && p.lng != null);
 
 export function MapView(props: Props) {
@@ -293,8 +298,15 @@ export function MapView(props: Props) {
               <div className="od-row saved-by"><Initials place={selected} /><span>{savedText(selected)}</span></div>
               <h3>Location</h3>
               <p>{selected.address || selected.area}{selected.approx ? ' · Approximate pin' : ''}</p>
-              {selected.dealNote && <div className="note dealnote"><strong>{selected.dealNote.split('|')[0]}</strong><br />{selected.dealNote.split('|')[1]}</div>}
-              {(selected.id === 'wheel' || selected.id === 'museum') && selected.price && <p className="hint">HK${2 * selected.price} for two adults.</p>}
+              {(selected.priceNote || selected.validUntil) && (
+                <div className={'note' + (selected.deal ? ' dealnote' : '')}>
+                  {selected.validUntil && <><strong>{selected.deal ? 'Offer' : 'Available'} until {untilText(selected.validUntil)}</strong><br /></>}
+                  {selected.priceNote}
+                </div>
+              )}
+              {selected.hours && <><h3>Hours</h3><p>{selected.hours}</p></>}
+              {selected.booking && <><h3>Booking</h3><p>{selected.booking}</p></>}
+              {selected.notes && <><h3>Good to know</h3><p>{selected.notes}</p></>}
               <h3>Our notes</h3>
               <div className="od-stack thread">
                 {placeNotes.length ? placeNotes.map((n, i) => <p key={i}><b>{people[n.who].name}</b>{n.text}</p>) : <p className="hint">No notes yet.</p>}
