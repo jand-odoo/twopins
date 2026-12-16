@@ -65,3 +65,4 @@ body {
 .map-marker.visited>span{background:var(--pin-red);color:#fff;--od-icon-size:15px}
 .map-marker.visited .od-icon{fill:currentColor}
 #together .inspire{width:100%}
+.brand svg{width:44px;height:37px}

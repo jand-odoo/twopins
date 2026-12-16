@@ -36,12 +36,18 @@ export function PlacesView(p: Props) {
     <div className="od-scroll" id="browse">
       <header className="top od-row">
         <h1 className="brand od-row">
-          <svg width="36" height="36" viewBox="0 0 48 32" fill="currentColor" aria-hidden="true" focusable="false">
+          <svg viewBox="6 6 104 88" aria-hidden="true" focusable="false">
             <defs>
-              <path id="pushpin" d="M-5.4-2.6H5.4a2.6 2.6 0 0 1 0 5.2h-.9v4.5L8 11.6a1.5 1.5 0 0 1-1.2 2.4H2.2L1.3 25 0 26.825-1.3 25-2.2 14h-4.6A1.5 1.5 0 0 1-8 11.6l3.5-4.5V2.6h-.9a2.6 2.6 0 0 1 0-5.2Z" />
+              <path id="pushpin" d="M-14 2a2 2 0 0 1 2-2h24a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3l1 13c0 5 8 8 8 13v1a2 2 0 0 1-2 2H2.5l-2.1 24a.4.4 0 0 1-.8 0l-2.1-24H-16a2 2 0 0 1-2-2v-1c0-5 8-8 8-13l1-13h-3a2 2 0 0 1-2-2Z" />
             </defs>
-            <use href="#pushpin" transform="translate(9 8) rotate(-34)" />
-            <use href="#pushpin" transform="translate(39 8) rotate(34)" />
+            <use href="#pushpin" fill="#b3173c" transform="translate(34 16) rotate(-12)" />
+            <use href="#pushpin" fill="#e8506a" transform="translate(90 30) rotate(8) scale(.84)" />
+            <g fill="none" stroke="#d92d52" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M10 60c5-5 12-9 19-12" />
+              <ellipse cx="38" cy="44" rx="13" ry="4" transform="rotate(-12 38 44)" />
+              <path d="M50 40c5-2 9-5 14-10-8-6-10-15-5-16 3-.6 5 2 5 4 0-2 2-4.6 5-4 5 1 3 10-5 16 5 4 10 7 16 9" />
+              <ellipse cx="92" cy="48" rx="11" ry="3.6" transform="rotate(8 92 48)" />
+            </g>
           </svg>
           <span className="brand-name">Two Pins</span>
         </h1>
