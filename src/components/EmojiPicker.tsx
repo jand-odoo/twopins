@@ -52,7 +52,7 @@ export function EmojiPicker({ tile, onClosing, onDone }: Props) {
 
   useEffect(() => {
     let live = true;
-    preloadEmoji().then(d => { if (live) setGroups(g => ({ ...g, ...Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.split(' ')])) })); });
+    preloadEmoji().then(d => { if (live) setGroups(g => ({ ...g, ...d })); });
     return () => { live = false; };
   }, []);
 
