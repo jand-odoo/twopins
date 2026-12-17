@@ -1,6 +1,15 @@
 import { useState } from 'react';
 import { Sheet } from './Sheet';
-import type { Place } from '../data/places';
+import { currencies, type Place } from '../data/places';
+
+/** Currency picker that sits before a price field. */
+export function CurrencySelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <select aria-label="Currency" className="currency" value={value} onChange={e => onChange(e.target.value)}>
+      {(currencies.includes(value) ? currencies : [value, ...currencies]).map(c => <option key={c} value={c}>{c}</option>)}
+    </select>
+  );
+}
 
 const categories: [string, string][] = [
   ['restaurant', 'Restaurant'], ['cafe', 'Café'], ['bar', 'Bar'], ['market', 'Market'], ['museum', 'Museum'],
@@ -11,7 +20,7 @@ const categories: [string, string][] = [
 function fieldsOf(p: Place) {
   return {
     name: p.name, area: p.area, address: p.address ?? '', category: p.category || 'other', label: p.label ?? '', mood: p.mood,
-    price_per_person_hkd: p.price == null ? '' : String(p.price), deal: p.deal ?? '', valid_until: p.validUntil ?? '',
+    price_per_person: p.price == null ? '' : String(p.price), currency: p.currency, deal: p.deal ?? '', valid_until: p.validUntil ?? '',
     price_note: p.priceNote ?? '', hours: p.hours ?? '', booking: p.booking ?? '', description: p.detail,
     notes: p.notes ?? '', source_url: p.sourceUrl ?? '',
   };
@@ -30,13 +39,13 @@ export function EditPlaceSheet({ place, onSave, onClose }: { place: Place; onSav
   async function save() {
     if (!f.name.trim()) return setError('Enter the place name.');
     if (!f.area.trim()) return setError('Enter the area.');
-    if (f.price_per_person_hkd !== '' && !/^\d{1,6}$/.test(f.price_per_person_hkd.trim())) return setError('Price must be a whole number from 0 to 999999.');
+    if (f.price_per_person !== '' && !/^\d{1,8}$/.test(f.price_per_person.trim())) return setError('Price must be a whole number.');
     if (f.source_url.trim() && !/^https?:\/\//.test(f.source_url.trim())) return setError('The link should start with https://');
     // Send only what changed.
     const changes: Record<string, unknown> = {};
     for (const k of Object.keys(f) as (keyof Fields)[]) {
       if (f[k].trim() === before[k].trim()) continue;
-      changes[k] = k === 'price_per_person_hkd' ? (f[k].trim() === '' ? null : Number(f[k])) : f[k].trim();
+      changes[k] = k === 'price_per_person' ? (f[k].trim() === '' ? null : Number(f[k])) : f[k].trim();
     }
     if (from !== !!place.from) changes.price_from = from;
     if (!Object.keys(changes).length) return onClose();
@@ -66,8 +75,10 @@ export function EditPlaceSheet({ place, onSave, onClose }: { place: Place; onSav
         </div>
         {text('label', 'Type shown on the place, e.g. “Cable car”', 40)}
         {text('mood', 'Mood, e.g. Chill or Scenic', 30)}
-        {text('price_per_person_hkd', 'Price per person in HK$ (blank if it varies)', 6, { inputMode: 'numeric' })}
-        <label className="all-day">Show as “From HK$…”<input type="checkbox" role="switch" checked={from} onChange={e => setFrom(e.target.checked)} /></label>
+        <div className="od-field"><label htmlFor="ep-price_per_person">Price per person (blank if it varies)</label>
+          <div className="price-row"><CurrencySelect value={f.currency} onChange={v => setF({ ...f, currency: v })} /><input id="ep-price_per_person" maxLength={8} inputMode="numeric" value={f.price_per_person} onChange={set('price_per_person')} /></div>
+        </div>
+        <label className="all-day">Show as “From …”<input type="checkbox" role="switch" checked={from} onChange={e => setFrom(e.target.checked)} /></label>
         {text('deal', 'Deal badge, e.g. 50% OFF', 40)}
         {text('valid_until', 'Offer or event ends on', 10, { type: 'date' })}
         {area('price_note', 'Price notes (what’s included, catches)', 600)}

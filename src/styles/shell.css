@@ -77,6 +77,8 @@ body {
 .note-delete.confirm{color:var(--jam);background:var(--blush);font-size:var(--small);font-weight:620;padding:0 10px}
 .edit-place textarea{resize:vertical}
 .edit textarea{width:100%;min-height:46px;background:var(--well);border:0;border-radius:16px;padding:10px 12px;font:450 var(--regular)/1.4 var(--type);color:var(--ink)}
+/* Price with its currency in front: [HKD ▾][ 120 ] */
+.price-row{display:grid;grid-template-columns:6.2em 1fr;gap:8px}
 /* You are here */
 .me-dot{position:absolute;top:0;left:0;width:22px;height:22px;pointer-events:none}
 .me-dot span{position:absolute;inset:0;border-radius:50%;background:#2f7cf6;box-shadow:0 0 0 3px #fff,0 2px 8px #0005}

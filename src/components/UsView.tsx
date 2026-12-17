@@ -3,6 +3,7 @@ import { Icon } from './Icon';
 import { Photo } from './bits';
 import { MemoryImage, Stars } from './MemorySheets';
 import { mapStyle } from '../map/style';
+import { nearHome } from '../data/location';
 import { money, people, type Note, type Person, type Place, type Profile } from '../data/places';
 import { moodLabel, since, today } from '../data/moods';
 import {
@@ -257,7 +258,8 @@ function MiniMap({ places, theme }: { places: Place[]; theme: 'light' | 'dark' }
   const key = places.map(p => p.id).join(',');
   // Drawn again only when the set of places or the theme changes, not on every refresh.
   const draw = useEffectEvent((maplibregl: typeof import('../map/loadMap').default, container: HTMLElement) => {
-    const lngs = places.map(p => p.lng!), lats = places.map(p => p.lat!);
+    const shown = nearHome(places, null); // our Hong Kong visits; trips abroad don't zoom it out
+    const lngs = shown.map(p => p.lng!), lats = shown.map(p => p.lat!);
     const map = new maplibregl.Map({
       container, style: mapStyle(theme), interactive: false, attributionControl: false,
       bounds: [[Math.min(...lngs) - 0.004, Math.min(...lats) - 0.004], [Math.max(...lngs) + 0.004, Math.max(...lats) + 0.004]],

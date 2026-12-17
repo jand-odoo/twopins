@@ -11,7 +11,8 @@ export interface Place {
   kind: Kind;
   category: string; // raw category from the database (cafe, market, …)
   mood: string;
-  price: number | null; // HK$ per adult; null = varies
+  price: number | null; // per adult, in `currency`; null = varies
+  currency: string; // HKD, JPY, TWD…
   from?: boolean; // "From HK$x"
   deal?: string; // e.g. "50% OFF"
   priceNote?: string; // the catch: what the price includes, member/child prices etc.
@@ -43,8 +44,16 @@ export const people: Record<Person, Profile> = {
   partner: { initial: 'P', name: 'Partner', photo: null, key: 'partner' },
 };
 
-export const money = (p: Pick<Place, 'price' | 'from'>) =>
-  p.price === 0 ? 'Free' : p.price === null ? '' : (p.from ? 'From ' : '') + 'HK$' + p.price;
+/** A price as shown: HK$120, ¥3,000, NT$450… (Hong Kong prices keep their familiar look). */
+export function priceText(amount: number, currency = 'HKD') {
+  if (currency === 'HKD') return 'HK$' + amount;
+  try { return new Intl.NumberFormat('en', { style: 'currency', currency, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount); }
+  catch { return currency + ' ' + amount; }
+}
+export const money = (p: Pick<Place, 'price' | 'from' | 'currency'>) =>
+  p.price === 0 ? 'Free' : p.price === null ? '' : (p.from ? 'From ' : '') + priceText(p.price, p.currency);
+/** Currencies offered when adding or editing a place (others still show fine if Muse saves them). */
+export const currencies = ['HKD', 'JPY', 'TWD', 'KRW', 'CNY', 'MOP', 'THB', 'SGD', 'MYR', 'VND', 'IDR', 'PHP', 'USD', 'EUR', 'GBP', 'AUD'];
 
 export type Status = 'idea' | 'shortlisted' | 'planned' | 'done' | 'expired';
 export const statusNames: Record<Status, string> = { idea: 'Idea', shortlisted: 'Shortlisted', planned: 'Planned', done: 'Done', expired: 'Expired' };
@@ -64,7 +73,7 @@ export const expiringSoon = (p: Place) => { const d = daysLeft(p); return d !== 
 
 export interface Filters { area: string; budget: string; kind: string; deals: boolean; liked: boolean; mood: string; status: string; expiring: boolean }
 // 'To do' hides places you've been to and offers that have ended.
-export const initialFilters = (): Filters => ({ area: 'All HK', budget: 'Any', kind: 'All', deals: false, liked: false, mood: 'Any', status: 'To do', expiring: false });
+export const initialFilters = (): Filters => ({ area: 'All areas', budget: 'Any', kind: 'All', deals: false, liked: false, mood: 'Any', status: 'To do', expiring: false });
 /** How many filters differ from the defaults. */
 export const activeFilters = (f: Filters) => { const init = initialFilters(); return (Object.keys(init) as (keyof Filters)[]).filter(k => f[k] !== init[k]).length; };
 export const budgetLimit: Record<string, number> = { Free: 0, 'HK$50': 50, 'HK$100': 100, 'HK$200': 200, 'HK$500': 500 };
@@ -81,8 +90,8 @@ function statusMatches(p: Place, wanted: string) {
 export function selectPlaces(items: Place[], f: Filters, query: string) {
   const q = query.toLowerCase().trim();
   return items.filter(p =>
-    (f.area === 'All HK' || p.area === f.area) &&
-    (f.budget === 'Any' || (p.price !== null && p.price <= budgetLimit[f.budget])) &&
+    (f.area === 'All areas' || p.area === f.area) &&
+    (f.budget === 'Any' || (p.currency === 'HKD' && p.price !== null && p.price <= budgetLimit[f.budget])) &&
     (f.kind === 'All' || p.kind === f.kind) &&
     (!f.deals || !!p.deal) &&
     (!f.liked || p.liked) &&

@@ -13,21 +13,33 @@ const bool: Check = v => (v == null || typeof v === 'boolean' ? null : 'must be 
 const day: Check = v => (v == null || isDay(v) ? null : 'must be a date like 2027-01-10');
 const oneOf = (list: string[]): Check => v => (v == null ? null : list.includes(v as string) ? null : 'must be one of ' + list.join(', '));
 const link = (max: number): Check => v => text(max)(v) ?? (v == null || /^(https:\/\/|http:\/\/|\/)/.test(v as string) ? null : 'must be a link');
+// A three-letter currency code (HKD, JPY, TWD…) that prices can be shown in.
+const code: Check = v => {
+  if (v == null) return null;
+  if (typeof v !== 'string' || !/^[A-Z]{3}$/.test(v)) return 'must be a currency code like HKD or JPY';
+  try { new Intl.NumberFormat('en', { style: 'currency', currency: v }); return null; } catch { return 'must be a currency code like HKD or JPY'; }
+};
 const tags: Check = v => (v == null ? null : Array.isArray(v) && v.length <= 12 && v.every(t => typeof t === 'string' && t.length <= 30) ? null : 'must be a list of up to 12 short words');
 
 export const PLACE_FIELDS: Record<string, Check> = {
-  name: text(80, true), area: text(50, true), address: text(200), lat: num(21.5, 23), lng: num(113.5, 114.8), approx: bool,
+  name: text(80, true), area: text(50, true), address: text(200), lat: num(-90, 90), lng: num(-180, 180), approx: bool,
   category: text(30), label: text(40), vibe: tags, mood: text(30), indoor_outdoor: oneOf(['indoor', 'outdoor', 'both']),
-  price_per_person_hkd: int(0, 999999), price_from: bool, price_note: text(600), deal: text(40), hours: text(300),
+  price_per_person: int(0, 99999999), currency: code, price_from: bool, price_note: text(600), deal: text(40), hours: text(300),
   valid_until: day, booking: text(300), description: text(2000), notes: text(2000), image_url: link(500), image_alt: text(200),
   image_w: int(1, 10000), image_h: int(1, 10000), source_type: text(30), source_url: link(500),
   status: oneOf(STATUSES), planned_date: day, rating: int(1, 5),
 };
-const NOT_NULL = new Set(['name', 'area', 'approx', 'category', 'vibe', 'price_from', 'status']);
+const NOT_NULL = new Set(['name', 'area', 'approx', 'category', 'vibe', 'price_from', 'currency', 'status']);
 
 /** Checks the known fields in `body`. Returns column→value pairs ready for SQL, or an error. */
 export function cleanPlace(body: Record<string, unknown>, creating: boolean): { values: Record<string, unknown> } | { error: string } {
   const values: Record<string, unknown> = {};
+  // The old name for a Hong Kong price, still accepted (Muse may send it): it means HK$.
+  if ('price_per_person_hkd' in body && !('price_per_person' in body)) {
+    body = { ...body, price_per_person: body.price_per_person_hkd };
+    if (!('currency' in body)) body.currency = 'HKD';
+  }
+  if (typeof body.currency === 'string') body = { ...body, currency: body.currency.trim().toUpperCase() };
   for (const [k, check] of Object.entries(PLACE_FIELDS)) {
     if (!(k in body)) { if (creating && (k === 'name' || k === 'area')) return { error: `${k} is required` }; continue; }
     let v = body[k];
@@ -79,6 +91,7 @@ export async function describePlaces(db: D1Database, where: string, binds: unkno
     const h = (hearts.results as { place_id: string; user_key: string; created_at: string }[]).filter(x => x.place_id === p.id);
     const out: Record<string, unknown> = {
       ...p, slug: p.id, vibe: JSON.parse(p.vibe || '[]'), approx: !!p.approx, price_from: !!p.price_from,
+      price_per_person_hkd: p.currency === 'HKD' ? p.price_per_person : null, // old name, kept for Muse
       saved_by: (saves.results as { place_id: string; user_key: string }[]).filter(x => x.place_id === p.id).map(x => x.user_key),
       hearts: h.map(x => ({ ...person(x.user_key), at: x.created_at })),
       both_hearted: PEOPLE.every(k => h.some(x => x.user_key === k)),

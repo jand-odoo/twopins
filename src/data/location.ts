@@ -49,5 +49,13 @@ export function metresBetween(a: { lat: number; lng: number }, b: { lat: number;
 
 export const distanceText = (m: number) => (m < 950 ? Math.max(50, Math.round(m / 50) * 50) + ' m' : (m / 1000).toFixed(m < 9_950 ? 1 : 0) + ' km');
 
-/** Roughly within the area the map shows (Hong Kong and a little around it). */
-export const inHongKong = (h: { lat: number; lng: number }) => h.lat > 21.9 && h.lat < 22.7 && h.lng > 113.5 && h.lng < 114.7;
+/** The places to frame when the map opens: those around where we are, or else those around Hong Kong,
+ *  or else all of them. So a trip list in Tokyo doesn't zoom the map out to half of Asia. */
+export function nearHome<T extends { lat?: number; lng?: number }>(list: T[], here: { lat: number; lng: number } | null): T[] {
+  const around = (c: { lat: number; lng: number }) => list.filter(p => p.lat != null && metresBetween(c, { lat: p.lat, lng: p.lng! }) < HOME_RADIUS);
+  const mine = here ? around(here) : [];
+  if (mine.length) return mine;
+  const hk = around(HONG_KONG);
+  return hk.length ? hk : list;
+}
+const HONG_KONG = { lat: 22.32, lng: 114.17 }, HOME_RADIUS = 80_000;

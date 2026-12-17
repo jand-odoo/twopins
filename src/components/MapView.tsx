@@ -6,7 +6,7 @@ import { Initials, Photo, PlaceRow, savedText } from './bits';
 import { mapStyle } from '../map/style';
 import { activeFilters, money, people, statusNames, statusOf, type Filters, type Note, type Place, type Status } from '../data/places';
 import { dayText, hkDay, memories, nextLinked, shortDate, type CalEvent } from '../data/days';
-import { distanceText, inHongKong, metresBetween, type Here } from '../data/location';
+import { distanceText, metresBetween, nearHome, type Here } from '../data/location';
 
 /** Map of places we've been to (opened from Us · Our Hong Kong). */
 export interface VisitsMode { subtitle: (p: Place) => string; onPick: (p: Place) => void; onExit: () => void }
@@ -47,7 +47,7 @@ interface Props {
   warm: boolean;                      // create the map early, before it's first shown
 }
 
-const MIN_ZOOM = 9.4, MAX_ZOOM = 17.3, PLACE_ZOOM = 15.5;
+const MIN_ZOOM = 3, MAX_ZOOM = 17.3, PLACE_ZOOM = 15.5;
 const cap = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 const untilText = (iso: string) => {
   const days = Math.round((Date.parse(iso + 'T23:59:59+08:00') - Date.now()) / 86_400_000);
@@ -112,7 +112,6 @@ export function MapView(props: Props) {
         style: mapStyle(theme),
         center: [114.06, 22.283], zoom: 9.7,
         minZoom: MIN_ZOOM, maxZoom: MAX_ZOOM,
-        maxBounds: [[113.5, 21.9], [114.7, 22.7]],
         attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false,
         fadeDuration: 150,
       });
@@ -180,7 +179,11 @@ export function MapView(props: Props) {
     if (!list.length) return;
     const duration = animate ? 450 : 0;
     if (list.length === 1) {
-      map.easeTo({ center: [list[0].lng!, list[0].lat!], zoom: PLACE_ZOOM, duration, padding: pad(live.current.selected ? pxRef.current : deckPad.current) });
+      const to = { center: [list[0].lng!, list[0].lat!] as [number, number], zoom: PLACE_ZOOM, padding: pad(live.current.selected ? pxRef.current : deckPad.current) };
+      // A place in another city: fly there (out, across and back in) rather than slide.
+      const far = metresBetween(map.getCenter(), { lat: list[0].lat!, lng: list[0].lng! }) > 100_000;
+      if (far && animate) map.flyTo({ ...to, duration: 1800 });
+      else map.easeTo({ ...to, duration });
       return;
     }
     const lngs = list.map(p => p.lng!), lats = list.map(p => p.lat!);
@@ -206,7 +209,7 @@ export function MapView(props: Props) {
     if (savedView.current) {
       map.jumpTo(savedView.current);
       savedView.current = null;
-    } else fitTo(places, false);
+    } else fitTo(nearHome(places, live.current.here ?? null), false);
   });
   useEffect(() => { fitOverview(); }, [visible, placeKey, ready, hasSelection]);
 
@@ -360,7 +363,7 @@ export function MapView(props: Props) {
 
   const map = mapRef.current;
   const pinned = mapped(places);
-  const here = props.here && inHongKong(props.here) ? props.here : null;   // only shown when we're in Hong Kong
+  const here = props.here ?? null;
   const showMe = !!(map && ready && here);
   const away = (p: Place) => (here && p.lat != null ? metresBetween(here, { lat: p.lat, lng: p.lng! }) : null);
   // With our position known, the list under the map runs nearest first.
@@ -371,12 +374,14 @@ export function MapView(props: Props) {
   async function findMe() {
     const h = await props.onLocate();
     if (!h || !map) return;
-    if (!inHongKong(h)) return props.onToast('You’re outside Hong Kong, so there’s nothing nearby to show.');
     // Show us with the places within ~2.5 km; if none are that close, just the nearest one.
     const sorted = pinned.map(p => ({ p, m: metresBetween(h, { lat: p.lat!, lng: p.lng! }) })).sort((a, b) => a.m - b.m);
     const close = sorted.filter(x => x.m <= 2500).slice(0, 5);
     const nearest = (close.length ? close : sorted.slice(0, 1)).map(x => x.p);
-    if (!nearest.length) return map.easeTo({ center: [h.lng, h.lat], zoom: 15, duration: 450 });
+    if (!nearest.length || sorted[0].m > 50_000) {
+      if (nearest.length) props.onToast('No saved places near you yet.');
+      return map.flyTo({ center: [h.lng, h.lat], zoom: 14.5, duration: metresBetween(map.getCenter(), h) > 100_000 ? 1800 : 600 });
+    }
     const lngs = [h.lng, ...nearest.map(p => p.lng!)], lats = [h.lat, ...nearest.map(p => p.lat!)];
     map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: { top: 40, bottom: 40, left: 60, right: 60 }, maxZoom: 16, duration: 600 });
   }
@@ -444,7 +449,7 @@ export function MapView(props: Props) {
               <Icon name="focus" /><span className="od-truncate">{selected.area}</span>
             </button>
           ) : (
-            <button className="area-focus" id="centerMap" type="button" aria-label={visits ? 'Recenter on all visits' : 'Fit all matching places'} onClick={() => fitTo(places)}>
+            <button className="area-focus" id="centerMap" type="button" aria-label={visits ? 'Recenter on all visits' : 'Fit all matching places'} onClick={() => fitTo(nearHome(places, here))}>
               {visits ? <><Icon name="heart" /><span className="od-truncate">Our Hong Kong</span></>
                 : <><Icon name="focus" /><span>{pinned.length} {pinned.length === 1 ? 'place' : 'places'}</span></>}
             </button>

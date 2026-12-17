@@ -13,7 +13,7 @@ Design source: `design/prototype.html` (Open Design export) and brief: `design/b
 
 ## What's in the app
 - **Places**: cards, search, filters (area, budget, status, expiring soon, activity, mood, deals, liked), add a place, "ends soon" badge; hold a card to archive places (they wiggle with a −), then restore or delete them under Filters › Status › Archived (`PUT|DELETE /api/places/:id/archive`; Muse sees `archived_at`)
-- **Map**: pins and clusters; place detail with hearts, status, notes, plan a date, mark as visited, view memory
+- **Map**: pins and clusters, anywhere in the world (opens on the places around you, else Hong Kong; a place in another city flies there; prices in each place's own currency); place detail with hearts, status, notes, plan a date, mark as visited, view memory
 - **Calendar**: shared month view (you, partner, together), multi-day bands, day agenda; whole-day plans (no times) picked with a range calendar, hold and drag to reorder a day
 - **Us**: our two faces with today's mood (tap yours to share one; `POST /api/mood`; moods clear every day at 5 am HK), next date, favourites, memories timeline with photos and ratings, "Our Hong Kong" map of visits, milestones, recent notes
 - **Notifications**: Settings › Notifications turns them on for that phone (home-screen app, iOS 16.4+). The other person's new mood, place, note or plan, and every place Muse adds, arrive as a notification; never your own. Web Push from the Pages Functions (`functions/_lib/push.ts`, end-to-end encrypted), phones in `push_subs`, `GET|POST|DELETE /api/push`; the service worker part is `public/push-sw.js`. Keys: `VAPID_PUBLIC` and `VAPID_PRIVATE` Pages secrets (local copy in `.dev.vars`)
@@ -67,7 +67,7 @@ Auth: `Authorization: Bearer $TWOPINS_API_KEY`. The key is a Pages secret; a cop
 is in `~/.config/twopins/muse.env` on the homelab (mode 600). Never commit it or paste it in chat.
 To rotate: generate a new key, `wrangler pages secret put MUSE_API_KEY --project-name twopins`, update Muse.
 
-All responses are JSON. Errors look like `{"error": "lat must be a number 21.5–23"}` with status 400/401/404.
+All responses are JSON. Errors look like `{"error": "currency must be a currency code like HKD or JPY"}` with status 400/401/404.
 
 | Method | Path | What it does |
 |---|---|---|
@@ -84,9 +84,9 @@ reuse the last request). Muse polls `GET /refresh`; when `refresh_requested_at` 
 it sweeps the inbox and acks. The app checks every 15 s for up to 2 min, then reloads. Timestamps are ISO 8601 (UTC `Z`).
 
 Fields (all optional except `name` and `area` on create):
-`slug` (lowercase-dashes, max 60), `name`, `area`, `address`, `lat`, `lng` (Hong Kong only), `approx` (bool),
+`slug` (lowercase-dashes, max 60), `name`, `area`, `address`, `lat`, `lng` (anywhere in the world), `approx` (bool),
 `category` (market / cafe / restaurant / activity / viewpoint / museum / beach / bar / other), `label`,
-`vibe` (list of words), `mood`, `indoor_outdoor` (indoor / outdoor / both), `price_per_person_hkd` (int),
+`vibe` (list of words), `mood`, `indoor_outdoor` (indoor / outdoor / both), `price_per_person` (int, in `currency`), `currency` (three-letter code such as HKD, JPY, TWD; default HKD; the old `price_per_person_hkd` is still accepted and means HKD),
 `price_from` (bool), `price_note`, `deal` (short badge, e.g. "50% OFF"), `hours`, `valid_until` (YYYY-MM-DD),
 `booking`, `description`, `notes`, `image_url`, `image_alt`, `image_w`, `image_h`, `source_type`
 (reel / screenshot / chat / manual; default reel), `source_url`, `status` (idea / shortlisted / planned / done / expired),
@@ -99,7 +99,7 @@ H="Authorization: Bearer $TWOPINS_API_KEY"
 # Create (or update, if the slug exists)
 curl -s -X POST "$TWOPINS_API/places" -H "$H" -H 'content-type: application/json' -d '{
   "slug": "sheung-wan-tea-house", "name": "Tea House", "area": "Sheung Wan",
-  "category": "cafe", "vibe": ["cozy", "rainy-day"], "price_per_person_hkd": 80,
+  "category": "cafe", "vibe": ["cozy", "rainy-day"], "price_per_person": 80, "currency": "HKD",
   "lat": 22.2863, "lng": 114.1503, "valid_until": "2027-02-01",
   "source_url": "https://www.instagram.com/reel/…", "saved_by": ["jonathan"]
 }'

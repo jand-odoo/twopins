@@ -5,7 +5,7 @@ INSERT INTO users (key, email, display_name, initial) VALUES
   ('partner',  'partner@example.com',  'Partner',  'P');
 
 INSERT INTO places (id, name, area, address, lat, lng, approx, category, label, vibe, mood, indoor_outdoor,
-  price_per_person_hkd, price_note, deal, hours, valid_until, booking, description, notes,
+  price_per_person, price_note, deal, hours, valid_until, booking, description, notes,
   image_url, image_alt, image_w, image_h, source_type, source_url, added_by, status, created_at) VALUES
 ('ngong-ping-360-cable-car', 'Ngong Ping 360', 'Tung Chung',
   'Tung Chung Cable Car Terminal to Ngong Ping Village', 22.28997, 113.93873, 0, 'activity', 'Cable car',

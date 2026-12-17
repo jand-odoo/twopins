@@ -429,7 +429,7 @@ export default function App() {
             startOver();
             try {
               if (added) {
-                await api.add({ name: added.name, area: added.area, category: { Eat: 'restaurant', Do: 'activity', See: 'viewpoint' }[added.kind], price: added.price, savedBy: added.savedBy });
+                await api.add({ name: added.name, area: added.area, category: { Eat: 'restaurant', Do: 'activity', See: 'viewpoint' }[added.kind], price: added.price, currency: added.currency, savedBy: added.savedBy });
                 announce('Place added');
               }
               if (merged) {

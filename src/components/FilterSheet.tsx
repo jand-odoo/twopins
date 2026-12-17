@@ -23,7 +23,7 @@ export function FilterSheet({ anchor, places, filters, query, onApply, onChange,
   // Closing the sheet any other way keeps what you picked.
   const saved = useSaveOnClose(draft, onChange);
   const opts: Record<Key, [string, (string | boolean)[]]> = {
-    area: ['Location', ['All HK', ...new Set(places.map(p => p.area))]],
+    area: ['Location', ['All areas', ...new Set(places.map(p => p.area))]],
     budget: ['Budget per person', ['Any', ...Object.keys(budgetLimit)]],
     status: ['Status', ['To do', 'All', ...Object.values(statusNames), 'Archived']],
     expiring: ['Expiring soon', [false, true]],
@@ -33,7 +33,7 @@ export function FilterSheet({ anchor, places, filters, query, onApply, onChange,
     liked: ['Favourites', [false, true]],
   };
   // On the map, location is what you're looking at: skip it unless it's already narrowed.
-  const keys = (anchor === 'refine' ? Object.keys(opts) : anchor === 'map' ? Object.keys(opts).filter(k => k !== 'area' || filters.area !== 'All HK') : [anchor]) as Key[];
+  const keys = (anchor === 'refine' ? Object.keys(opts) : anchor === 'map' ? Object.keys(opts).filter(k => k !== 'area' || filters.area !== 'All areas') : [anchor]) as Key[];
   const n = selectPlaces(places, draft, query).length;
   const title = anchor === 'refine' || anchor === 'map' ? 'Filters' : anchor === 'area' ? 'Choose an area' : 'Set a budget';
 

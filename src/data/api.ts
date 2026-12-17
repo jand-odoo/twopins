@@ -5,7 +5,7 @@ import type { CalEvent, Memory, Owner } from './days';
 
 interface Row {
   id: string; name: string; area: string; address: string | null; lat: number | null; lng: number | null; approx: number;
-  category: string; label: string | null; mood: string | null; price_per_person_hkd: number | null; price_from: number;
+  category: string; label: string | null; mood: string | null; price_per_person: number | null; currency: string | null; price_from: number;
   price_note: string | null; deal: string | null; hours: string | null; valid_until: string | null; booking: string | null;
   description: string | null; notes: string | null; archived_at: string | null; image_url: string | null; image_alt: string | null; image_w: number | null; image_h: number | null;
   source_url: string | null; status: string;
@@ -105,7 +105,7 @@ function unpack(b: Bootstrap): Loaded {
     const hearts = by(b.hearts, r.id);
     return {
       id: r.id, name: r.name, area: r.area, kind: kindOf(r.category), category: r.category, mood: r.mood ?? '',
-      price: r.price_per_person_hkd, from: !!r.price_from, deal: r.deal ?? undefined,
+      price: r.price_per_person, currency: r.currency ?? 'HKD', from: !!r.price_from, deal: r.deal ?? undefined,
       priceNote: r.price_note ?? undefined, hours: r.hours ?? undefined, booking: r.booking ?? undefined,
       validUntil: r.valid_until ?? undefined, notes: r.notes ?? undefined, status: r.status, sourceUrl: r.source_url ?? undefined,
       detail: r.description ?? '', archived: !!r.archived_at, savedBy: [...new Set(by(b.saves, r.id))],
@@ -142,8 +142,8 @@ export const api = {
   note: (id: string, body: string) => call<{ id: number }>('POST', `places/${enc(id)}/comments`, { body }),
   removeNote: (id: string, noteId: number) => call('DELETE', `places/${enc(id)}/comments/${noteId}`),
   editPlace: (id: string, fields: Record<string, unknown>) => call('PATCH', `places/${enc(id)}`, fields),
-  add: (p: { name: string; area: string; category: string; price: number | null; savedBy: Person[] }) =>
-    call<{ id: string }>('POST', 'places', { name: p.name, area: p.area, category: p.category, price_per_person_hkd: p.price, saved_by: p.savedBy.map(keyOf) }),
+  add: (p: { name: string; area: string; category: string; price: number | null; currency: string; savedBy: Person[] }) =>
+    call<{ id: string }>('POST', 'places', { name: p.name, area: p.area, category: p.category, price_per_person: p.price, currency: p.currency, saved_by: p.savedBy.map(keyOf) }),
   addSavers: (id: string, savedBy: Person[]) => call('POST', `places/${enc(id)}/saves`, { users: savedBy.map(keyOf) }),
 
   addEvent: (e: CalEvent) => call<{ id: string }>('POST', 'events', eventBody(e)),
