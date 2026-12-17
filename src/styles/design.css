@@ -679,6 +679,10 @@ button.mood-face:active{transform:scale(.94)}
 .emoji-fly{position:absolute;z-index:6;font-size:28px;line-height:1;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.mood-grid,.emoji-grid button,.emoji-ind,.mood-landed{transition:none;animation:none}}
 .mood-words{margin:18px 0 14px}
+.mood-note-box{position:relative}
+.mood-words .mood-note-box input{padding-right:44px}
+.mood-note-clear{position:absolute;top:50%;right:4px;translate:0 -50%;width:36px;height:36px;border-radius:18px;display:grid;place-items:center;color:var(--muted);--od-icon-size:14px}
+@media(hover:hover){.mood-note-clear:hover{color:var(--ink)}}
 [data-theme=dark] .mood-photo{color:color-mix(in srgb,var(--who) 30%,#0b0b10)}
 
 /* Tidy up the feed: hold a card and they all wiggle with a − to archive (like the iPhone home screen). */

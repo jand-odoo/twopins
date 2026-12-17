@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Sheet } from './Sheet';
 import { EmojiPicker } from './EmojiPicker';
+import { Icon } from './Icon';
 import { preloadEmoji } from '../data/emojiPicks';
 import { MOODS, type Mood } from '../data/moods';
 import { useSaveOnClose } from '../data/autosave';
@@ -13,6 +14,7 @@ import { useSaveOnClose } from '../data/autosave';
 export function MoodSheet({ current, onSave, onClose }: { current: Mood | null; onSave: (emoji: string, note: string) => void; onClose: () => void }) {
   const [emoji, setEmoji] = useState(current?.emoji ?? '');
   const [note, setNote] = useState(current?.note ?? '');
+  const noteRef = useRef<HTMLInputElement>(null);
   const [picking, setPicking] = useState<HTMLElement | null>(null), [away, setAway] = useState(false), [landed, setLanded] = useState(0);
     const custom = emoji && !MOODS.some(m => m.emoji === emoji) ? emoji : '';
   useSaveOnClose({ emoji, note: emoji ? note.trim() : '' }, v => onSave(v.emoji, v.note));
@@ -40,8 +42,12 @@ export function MoodSheet({ current, onSave, onClose }: { current: Mood | null; 
           onDone={e => { picking.focus({ preventScroll: true }); setPicking(null); if (e) { setEmoji(e); setLanded(n => n + 1); } }} />
       )}
       <div className="calendar-form mood-words"><label className="od-field">A few words (optional)
-        <input type="text" maxLength={80} value={note} placeholder={emoji ? 'Excited for Saturday' : 'Pick a mood first'} disabled={!emoji} enterKeyHint="done"
-          onChange={e => { setNote(e.target.value); }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); onClose(); } }} />
+        <span className="mood-note-box">
+          <input ref={noteRef} type="text" maxLength={80} value={note} placeholder={emoji ? 'Excited for Saturday' : 'Pick a mood first'} disabled={!emoji} enterKeyHint="done"
+            onChange={e => { setNote(e.target.value); }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); onClose(); } }} />
+          {emoji && note && <button type="button" className="mood-note-clear" aria-label="Clear the words"
+            onClick={() => { setNote(''); noteRef.current?.focus(); }}><Icon name="close" /></button>}
+        </span>
       </label></div>
     </Sheet>
   );
