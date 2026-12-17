@@ -18,6 +18,19 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  // Sit on top of the on-screen keyboard: iOS lays it over the page, so lift the sheet by the part it covers.
+  useEffect(() => {
+    const vv = window.visualViewport, shade = shadeRef.current;
+    if (!vv || !shade) return;
+    const fit = () => {
+      const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      shade.style.paddingBottom = kb > 80 ? kb + 'px' : '';
+    };
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
+    return () => { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); };
+  }, []);
+
   useEffect(() => {
     const el = sheetRef.current, shade = shadeRef.current;
     if (!el || !shade) return;
