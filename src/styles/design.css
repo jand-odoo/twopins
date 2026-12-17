@@ -653,7 +653,31 @@ button.mood-face:active{transform:scale(.94)}
 .mood-own{position:relative;align-content:center}
 .mood-own[data-empty=true]{background:none;box-shadow:none;border:2px dashed color-mix(in srgb,var(--ink) 22%,transparent);color:color-mix(in srgb,var(--ink) 45%,transparent)}
 .mood-own svg{width:30px;height:30px}
-.mood-own input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;border:0;padding:0;caret-color:transparent;cursor:pointer}
+.mood-grid{transition:transform .5s cubic-bezier(.32,.72,0,1),opacity .35s,filter .5s}
+.mood-grid[data-away=true]{transform:scale(.94);opacity:0;filter:blur(6px)}
+.mood-landed{animation:mood-land .55s cubic-bezier(.34,1.56,.64,1)}
+@keyframes mood-land{from{transform:scale(.4)}to{transform:none}}
+
+/* The custom-mood emoji picker (EmojiPicker.tsx): grows out of the dashed tile over the mood grid. */
+.emoji-panel{position:absolute;z-index:4;display:flex;flex-direction:column;overflow:hidden;border-radius:22px;background:var(--surface);
+  box-shadow:0 18px 50px #19191d2e,0 2px 8px #19191d14,inset 0 0 0 1px var(--line);outline:none}
+[data-theme=dark] .emoji-panel{background:color-mix(in srgb,var(--surface) 93%,#fff);box-shadow:0 20px 50px #0009,inset 0 0 0 1px #ffffff12}
+.emoji-top{display:flex;align-items:center;gap:8px;padding:10px 10px 2px 14px}
+.emoji-top b{flex:1;font-size:14px;font-weight:620;color:var(--ink)}
+.emoji-top .round{width:32px;height:32px}
+.emoji-tabs{position:relative;display:flex;padding:4px 8px 6px}
+.emoji-tabs button{flex:1;position:relative;z-index:1;height:34px;font-size:18px;opacity:.45;transition:opacity .2s,transform .3s cubic-bezier(.34,1.56,.64,1)}
+.emoji-tabs button[aria-current=true]{opacity:1;transform:scale(1.08)}
+.emoji-ind{position:absolute;top:4px;height:34px;border-radius:12px;background:var(--well);transition:left .45s cubic-bezier(.32,.72,0,1),width .45s cubic-bezier(.32,.72,0,1)}
+.emoji-scroll{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:0 8px 12px;-webkit-mask-image:linear-gradient(#000 calc(100% - 24px),transparent);mask-image:linear-gradient(#000 calc(100% - 24px),transparent)}
+.emoji-scroll::-webkit-scrollbar{display:none}
+.emoji-head{margin:10px 6px 4px;font-size:11px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.emoji-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr))}
+.emoji-grid button{height:44px;border-radius:12px;font-size:28px;line-height:1;animation:emoji-in .4s cubic-bezier(.34,1.56,.64,1) both;transition:transform .15s cubic-bezier(.34,1.56,.64,1),background .15s}
+.emoji-grid button:active{transform:scale(1.25);background:var(--well)}
+@keyframes emoji-in{from{opacity:0;transform:scale(.6)}}
+.emoji-fly{position:absolute;z-index:6;font-size:28px;line-height:1;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.mood-grid,.emoji-grid button,.emoji-ind,.mood-landed{transition:none;animation:none}}
 .mood-words{margin:18px 0 14px}
 [data-theme=dark] .mood-photo{color:color-mix(in srgb,var(--who) 30%,#0b0b10)}
 

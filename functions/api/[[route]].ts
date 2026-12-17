@@ -14,8 +14,9 @@ interface User { key: string; email: string; display_name: string; initial: stri
 /** SQL for "after everything already on that day" (binds the day). */
 const lastOnDay = '(SELECT COALESCE(MAX(position), 0) + 1 FROM events WHERE start_day = ?)';
 // Labels for the preset moods on the Us tab (same list as src/data/moods.ts); any other single emoji is a custom one.
-const MOOD_LABELS: Record<string, string> = { '🥰': 'Loved', '😊': 'Happy', '😌': 'Calm', '🤗': 'Need a hug', '🥺': 'Miss you',
-  '😴': 'Sleepy', '😐': 'Meh', '😫': 'Stressed', '😢': 'Sad', '😤': 'Annoyed', '🤒': 'Unwell' };
+const MOOD_LABELS: Record<string, string> = { '🥰': 'Loved', '😊': 'Happy', '🤩': 'Excited', '🥹': 'Grateful', '😌': 'Calm', '🤗': 'Need a hug',
+  '🥺': 'Miss you', '🤤': 'Hungry', '🥱': 'Tired', '😴': 'Sleepy', '🥶': 'Cold', '🫠': 'Busy', '😐': 'Meh', '😫': 'Stressed', '😢': 'Sad',
+  '😤': 'Annoyed', '😡': 'Angry', '😏': 'In the mood', '🤒': 'Unwell' };
 /** One emoji (one grapheme with a pictograph or flag in it), as the custom mood tile sends. */
 const isOneEmoji = (t: string) => t.length <= 16 && Array.from(new Intl.Segmenter().segment(t)).length === 1 && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(t);
 const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t);

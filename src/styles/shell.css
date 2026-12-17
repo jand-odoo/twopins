@@ -114,7 +114,7 @@ body {
 .map-marker { will-change: transform; }
 
 /* Sheets slide all the way up, like iOS; the backdrop fades. */
-.shade { animation: fade .28s ease-out; transition: padding-bottom .25s var(--ease-out); }
+.shade { animation: fade .28s ease-out; }
 .sheet { animation: sheet-in .42s var(--ease-out); will-change: transform; }
 .sheet.dragging { transition: none !important; }
 @keyframes sheet-in { from { transform: translate3d(0,100%,0); } }
