@@ -1,9 +1,8 @@
-// The moods you can pick on the Us tab (the server accepts only these: functions/api/[[route]].ts MOODS).
+// The moods you can pick on the Us tab. The last tile takes any one emoji of your own (the server checks: functions/api/[[route]].ts).
 export const MOODS = [
   { emoji: '🥰', label: 'Loved' },
   { emoji: '😊', label: 'Happy' },
   { emoji: '😌', label: 'Calm' },
-  { emoji: '😏', label: 'In the mood' },
   { emoji: '🤗', label: 'Need a hug' },
   { emoji: '🥺', label: 'Miss you' },
   { emoji: '😴', label: 'Sleepy' },
@@ -24,7 +23,13 @@ export function lastDawn(now = Date.now()) {
 /** The mood, or null once a new day has started (5 am HK) since it was set. */
 export const today = (m: Mood | null | undefined) => (m && Date.parse(m.at) >= lastDawn() ? m : null);
 
-export const moodLabel = (emoji: string) => MOODS.find(m => m.emoji === emoji)?.label ?? 'Mood';
+/** The last emoji in what was typed (one emoji, flags and skin tones included), or '' if there is none. */
+export function lastEmoji(text: string) {
+  const parts = Array.from(new Intl.Segmenter().segment(text), s => s.segment);
+  return parts.reverse().find(g => /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(g)) ?? '';
+}
+
+export const moodLabel = (emoji: string) => MOODS.find(m => m.emoji === emoji)?.label ?? emoji;
 
 /** "Just now", "20 min ago", "2h ago", "Yesterday", "3 days ago". */
 export function since(at: string, now = Date.now()) {

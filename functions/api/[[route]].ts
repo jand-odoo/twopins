@@ -13,10 +13,11 @@ interface User { key: string; email: string; display_name: string; initial: stri
 
 /** SQL for "after everything already on that day" (binds the day). */
 const lastOnDay = '(SELECT COALESCE(MAX(position), 0) + 1 FROM events WHERE start_day = ?)';
-// The moods you can pick on the Us tab (same list as src/data/moods.ts).
-const MOOD_LABELS: Record<string, string> = { '🥰': 'Loved', '😊': 'Happy', '😌': 'Calm', '😏': 'In the mood', '🤗': 'Need a hug', '🥺': 'Miss you',
+// Labels for the preset moods on the Us tab (same list as src/data/moods.ts); any other single emoji is a custom one.
+const MOOD_LABELS: Record<string, string> = { '🥰': 'Loved', '😊': 'Happy', '😌': 'Calm', '🤗': 'Need a hug', '🥺': 'Miss you',
   '😴': 'Sleepy', '😐': 'Meh', '😫': 'Stressed', '😢': 'Sad', '😤': 'Annoyed', '🤒': 'Unwell' };
-const MOODS = Object.keys(MOOD_LABELS);
+/** One emoji (one grapheme with a pictograph or flag in it), as the custom mood tile sends. */
+const isOneEmoji = (t: string) => t.length <= 16 && Array.from(new Intl.Segmenter().segment(t)).length === 1 && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(t);
 const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t);
 const dayName = (day: string) => new Date(day + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
@@ -221,17 +222,17 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
     }
   }
 
-  // POST /api/mood {emoji, note?} -> how I'm feeling now (one of MOODS, note up to 80 characters).
+  // POST /api/mood {emoji, note?} -> how I'm feeling now (one emoji, note up to 80 characters).
   // An empty emoji clears my mood (kept as a row so the history shows it).
   if (method === 'POST' && path === 'mood') {
     const body = await readJson(request);
     if (!body) return fail(400, 'Send a JSON object');
     const emoji = typeof body.emoji === 'string' ? body.emoji : '';
-    if (emoji && !MOODS.includes(emoji)) return fail(400, 'emoji must be one of ' + MOODS.join(' ') + ', or empty to clear');
+    if (emoji && !isOneEmoji(emoji)) return fail(400, 'emoji must be a single emoji, or empty to clear');
     const note = typeof body.note === 'string' ? body.note.trim().replace(/\s+/g, ' ') : '';
     if (note.length > 80) return fail(400, 'note must be at most 80 characters');
     await db.prepare('INSERT INTO moods (user_key, emoji, note) VALUES (?, ?, ?)').bind(me.key, emoji, (emoji && note) || null).run();
-    if (emoji) outbox.push({ from: me.key, title: `${me.display_name} shared a mood`, body: `${emoji} ${note || MOOD_LABELS[emoji]}` });
+    if (emoji) outbox.push({ from: me.key, title: `${me.display_name} shared a mood`, body: `${emoji} ${note || MOOD_LABELS[emoji] || 'New mood'}` });
     return reply({ ok: true }, 201);
   }
 
