@@ -4,6 +4,8 @@ Private date-places board for two, built as an iPhone PWA.
 Design source: `design/prototype.html` (Open Design export) and brief: `design/brief.md`.
 
 ## Stack
+![How Two Pins is built: the app on both iPhones, Cloudflare behind the login wall, and the outside helpers](docs/how-its-built.png)
+
 - Vite + React + TypeScript, `vite-plugin-pwa` (installable, offline cache)
 - Design CSS ported verbatim: `src/styles/design.css`; device shell: `src/styles/shell.css`
 - Map: MapLibre GL + OpenFreeMap vector tiles (no key), style in `src/map/style.ts`, lazy-loaded
@@ -49,7 +51,7 @@ Every app `/api` call must carry a valid Cloudflare Access token for one of the 
 `users` table (`functions/_lib/auth.ts` checks signature, audience, issuer and expiry). No token,
 no data, even if Access is misconfigured. Locally, `.dev.vars` sets `DEV_EMAIL` (localhost only).
 Photos are resized on the phone, converted to WebP by the private Worker
-`twopins-images` (`workers/images`, Cloudflare Images; free up to 5,000 a month; original kept if it fails) and stored in D1, served only through the same check.
+`twopins-images` (`workers/images`, Cloudflare Images; free up to 5,000 a month; original kept if it fails) and stored in the private R2 bucket `twopins-photos`, served only through the same check.
 
 `/api/muse/*` is the one exception to the login: it needs `Authorization: Bearer <MUSE_API_KEY>`
 (compared in constant time) and can only read and write places, not the calendar or memories.
