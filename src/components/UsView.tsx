@@ -185,11 +185,11 @@ function Timeline({ list, onRead }: { list: CalEvent[]; onRead: (e: CalEvent) =>
   return (
     <ol className="timeline">
       {list.map(e => {
-        const m = e.memory!;
+        const m = e.memory!, photo = m.photo ?? e.photo;
         return (
           <li key={e.id}>
-            <button type="button" className="moment" data-plain={!m.photo} id={'memory-' + e.id} onClick={() => onRead(e)}>
-              {m.photo && <span className="moment-shot"><MemoryImage photo={m.photo} title={e.title} /></span>}
+            <button type="button" className="moment" data-plain={!photo} id={'memory-' + e.id} onClick={() => onRead(e)}>
+              {photo && <span className="moment-shot"><MemoryImage photo={photo} title={e.title} /></span>}
               <span className="moment-caption">
                 <span className="moment-date">{showDate(e.start, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                 <b className="od-truncate">{e.title}</b>
@@ -275,7 +275,7 @@ function DateHero({ e, later, place, onOpenPlace, onJumpDate, onEditDate, onVisi
   return (
     <article className="next-outing">
       <button className="outing-cover" type="button" onClick={() => (place ? onOpenPlace(place, e.id) : onJumpDate(e))}>
-        {place?.image ? <Photo place={place} /> : <span className="date-art"><Icon name="calendar" /></span>}
+        {place?.image ? <Photo place={place} /> : e.photo ? <MemoryImage photo={e.photo} title={e.title} /> : <span className="date-art"><Icon name="calendar" /></span>}
         <span className="cover-top"><span className="cover-label"><Icon name="heart" />{later ? 'After that' : 'Our next date'}</span><span className="when-pill">{timeLeft(e)}</span></span>
         <span className="cover-bottom">
           <span className="od-field od-fill">

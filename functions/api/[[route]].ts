@@ -3,16 +3,15 @@
 // /api/muse/*  Muse, the AI assistant. Needs the service key (Authorization: Bearer …).
 // /api/*       The app. Needs a Cloudflare Access login that matches a row in `users`.
 import { callerEmail, museAllowed, type Env } from '../_lib/auth';
-import { exists, fail, hkToday, isPastDay, newId, NOW, readJson, reply } from '../_lib/common';
+import { dayName, exists, fail, hkToday, isPastDay, newId, NOW, readJson, reply } from '../_lib/common';
 import { cleanPlace, describePlaces, insertPlace, PEOPLE, savedByList, slugify, STATUSES, updatePlace } from '../_lib/places';
-import { cleanEvent, markDone, settlePastDates, skipDate, syncPlaceStatus } from '../_lib/events';
+import { cleanEvent, insertEvent, lastOnDay, markDone, settlePastDates, skipDate, syncPlaceStatus, updateEvent, type EventRow } from '../_lib/events';
+import { musePlans } from '../_lib/muse-plans';
 import { deliver, validEndpoint, validKey, type Ping } from '../_lib/push';
-import { fetchImage, photoIdOf, photoPath, readPhoto, removePhoto, savePhoto, sweepPhotos } from '../_lib/photos';
+import { photoIdOf, photoPath, readPhoto, receiveImage, removePhoto, savePhoto, sweepPhotos } from '../_lib/photos';
 
 interface User { key: string; email: string; display_name: string; initial: string; photo: string | null }
 
-/** SQL for "after everything already on that day" (binds the day). */
-const lastOnDay = '(SELECT COALESCE(MAX(position), 0) + 1 FROM events WHERE start_day = ?)';
 // Labels for the preset moods on the Us tab (same list as src/data/moods.ts); any other single emoji is a custom one.
 const MOOD_LABELS: Record<string, string> = { '🥰': 'Loved', '😊': 'Happy', '🤩': 'Excited', '🥹': 'Grateful', '😌': 'Calm', '🤗': 'Need a hug',
   '🥺': 'Miss you', '🤤': 'Hungry', '🥱': 'Tired', '😴': 'Sleepy', '🥶': 'Cold', '🫠': 'Busy', '😐': 'Meh', '😫': 'Stressed', '😢': 'Sad',
@@ -20,7 +19,6 @@ const MOOD_LABELS: Record<string, string> = { '🥰': 'Loved', '😊': 'Happy', 
 /** One emoji (one grapheme with a pictograph or flag in it), as the custom mood tile sends. */
 const isOneEmoji = (t: string) => t.length <= 16 && Array.from(new Intl.Segmenter().segment(t)).length === 1 && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(t);
 const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t);
-const dayName = (day: string) => new Date(day + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 // "Ask Muse to check now": the app sets a flag, Muse polls it (cheap: one indexed read) and acks after a sweep.
 // Kept in `settings` as ISO 8601 UTC timestamps, so they compare correctly in any time zone.
@@ -98,6 +96,8 @@ async function muse(request: Request, env: Env, path: string, outbox: Ping[]): P
     return reply(await readRefresh(db));
   }
 
+  if (path === 'plans' || path.startsWith('plans/')) return musePlans(request, env, path, outbox);
+
   // GET /api/muse/places?status=idea -> list (with hearts and savers).
   if (method === 'GET' && path === 'places') {
     const status = url.searchParams.get('status');
@@ -128,7 +128,7 @@ async function muse(request: Request, env: Env, path: string, outbox: Ping[]): P
   }
 
   const m = path.match(/^places\/([^/]+)(\/image)?$/);
-  if (!m) return fail(404, 'Not found. Muse routes: GET/POST /api/muse/places, GET/PATCH /api/muse/places/:id, PUT /api/muse/places/:id/image, GET /api/muse/refresh, POST /api/muse/refresh/ack');
+  if (!m) return fail(404, 'Not found. Muse routes: GET/POST /api/muse/places, GET/PATCH /api/muse/places/:id, PUT /api/muse/places/:id/image, /api/muse/plans (see, add, change, remove), GET /api/muse/refresh, POST /api/muse/refresh/ack');
   const id = decodeURIComponent(m[1]);
   if (!(await exists(db, 'places', id))) return fail(404, 'No such place');
 
@@ -136,25 +136,12 @@ async function muse(request: Request, env: Env, path: string, outbox: Ping[]): P
   // Body: the image bytes (Content-Type image/*), or JSON {"url": "https://…", "alt": "…"} to fetch it.
   if (m[2]) {
     if (method !== 'PUT' && method !== 'POST') return fail(405, 'Use PUT with image bytes or {"url": …}');
-    const type = (request.headers.get('content-type') || '').split(';')[0].trim();
-    let bytes: Uint8Array, alt: unknown = url.searchParams.get('alt');
-    if (type === 'application/json') {
-      const body = await readJson(request);
-      if (!body || typeof body.url !== 'string') return fail(400, 'Send {"url": "https://…"} or the image bytes');
-      if (body.alt != null) alt = body.alt;
-      const got = await fetchImage(body.url);
-      if ('error' in got) return fail(got.status, got.error);
-      bytes = got;
-    } else if (type.startsWith('image/') || type === 'application/octet-stream') {
-      bytes = new Uint8Array(await request.arrayBuffer());
-    } else return fail(415, 'Send the image bytes with Content-Type image/…, or JSON {"url": …}');
-    if (alt != null && (typeof alt !== 'string' || alt.length > 200)) return fail(400, 'alt must be text (max 200 characters)');
-
-    const saved = await savePhoto(env, bytes, 'muse');
-    if ('error' in saved) return fail(saved.status, saved.error);
+    const got = await receiveImage(request, env, 'muse');
+    if ('error' in got) return fail(got.status, got.error);
+    const { saved, alt } = got;
     const old = await db.prepare('SELECT image_url FROM places WHERE id = ?').bind(id).first<{ image_url: string | null }>();
     await db.prepare(`UPDATE places SET image_url = ?, image_w = ?, image_h = ?, image_alt = COALESCE(?, image_alt), updated_at = ${NOW} WHERE id = ?`)
-      .bind(photoPath(saved.id), saved.width, saved.height, (alt as string | null) || null, id).run();
+      .bind(photoPath(saved.id), saved.width, saved.height, alt, id).run();
     await removePhoto(env, photoIdOf(old?.image_url ?? null));
     return reply({ id, image: { url: photoPath(saved.id), type: saved.mime, width: saved.width, height: saved.height, bytes: saved.size } });
   }
@@ -321,11 +308,7 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
     if (!body) return fail(400, 'Send a JSON object');
     const e = await cleanEvent(db, body, PEOPLE);
     if ('error' in e) return fail(400, e.error);
-    const id = newId('event');
-    await db.prepare(`INSERT INTO events (id, owner, title, start_day, end_day, place_id, note, date_plan, created_by, position)
-                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${lastOnDay})`)
-      .bind(id, e.owner, e.title, e.start_day, e.end_day, e.place_id, e.note, e.date_plan, me.key, e.start_day).run();
-    await syncPlaceStatus(db, e.place_id);
+    const id = await insertEvent(db, e, me.key);
     outbox.push({ from: me.key, title: `${me.display_name} added a plan`, body: `${e.title || 'A date'} · ${dayName(e.start_day)}` });
     return reply({ id }, 201);
   }
@@ -359,23 +342,15 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
   const ev = path.match(/^events\/([\w-]+)(\/memory)?$/);
   if (ev) {
     const [, id, isMemory] = ev;
-    const old = await db.prepare('SELECT place_id, start_day, end_day, added_visit FROM events WHERE id = ?').bind(id)
-      .first<{ place_id: string | null; start_day: string; end_day: string; added_visit: number }>();
+    const old = await db.prepare('SELECT * FROM events WHERE id = ?').bind(id)
+      .first<EventRow>();
     if (!old) return fail(404, 'No such event');
     if (!isMemory && method === 'PATCH') {
       const body = await readJson(request);
       if (!body) return fail(400, 'Send a JSON object');
-      const e = await cleanEvent(db, body, PEOPLE);
+      const e = await cleanEvent(db, body, PEOPLE, old.photo);
       if ('error' in e) return fail(400, e.error);
-      // Moving to another day puts it at the end of that day's list.
-      const moved = e.start_day !== old.start_day;
-      // New days are a new plan, so a "We didn't go" no longer applies.
-      const replanned = moved || e.end_day !== old.end_day;
-      await db.prepare(`UPDATE events SET owner = ?, title = ?, start_day = ?, end_day = ?, start_time = NULL, end_time = NULL, place_id = ?, note = ?, date_plan = ?,
-                        position = ${moved ? lastOnDay : 'position'}, ${replanned ? 'skipped = 0, ' : ''}updated_at = ${NOW} WHERE id = ?`)
-        .bind(...[e.owner, e.title, e.start_day, e.end_day, e.place_id, e.note, e.date_plan, ...(moved ? [e.start_day] : []), id]).run();
-      await syncPlaceStatus(db, old.place_id);
-      if (e.place_id !== old.place_id) await syncPlaceStatus(db, e.place_id);
+      await updateEvent(db, old, e);
       return reply({ ok: true });
     }
     if (!isMemory && method === 'DELETE') {

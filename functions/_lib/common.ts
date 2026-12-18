@@ -25,5 +25,8 @@ export const isDay = (v: unknown): v is string =>
 /** A day from 1901 through today, for things that already happened. */
 export const isPastDay = (v: unknown): v is string => isDay(v) && v >= '1901-01-01' && v <= hkToday();
 
+/** "Sat, 2 Jan", for notifications. */
+export const dayName = (day: string) => new Date(day + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+
 export const hkToday = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Hong_Kong', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());

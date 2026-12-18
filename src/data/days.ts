@@ -9,6 +9,7 @@ export interface CalEvent {
   pos: number;                       // hand-set order within its start day
   place: string | null; note: string; datePlan: boolean; addedVisit: boolean;
   skipped: boolean;                  // we said we didn't go, so it never marks itself as visited
+  photo: string | null;              // its own picture, for a plan without a place
   memory: Memory | null;
 }
 

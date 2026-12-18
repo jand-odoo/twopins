@@ -3,7 +3,7 @@
 // twopins-images Worker (Cloudflare Images); if that fails, JPEG/PNG/WebP files are
 // kept as they are.
 import type { Env } from './auth';
-import { newId } from './common';
+import { newId, readJson } from './common';
 
 const MAX_UPLOAD = 15_000_000;   // what we accept in
 const MAX_STORED = 10_000_000;   // biggest file we keep
@@ -69,6 +69,25 @@ export async function fetchImage(link: string): Promise<Uint8Array | Failed> {
   return bytes.length > MAX_UPLOAD ? { status: 413, error: 'Image must be under 15 MB' } : bytes;
 }
 
+/** An image Muse sends: the bytes (Content-Type image/*), or JSON {"url": "https://…", "alt": "…"} to download. Stored, with its alt text. */
+export async function receiveImage(request: Request, env: Env, by: string): Promise<{ saved: Saved; alt: string | null } | Failed> {
+  const type = (request.headers.get('content-type') || '').split(';')[0].trim();
+  let bytes: Uint8Array, alt: unknown = new URL(request.url).searchParams.get('alt');
+  if (type === 'application/json') {
+    const body = await readJson(request);
+    if (!body || typeof body.url !== 'string') return { status: 400, error: 'Send {"url": "https://…"} or the image bytes' };
+    if (body.alt != null) alt = body.alt;
+    const got = await fetchImage(body.url);
+    if ('error' in got) return got;
+    bytes = got;
+  } else if (type.startsWith('image/') || type === 'application/octet-stream') {
+    bytes = new Uint8Array(await request.arrayBuffer());
+  } else return { status: 415, error: 'Send the image bytes with Content-Type image/…, or JSON {"url": …}' };
+  if (alt != null && (typeof alt !== 'string' || alt.length > 200)) return { status: 400, error: 'alt must be text (max 200 characters)' };
+  const saved = await savePhoto(env, bytes, by);
+  return 'error' in saved ? saved : { saved, alt: alt || null };
+}
+
 /** Shrink to at most `max` px as WebP with the twopins-images Worker; null when it isn't bound. */
 async function toWebp(env: Env, bytes: Uint8Array | ArrayBuffer, max: number) {
   if (!env.IMAGER) return null;
@@ -111,10 +130,11 @@ export const photoPath = (id: string) => PATH + id;
 export const photoIdOf = (url: string | null) => (url?.startsWith(PATH) && /^[\w-]+$/.test(url.slice(PATH.length)) ? url.slice(PATH.length) : null);
 
 /** Delete photos nothing shows any more (replaced, removed, or picked and never saved) once they're a day old.
- *  Photos are linked from exactly three places: a profile, a memory, and a place's cover. */
+ *  Photos are linked from exactly four places: a profile, a plan, a memory, and a place's cover. */
 export async function sweepPhotos(env: Env) {
   const { results } = await env.DB.prepare(`SELECT id FROM photos WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')
       AND id NOT IN (SELECT photo FROM users WHERE photo IS NOT NULL)
+      AND id NOT IN (SELECT photo FROM events WHERE photo IS NOT NULL)
       AND id NOT IN (SELECT memory_photo FROM events WHERE memory_photo IS NOT NULL)
       AND ? || id NOT IN (SELECT image_url FROM places WHERE image_url IS NOT NULL)`).bind(PATH).all<{ id: string }>();
   for (const { id } of results) await removePhoto(env, id);

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Sheet } from './Sheet';
 import { Icon } from './Icon';
 import { Photo } from './bits';
@@ -19,6 +19,32 @@ export function MemoryImage({ photo, place, title }: { photo?: string | null; pl
 
 /** A date that only counts as visited (it marks itself once it's over): no photo, stars or note yet. */
 const nothingYet = (e: CalEvent) => !e.addedVisit && !!e.memory && !e.memory.photo && !e.memory.rating && !e.memory.note;
+
+/** Add, change or remove one photo: a preview (children) beside its buttons. Uploads as soon as it's picked. */
+export function PhotoPicker({ photo, onPhoto, busy, onBusy, onError, children }: {
+  photo: string | null; onPhoto: (id: string | null) => void; busy: boolean; onBusy: (on: boolean) => void; onError: (msg: string) => void; children: ReactNode;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    onBusy(true); onError('');
+    try { onPhoto((await api.uploadPhoto(await shrinkPhoto(file))).id); }
+    catch { onError('This photo could not be added. Try a JPEG or PNG.'); }
+    finally { onBusy(false); if (input.current) input.current.value = ''; }
+  }
+  return (
+    <div className="upload-line">
+      <span className="mini">{children}</span>
+      <div className="od-field od-fill">
+        <input hidden type="file" ref={input} accept="image/*" aria-label="Choose a photo" onChange={e => pick(e.target.files?.[0])} />
+        <button type="button" className="choose" disabled={busy} onClick={() => input.current?.click()}>
+          <Icon name="camera" /><span>{busy ? 'Adding photo…' : photo ? 'Change photo' : 'Add a photo'}</span>
+        </button>
+        {photo && !busy && <button type="button" className="us-text" onClick={() => onPhoto(null)}>Remove photo</button>}
+      </div>
+    </div>
+  );
+}
 
 interface EditorProps {
   entry: CalEvent | null;      // a planned date to mark as visited, or a memory to edit
@@ -45,19 +71,10 @@ export function MemoryEditor({ entry, place, places, events, onSave, onDelete, o
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [askDelete, setAskDelete] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
   const chosen = places.find(p => p.id === placeId);
   const title = entry?.title || chosen?.name || '';
   // A new memory on the same day as a planned date for that place completes the plan instead.
   const match = !entry ? events.find(e => isOuting(e) && e.place === placeId && !e.memory && e.start === day) : undefined;
-
-  async function pick(file: File | undefined) {
-    if (!file) return;
-    setUploading(true); setError('');
-    try { setPhoto((await api.uploadPhoto(await shrinkPhoto(file))).id); }
-    catch { setError('This photo could not be added. Try a JPEG or PNG.'); }
-    finally { setUploading(false); if (input.current) input.current.value = ''; }
-  }
 
   async function save() {
     if (!planned && !chosen) return setError('Choose a place first.');
@@ -85,16 +102,9 @@ export function MemoryEditor({ entry, place, places, events, onSave, onDelete, o
             </label>
           </>
         )}
-        <div className="upload-line">
-          <span className="mini"><MemoryImage photo={photo} place={chosen} title={title} /></span>
-          <div className="od-field od-fill">
-            <input hidden type="file" ref={input} accept="image/*" aria-label="Choose a photo" onChange={e => pick(e.target.files?.[0])} />
-            <button type="button" className="choose" disabled={uploading} onClick={() => input.current?.click()}>
-              <Icon name="camera" /><span>{uploading ? 'Adding photo…' : photo ? 'Change photo' : 'Add a photo'}</span>
-            </button>
-            {photo && !uploading && <button type="button" className="us-text" onClick={() => setPhoto(null)}>Remove photo</button>}
-          </div>
-        </div>
+        <PhotoPicker photo={photo} onPhoto={setPhoto} busy={uploading} onBusy={setUploading} onError={setError}>
+          <MemoryImage photo={photo ?? entry?.photo} place={chosen} title={title} />
+        </PhotoPicker>
         <fieldset className="group">
           <legend>How was it?</legend>
           <div className="rate-row">
@@ -137,7 +147,7 @@ export function ReadMemory({ entry, place, onEdit, onSkip, onViewPlace, onClose 
   return (
     <Sheet title="Our memory" onClose={onClose}>
       <div className="od-stack memory-reading">
-        <div className="reading-photo"><MemoryImage photo={m.photo} place={place} title={entry.title} /></div>
+        <div className="reading-photo"><MemoryImage photo={m.photo ?? entry.photo} place={place} title={entry.title} /></div>
         <div className="recap"><strong>{entry.title}</strong><span>{dayText(entry.start)}{place ? ' · ' + place.area : ''}</span></div>
         {m.rating > 0 && <Stars n={m.rating} />}
         {m.note && <p>{m.note}</p>}

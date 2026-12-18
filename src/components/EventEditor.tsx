@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Sheet } from './Sheet';
 import { Icon } from './Icon';
 import { DateRange, rangeText } from './DateRange';
+import { MemoryImage, PhotoPicker } from './MemorySheets';
 import type { Place } from '../data/places';
 import {
   compactPartner, hkDay, isOuting, ownerName, type CalEvent, type Owner,
@@ -35,6 +36,8 @@ export function EventEditor({ existing, mode, place, day, places, onSave, onDele
   const [end, setEnd] = useState(existing?.end || startDefault);
   const [picking, setPicking] = useState(false);
   const [note, setNote] = useState(existing?.note || '');
+  const [photo, setPhoto] = useState(existing?.photo ?? null);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<[string, string] | null>(null);
   const [askDelete, setAskDelete] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,7 +46,7 @@ export function EventEditor({ existing, mode, place, day, places, onSave, onDele
   const draft: CalEvent = {
     id: existing?.id || '', owner: who, datePlan: who === 'both', title: title.trim(), start, end,
     pos: existing?.pos ?? 0, place: who === 'both' ? placeId || null : null, note: note.trim(),
-    addedVisit: existing?.addedVisit ?? false, skipped: existing?.skipped ?? false, memory: null,
+    addedVisit: existing?.addedVisit ?? false, skipped: existing?.skipped ?? false, photo: who === 'both' && placeId ? null : photo, memory: null,
   };
   const fingerprint = JSON.stringify(draft);
   const [initial] = useState(fingerprint);
@@ -102,8 +105,13 @@ export function EventEditor({ existing, mode, place, day, places, onSave, onDele
         <label className="od-field">Notes (optional)
           <textarea id="evNote" rows={2} maxLength={600} placeholder="Add a detail for each other" value={note} onChange={e => setNote(e.target.value)} />
         </label>
+        {!draft.place && (
+          <PhotoPicker photo={photo} onPhoto={id => { setPhoto(id); changed(); }} busy={uploading} onBusy={setUploading} onError={m => setError(m ? ['saveEvent', m] : null)}>
+            {photo ? <MemoryImage photo={photo} title={title || 'this plan'} /> : <span className="empty-photo"><Icon name="camera" /></span>}
+          </PhotoPicker>
+        )}
         {error && <p className="error" role="alert">{error[1]}</p>}
-        <button type="button" className="action primary" id="saveEvent" disabled={busy} onClick={save}>
+        <button type="button" className="action primary" id="saveEvent" disabled={busy || uploading} onClick={save}>
           {existing ? 'Save changes' : who === 'both' ? 'Save date' : 'Save event'}
         </button>
         {existing && isOuting(existing) && existing.start <= hkDay() && unchanged && (
