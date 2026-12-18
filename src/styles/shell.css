@@ -66,6 +66,28 @@ body {
 .map-marker.visited>span{background:var(--pin-red);color:#fff;--od-icon-size:15px}
 .map-marker.visited .od-icon{fill:currentColor}
 #together .inspire{width:100%}
+/* Upcoming dates: one card that stays put while its photo and words melt into the next (DateDeck in UsView.tsx sets --d and --away).
+   The rail runs to the screen edges, so a swipe can start anywhere; its block padding keeps the shadows. */
+.date-rail{margin:-12px calc(var(--space) * -1) 0;padding-block:12px 18px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;scroll-snap-type:x mandatory;scroll-padding-inline:var(--space)}
+.date-rail::-webkit-scrollbar{display:none}
+.date-track{position:relative;box-sizing:border-box;width:calc((100% - 2 * var(--space)) * var(--n) + 2 * var(--space));padding-inline:var(--space)}
+.date-stop{--slide:calc((100% - 2 * var(--space)) / var(--n));position:absolute;top:0;left:calc(var(--space) + var(--slide) * var(--i));width:var(--slide);height:100%;pointer-events:none;scroll-snap-align:start;scroll-snap-stop:always}
+.date-stage{position:sticky;left:var(--space);display:grid;grid-template-columns:minmax(0,1fr);width:calc(100% / var(--n));isolation:isolate}
+.date-card{grid-area:1/1;display:grid;grid-template-columns:minmax(0,1fr)}
+.date-card[data-at=off]{visibility:hidden}
+.date-card>.next-outing{display:grid;grid-template:minmax(0,1fr) auto / minmax(0,1fr)}
+.date-card[data-at=leaving]>.next-outing{background:none;box-shadow:none}
+.date-card[data-at=leaving] .outing-cover{opacity:calc(1 + var(--d))}
+.date-card:is([data-at=leaving],[data-at=coming]) :is(.cover-top,.cover-bottom,.outing-controls){opacity:calc(1 - 2 * var(--away))}
+@media(prefers-reduced-motion:no-preference){
+.date-card:is([data-at=leaving],[data-at=coming]) :is(.cover-top,.cover-bottom,.outing-controls){transform:translateX(calc(var(--d) * 36px))}
+.date-card:is([data-at=leaving],[data-at=coming]) .outing-cover>:first-child{transform:scale(calc(1 + .08 * var(--away)))}
+}
+.date-dots{display:flex;justify-content:center;margin:-16px 0 -8px}
+.date-dots button{display:grid;place-items:center;min-width:24px;height:28px}
+.date-dots i{width:6px;height:6px;border-radius:3px;background:var(--muted);opacity:.35;transition:width var(--in) var(--ease-out),opacity var(--in),background var(--in)}
+.date-dots [aria-current=true] i{width:18px;background:var(--cherry);opacity:1}
+@media(prefers-reduced-motion:reduce){.date-dots i{transition:none}}
 .brand svg{width:44px;height:37px}
 #info .remove-date{justify-self:center;align-self:center;min-height:44px;margin-top:8px;color:var(--jam);font-weight:580;font-size:var(--label)}
 #info .delete-check{margin-top:8px}

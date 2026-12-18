@@ -1,13 +1,14 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { Icon } from './Icon';
 import { Photo } from './bits';
 import { MemoryImage, Stars } from './MemorySheets';
+import { reducedMotion } from '../data/motion';
 import { mapStyle } from '../map/style';
 import { nearHome } from '../data/location';
 import { money, people, type Note, type Person, type Place, type Profile } from '../data/places';
 import { moodLabel, since, today } from '../data/moods';
 import {
-  anniversaryInfo, compactPartner, dayText, hkDay, isOuting, memories, orderEvents, photoUrl, shortDate, smallPhoto, showDate, timeLeft,
+  anniversaryInfo, compactPartner, hkDay, memories, photoUrl, shortDate, smallPhoto, showDate, timeLeft,
   upcomingDates, type CalEvent,
 } from '../data/days';
 
@@ -61,9 +62,7 @@ export function UsView(props: Props) {
   const { places, events, anniversary } = props;
   const [mode, setMode] = useState<Mode>('Both');
   const byId = (id: string | null) => places.find(p => p.id === id);
-  const today = hkDay();
-  const plans = upcomingDates(events), next = plans[0];
-  const more = events.filter(e => isOuting(e) && !e.memory && e !== next).sort((a, b) => orderEvents(b, a));
+  const plans = upcomingDates(events);
   const album = memories(events);
   const liked = places.filter(p => !p.archived && (mode === 'Both' ? p.liked && p.partnerLiked : mode === 'You' ? p.liked : p.partnerLiked));
   const visited = [...new Set(album.map(e => byId(e.place)).filter((p): p is Place => !!p && p.lat != null))];
@@ -85,26 +84,16 @@ export function UsView(props: Props) {
         <MoodFace who="partner" />
       </section>
 
-      {next ? <DateHero e={next} place={byId(next.place)} {...props} /> : (
+      {plans.length > 1 ? (
+        <DateDeck>
+          {plans.map((e, i) => <DateHero key={e.id} e={e} later={i > 0} place={byId(e.place)} {...props} />)}
+        </DateDeck>
+      ) : plans.length ? <DateHero e={plans[0]} place={byId(plans[0].place)} {...props} /> : (
         <button className="inspire od-row" type="button" id="chooseDate" onClick={props.onPlanDate}>
           <Icon name="calendar" />
           <span className="od-field od-fill"><b>Plan our next date</b><span>Choose a place together</span></span>
           <Icon name="right" />
         </button>
-      )}
-
-      {more.length > 0 && (
-        <details className="other-outings">
-          <summary>More dates ({more.length})</summary>
-          {more.map(e => (
-            <div className="od-row" key={e.id}>
-              <button type="button" className="od-fill" onClick={() => props.onJumpDate(e)}>
-                <span className="od-field"><b className="od-truncate">{e.title}</b><span className="hint">{dayText(e.start)}</span></span>
-              </button>
-              {e.start <= today && <button type="button" onClick={() => props.onVisit(e)}>Mark as visited</button>}
-            </div>
-          ))}
-        </details>
       )}
 
       <section className="us-section">
@@ -196,14 +185,58 @@ export function UsView(props: Props) {
   );
 }
 
-function DateHero({ e, place, onOpenPlace, onJumpDate, onEditDate, onVisit }: Props & { e: CalEvent; place?: Place }) {
+/**
+ * Upcoming dates in one card that stays put: swiping sideways (or tapping a dot) melts the photo and words into the next date.
+ * The rail scrolls and snaps natively over empty stops while the cards sit stacked in a sticky stage; `paint` tells each
+ * card how far it is from the front (--d: 0 front, 1 next, -1 gone). The look is in shell.css.
+ */
+function DateDeck({ children }: { children: ReactElement[] }) {
+  const rail = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState(0);
+  const last = children.length - 1;
+  const paint = () => {
+    const r = rail.current!, far = r.scrollWidth - r.clientWidth;
+    const p = far > 0 ? Math.min(1, Math.max(0, r.scrollLeft / far)) * last : 0;
+    [...stage.current!.children].forEach((el, i) => {
+      let d = Math.min(1, Math.max(-1, i - p));
+      if (Math.abs(d) < .01) d = 0; else if (Math.abs(d) > .99) d = Math.sign(d); // a snap can rest a fraction of a pixel off
+      const card = el as HTMLElement;
+      card.style.setProperty('--d', String(d));
+      card.style.setProperty('--away', String(Math.abs(d)));
+      card.dataset.at = d === 0 ? 'front' : Math.abs(d) === 1 ? 'off' : d < 0 ? 'leaving' : 'coming';
+    });
+    setAt(Math.round(p));
+  };
+  useLayoutEffect(paint, [last]);
+  const go = (i: number) => {
+    const r = rail.current!;
+    r.scrollTo({ left: (r.scrollWidth - r.clientWidth) / last * i, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  };
+  return (
+    <div role="group" aria-label="Our next dates">
+      <div className="date-rail" ref={rail} onScroll={paint}>
+        <div className="date-track" style={{ '--n': children.length } as CSSProperties}>
+          {children.map((card, i) => <span className="date-stop" key={card.key} style={{ '--i': i } as CSSProperties} />)}
+          <div className="date-stage" ref={stage}>
+            {children.map((card, i) => <div className="date-card" key={card.key} style={{ zIndex: children.length - i }}>{card}</div>)}
+          </div>
+        </div>
+      </div>
+      <div className="date-dots">
+        {children.map((card, i) => <button key={card.key} type="button" aria-label={`Date ${i + 1} of ${children.length}`} aria-current={i === at} onClick={() => go(i)}><i /></button>)}
+      </div>
+    </div>
+  );
+}
+
+function DateHero({ e, later, place, onOpenPlace, onJumpDate, onEditDate, onVisit }: Props & { e: CalEvent; later?: boolean; place?: Place }) {
   const day = showDate(e.start, { weekday: 'short', day: 'numeric', month: 'short' });
   const sub = [place?.area, e.start < e.end ? 'Until ' + shortDate(e.end) : ''].filter(Boolean).join(' · ') || day;
   return (
     <article className="next-outing">
       <button className="outing-cover" type="button" onClick={() => (place ? onOpenPlace(place, e.id) : onJumpDate(e))}>
         {place?.image ? <Photo place={place} /> : <span className="date-art"><Icon name="calendar" /></span>}
-        <span className="cover-top"><span className="cover-label"><Icon name="heart" />Our next date</span><span className="when-pill">{timeLeft(e)}</span></span>
+        <span className="cover-top"><span className="cover-label"><Icon name="heart" />{later ? 'After that' : 'Our next date'}</span><span className="when-pill">{timeLeft(e)}</span></span>
         <span className="cover-bottom">
           <span className="od-field od-fill">
             <strong className="od-clamp-2">{e.title}</strong>
