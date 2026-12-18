@@ -133,8 +133,8 @@ export function UsView(props: Props) {
               const m = e.memory!;
               return (
                 <li key={e.id}>
-                  <button type="button" className="moment" id={'memory-' + e.id} onClick={() => props.onReadMemory(e)}>
-                    <span className="moment-shot"><MemoryImage photo={m.photo} place={byId(e.place)} title={e.title} /></span>
+                  <button type="button" className="moment" data-plain={!m.photo} id={'memory-' + e.id} onClick={() => props.onReadMemory(e)}>
+                    {m.photo && <span className="moment-shot"><MemoryImage photo={m.photo} title={e.title} /></span>}
                     <span className="moment-caption">
                       <span className="moment-date">{showDate(e.start, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                       <b className="od-truncate">{e.title}</b>

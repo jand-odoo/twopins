@@ -66,6 +66,9 @@ body {
 .map-marker.visited>span{background:var(--pin-red);color:#fff;--od-icon-size:15px}
 .map-marker.visited .od-icon{fill:currentColor}
 #together .inspire{width:100%}
+/* A memory without a photo of ours: the same card, only as tall as its words. */
+.moment[data-plain=true]{grid-template-columns:minmax(0,1fr);padding:12px 16px}
+.moment[data-plain=true] .moment-caption{padding:0}
 /* Upcoming dates: one card that stays put while its photo and words melt into the next (DateDeck in UsView.tsx sets --d and --away).
    The rail runs to the screen edges, so a swipe can start anywhere; its block padding keeps the shadows. */
 .date-rail{margin:-12px calc(var(--space) * -1) 0;padding-block:12px 18px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;scroll-snap-type:x mandatory;scroll-padding-inline:var(--space)}
