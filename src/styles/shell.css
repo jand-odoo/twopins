@@ -266,7 +266,7 @@ html[data-motion=tab]::view-transition-new(dock) { animation: none; }
 @media (prefers-reduced-motion: reduce) { .dock-lens { transition: none; } }
 
 /* Event editor: one "When" field that opens a range calendar (tap first day, then last). */
-#evWhenLabel { font-size: var(--label); line-height: 1.4; font-weight: 610; }
+#evWhenLabel, #photoLabel { font-size: var(--label); line-height: 1.4; font-weight: 610; }
 .when-field {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 10px 12px;
   border-radius: 14px; background: var(--well); color: var(--ink); font: 450 var(--regular)/1.35 var(--type); text-align: left;
@@ -275,6 +275,16 @@ html[data-motion=tab]::view-transition-new(dock) { animation: none; }
 .when-field > .od-icon:first-child { color: var(--jam); }
 .when-field > .od-icon:last-child { color: var(--muted); transition: transform var(--fast) ease; }
 .when-field[aria-expanded=true] > .od-icon:last-child { transform: rotate(180deg); }
+/* Photo field (plans and memories): an empty tile, or the picture with its buttons on it. The buttons' tap areas are 44px. */
+.photo-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 104px; border-radius: 14px;
+  background: var(--well); color: var(--jam); font-size: var(--label); font-weight: 600; --od-icon-size: 20px; }
+.photo-wide { position: relative; height: 150px; border-radius: 14px; overflow: clip; background: var(--well); }
+.photo-wide img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.photo-remove, .photo-change { position: absolute; right: 2px; display: grid; place-items: center; min-width: 44px; height: 44px; color: #231f23; isolation: isolate; }
+.photo-remove { top: 2px; --od-icon-size: 15px; }
+.photo-remove::before { content: ""; position: absolute; inset: 6px; z-index: -1; border-radius: 50%; background: #fffffff2; box-shadow: 0 1px 4px #0003; }
+.photo-change { bottom: 2px; padding: 0 6px; --od-icon-size: 16px; }
+.photo-change span { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--pill); background: #fffffff2; box-shadow: 0 1px 4px #0003; font-size: 13px; font-weight: 600; }
 .range-picker { margin-top: -6px; padding: 12px 8px 6px; border-radius: 18px; box-shadow: inset 0 0 0 1px var(--line); animation: up var(--fast) ease-out; }
 .range-head { display: flex; align-items: center; gap: 4px; padding: 0 6px 8px; }
 .range-head b { font-size: 16px; font-weight: 680; letter-spacing: -.02em; }

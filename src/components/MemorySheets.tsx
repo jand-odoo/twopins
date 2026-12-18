@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState } from 'react';
 import { Sheet } from './Sheet';
 import { Icon } from './Icon';
 import { Photo } from './bits';
@@ -20,11 +20,13 @@ export function MemoryImage({ photo, place, title }: { photo?: string | null; pl
 /** A date that only counts as visited (it marks itself once it's over): no photo, stars or note yet. */
 const nothingYet = (e: CalEvent) => !e.addedVisit && !!e.memory && !e.memory.photo && !e.memory.rating && !e.memory.note;
 
-/** Add, change or remove one photo: a preview (children) beside its buttons. Uploads as soon as it's picked. */
-export function PhotoPicker({ photo, onPhoto, busy, onBusy, onError, children }: {
-  photo: string | null; onPhoto: (id: string | null) => void; busy: boolean; onBusy: (on: boolean) => void; onError: (msg: string) => void; children: ReactNode;
+/** "Photo (optional)": a wide tile to add one, then the picture with × and Change on it. Uploads as soon as it's picked.
+ *  `fallback` is a picture it shows until it has its own (a date's plan picture); that one can't be removed here. */
+export function PhotoPicker({ photo, onPhoto, busy, onBusy, onError, fallback = null }: {
+  photo: string | null; onPhoto: (id: string | null) => void; busy: boolean; onBusy: (on: boolean) => void; onError: (msg: string) => void; fallback?: string | null;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const shown = photo ?? fallback, choose = () => input.current?.click();
   async function pick(file: File | undefined) {
     if (!file) return;
     onBusy(true); onError('');
@@ -33,15 +35,18 @@ export function PhotoPicker({ photo, onPhoto, busy, onBusy, onError, children }:
     finally { onBusy(false); if (input.current) input.current.value = ''; }
   }
   return (
-    <div className="upload-line">
-      <span className="mini">{children}</span>
-      <div className="od-field od-fill">
-        <input hidden type="file" ref={input} accept="image/*" aria-label="Choose a photo" onChange={e => pick(e.target.files?.[0])} />
-        <button type="button" className="choose" disabled={busy} onClick={() => input.current?.click()}>
-          <Icon name="camera" /><span>{busy ? 'Adding photo…' : photo ? 'Change photo' : 'Add a photo'}</span>
-        </button>
-        {photo && !busy && <button type="button" className="us-text" onClick={() => onPhoto(null)}>Remove photo</button>}
-      </div>
+    <div className="od-field" role="group" aria-labelledby="photoLabel">
+      <span id="photoLabel">Photo (optional)</span>
+      <input hidden type="file" ref={input} accept="image/*" aria-label="Choose a photo" onChange={e => pick(e.target.files?.[0])} />
+      {shown ? (
+        <div className="photo-wide">
+          <img alt="" src={photoUrl(shown)} />
+          {photo && !busy && <button type="button" className="photo-remove" aria-label="Remove photo" onClick={() => onPhoto(null)}><Icon name="close" /></button>}
+          <button type="button" className="photo-change" aria-label="Change photo" disabled={busy} onClick={choose}><span><Icon name="camera" />{busy ? 'Adding photo…' : 'Change'}</span></button>
+        </div>
+      ) : (
+        <button type="button" className="photo-add" disabled={busy} onClick={choose}><Icon name="camera" />{busy ? 'Adding photo…' : 'Add a photo'}</button>
+      )}
     </div>
   );
 }
@@ -102,9 +107,7 @@ export function MemoryEditor({ entry, place, places, events, onSave, onDelete, o
             </label>
           </>
         )}
-        <PhotoPicker photo={photo} onPhoto={setPhoto} busy={uploading} onBusy={setUploading} onError={setError}>
-          <MemoryImage photo={photo ?? entry?.photo} place={chosen} title={title} />
-        </PhotoPicker>
+        <PhotoPicker photo={photo} onPhoto={setPhoto} busy={uploading} onBusy={setUploading} onError={setError} fallback={entry?.photo} />
         <fieldset className="group">
           <legend>How was it?</legend>
           <div className="rate-row">

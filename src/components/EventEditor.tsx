@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Sheet } from './Sheet';
 import { Icon } from './Icon';
 import { DateRange, rangeText } from './DateRange';
-import { MemoryImage, PhotoPicker } from './MemorySheets';
+import { PhotoPicker } from './MemorySheets';
 import type { Place } from '../data/places';
 import {
   compactPartner, hkDay, isOuting, ownerName, type CalEvent, type Owner,
@@ -106,9 +106,7 @@ export function EventEditor({ existing, mode, place, day, places, onSave, onDele
           <textarea id="evNote" rows={2} maxLength={600} placeholder="Add a detail for each other" value={note} onChange={e => setNote(e.target.value)} />
         </label>
         {!draft.place && (
-          <PhotoPicker photo={photo} onPhoto={id => { setPhoto(id); changed(); }} busy={uploading} onBusy={setUploading} onError={m => setError(m ? ['saveEvent', m] : null)}>
-            {photo ? <MemoryImage photo={photo} title={title || 'this plan'} /> : <span className="empty-photo"><Icon name="camera" /></span>}
-          </PhotoPicker>
+          <PhotoPicker photo={photo} onPhoto={id => { setPhoto(id); changed(); }} busy={uploading} onBusy={setUploading} onError={m => setError(m ? ['saveEvent', m] : null)} />
         )}
         {error && <p className="error" role="alert">{error[1]}</p>}
         <button type="button" className="action primary" id="saveEvent" disabled={busy || uploading} onClick={save}>
