@@ -66,6 +66,13 @@ body {
 .map-marker.visited>span{background:var(--pin-red);color:#fff;--od-icon-size:15px}
 .map-marker.visited .od-icon{fill:currentColor}
 #together .inspire{width:100%}
+/* Us: "See all", and the page of every memory by month (its back and add buttons look like Settings' back). */
+.all-memories{width:100%;min-height:48px;margin-top:16px;padding:0 16px;background:var(--surface);border-radius:var(--radius);box-shadow:var(--soft);color:var(--jam);font-size:var(--label);font-weight:600;text-align:left;--od-icon-size:17px}
+#memories{min-width:0;padding:0 var(--space) calc(108px + var(--phone-safe-bottom));scrollbar-width:none}
+#memories::-webkit-scrollbar{display:none}
+#memories h2{font-size:18px;font-weight:640;line-height:1.25;letter-spacing:-.035em;margin:20px 0 12px}
+#memories .round{position:relative;isolation:isolate;color:var(--ink);background:none;box-shadow:none;--od-icon-size:18px}
+#memories .round:before{content:"";position:absolute;inset:4px;z-index:-1;border-radius:50%;background:var(--control);box-shadow:var(--lens),var(--photo)}
 /* A memory without a photo of ours: the same card, only as tall as its words. */
 .moment[data-plain=true]{grid-template-columns:minmax(0,1fr);padding:12px 16px}
 .moment[data-plain=true] .moment-caption{padding:0}

@@ -52,15 +52,20 @@ interface Props {
   onVisit: (e: CalEvent) => void;
   onAddMemory: () => void;
   onReadMemory: (e: CalEvent) => void;
+  onAllMemories: () => void;
+  startAt: number;              // scroll position to come back to
   onVisitsMap: () => void;
 }
 
+const LATEST = 5; // memories on Us; the rest are behind "See all"
 type Mode = 'Both' | 'You' | 'Partner';
 
 // "Us": our next date, favourites, memories, the places we've been, little milestones and notes.
 export function UsView(props: Props) {
   const { places, events, anniversary } = props;
   const [mode, setMode] = useState<Mode>('Both');
+  const page = useRef<HTMLElement>(null), { startAt } = props;
+  useLayoutEffect(() => { if (startAt) page.current!.scrollTop = startAt; }, [startAt]);
   const byId = (id: string | null) => places.find(p => p.id === id);
   const plans = upcomingDates(events);
   const album = memories(events);
@@ -69,7 +74,7 @@ export function UsView(props: Props) {
   const recentNotes = [...props.notes].filter(n => byId(n.placeId)).sort((a, b) => (b.at ?? '').localeCompare(a.at ?? '')).slice(0, 4);
 
   return (
-    <section className="od-scroll" id="together" aria-label="Us">
+    <section className="od-scroll" id="together" ref={page} aria-label="Us">
       <header className="us-head od-row">
         <div className="od-fill">
           <h1>Us</h1>
@@ -128,24 +133,14 @@ export function UsView(props: Props) {
           <button type="button" className="us-text" id="addMemory" onClick={props.onAddMemory}><Icon name="plus" />Add memory</button>
         </div>
         {album.length ? (
-          <ol className="timeline">
-            {album.map(e => {
-              const m = e.memory!;
-              return (
-                <li key={e.id}>
-                  <button type="button" className="moment" data-plain={!m.photo} id={'memory-' + e.id} onClick={() => props.onReadMemory(e)}>
-                    {m.photo && <span className="moment-shot"><MemoryImage photo={m.photo} title={e.title} /></span>}
-                    <span className="moment-caption">
-                      <span className="moment-date">{showDate(e.start, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-                      <b className="od-truncate">{e.title}</b>
-                      {m.rating > 0 && <Stars n={m.rating} />}
-                      {m.note && <span className="moment-note od-clamp-2">{m.note}</span>}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
+          <>
+            <Timeline list={album.slice(0, LATEST)} onRead={props.onReadMemory} />
+            {album.length > LATEST && (
+              <button type="button" className="all-memories od-row" id="allMemories" onClick={props.onAllMemories}>
+                <span className="od-fill">See all {album.length} memories</span><Icon name="right" />
+              </button>
+            )}
+          </>
         ) : (
           <div className="no-memories">
             <b>Our first memory</b>
@@ -181,6 +176,51 @@ export function UsView(props: Props) {
           </button>
         )) : <p className="hint">Notes you leave on places show up here.</p>}
       </section>
+    </section>
+  );
+}
+
+/** Memories down a line, newest first. */
+function Timeline({ list, onRead }: { list: CalEvent[]; onRead: (e: CalEvent) => void }) {
+  return (
+    <ol className="timeline">
+      {list.map(e => {
+        const m = e.memory!;
+        return (
+          <li key={e.id}>
+            <button type="button" className="moment" data-plain={!m.photo} id={'memory-' + e.id} onClick={() => onRead(e)}>
+              {m.photo && <span className="moment-shot"><MemoryImage photo={m.photo} title={e.title} /></span>}
+              <span className="moment-caption">
+                <span className="moment-date">{showDate(e.start, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                <b className="od-truncate">{e.title}</b>
+                {m.rating > 0 && <Stars n={m.rating} />}
+                {m.note && <span className="moment-note od-clamp-2">{m.note}</span>}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Every memory, by month: "See all" on Us. */
+export function MemoriesView({ album, onBack, onAdd, onRead }: { album: CalEvent[]; onBack: () => void; onAdd: () => void; onRead: (e: CalEvent) => void }) {
+  const months = [...new Set(album.map(e => e.start.slice(0, 7)))];
+  return (
+    <section className="od-scroll" id="memories" aria-labelledby="memoriesHeading">
+      <header className="profile-top">
+        <button className="round" type="button" aria-label="Back to Us" onClick={onBack}><Icon name="left" /></button>
+        <h1 id="memoriesHeading">Our memories</h1>
+        <button className="round" type="button" aria-label="Add memory" onClick={onAdd}><Icon name="plus" /></button>
+      </header>
+      {months.map(month => (
+        <section key={month} aria-labelledby={'month-' + month}>
+          <h2 id={'month-' + month}>{showDate(month + '-01', { month: 'long', year: 'numeric' })}</h2>
+          <Timeline list={album.filter(e => e.start.startsWith(month))} onRead={onRead} />
+        </section>
+      ))}
+      {!album.length && <p className="hint">Dates you’ve been on show up here.</p>}
     </section>
   );
 }

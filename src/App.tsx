@@ -9,7 +9,7 @@ import { PullToRefresh } from './components/PullToRefresh';
 import { CalendarView } from './components/CalendarView';
 import { EventEditor } from './components/EventEditor';
 import { MemoryEditor, ReadMemory } from './components/MemorySheets';
-import { UsView } from './components/UsView';
+import { MemoriesView, UsView } from './components/UsView';
 import { AnniversaryEditor, PrivacySheet, ProfileEditor, SettingsView, type Appearance } from './components/SettingsView';
 import { initialFilters, people, selectPlaces, type Filters, type Note, type Person, type Place } from './data/places';
 import { dayText, hkDay, memories, type CalEvent, type Memory, type Owner } from './data/days';
@@ -68,7 +68,8 @@ export default function App() {
   const [viewing, setViewing] = useState<{ place: Place; closing?: boolean } | null>(null);
   const [activeDate, setActiveDate] = useState<string | null>(null);
   const [calDay, setCalDay] = useState(hkDay);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [usPage, setUsPage] = useState<'settings' | 'memories' | null>(null); // a page opened from Us
+  const usScroll = useRef(0);  // where Us was when its memories page opened
   const [visitsMap, setVisitsMap] = useState(false);
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [appearance, setAppearance] = useState(initialAppearance);
@@ -204,16 +205,17 @@ export default function App() {
   const closeSheet = useCallback(() => animate(() => setSheet(null), 'sheet'), []);
   function openTab(next: Tab) {
     // Tapping the tab you're on scrolls it back to the top (or today), without a transition.
-    if (next === tab && !selectedId && !settingsOpen && !(next === 'map' && visitsMap)) {
+    if (next === tab && !selectedId && !usPage && !(next === 'map' && visitsMap)) {
       if (next === 'calendar') setCalDay(hkDay());
       else scroller()?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
+    usScroll.current = 0;
     animate(() => {
       setSelectedId(null); setActiveDate(null); setToast(null);
       if (next !== 'map') setVisitsMap(false);
-      if (next === 'us' && settingsOpen) { setSettingsOpen(false); return; }
-      setSettingsOpen(false);
+      setUsPage(null);
+      if (next === 'us' && usPage) return;
       if (next === tab && next === 'map' && visitsMap) setVisitsMap(false);
       setTab(next);
     }, 'tab');
@@ -228,15 +230,19 @@ export default function App() {
   function closePlace() {
     animate(() => { setSelectedId(null); setActiveDate(null); }, 'close-place');
   }
-  const openSettings = (open: boolean) => animate(() => setSettingsOpen(open), open ? 'push' : 'pop');
+  const openUsPage = (page: 'settings' | 'memories') => {
+    usScroll.current = scroller()?.scrollTop ?? 0;
+    animate(() => setUsPage(page), 'push');
+  };
+  const closeUsPage = () => animate(() => setUsPage(null), 'pop');
   // Every open layer gets a history entry, so the phone's back (and our edge swipe) closes the top one.
-  const depth = (viewing && !viewing.closing ? 1 : 0) + (sheet ? 1 : 0) + (selectedId ? 1 : 0) + (visitsMap ? 1 : 0) + (settingsOpen ? 1 : 0);
+  const depth = (viewing && !viewing.closing ? 1 : 0) + (sheet ? 1 : 0) + (selectedId ? 1 : 0) + (visitsMap ? 1 : 0) + (usPage ? 1 : 0);
   useBackStack(depth, () => {
     if (viewing) setViewing({ ...viewing, closing: true });
     else if (sheet) closeSheet();
     else if (selectedId) closePlace();
     else if (visitsMap) animate(() => { setVisitsMap(false); setTab('us'); }, 'tab');
-    else if (settingsOpen) openSettings(false);
+    else if (usPage) closeUsPage();
   });
   // A moment after the app is ready, build the map quietly so the first place opens instantly.
   useEffect(() => {
@@ -245,11 +251,11 @@ export default function App() {
     return () => clearTimeout(t);
   }, [status, warm]);
   useEffect(() => {
-    if (sheet || viewing || !(selectedId || settingsOpen)) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (selectedId) closePlace(); else openSettings(false); } };
+    if (sheet || viewing || !(selectedId || usPage)) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (selectedId) closePlace(); else closeUsPage(); } };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [sheet, viewing, selectedId, settingsOpen]);
+  }, [sheet, viewing, selectedId, usPage]);
 
   const setArchived = (id: string, on: boolean) => attempt(
     () => setPlaces(list => list.map(x => (x.id === id ? { ...x, archived: on } : x))),
@@ -357,9 +363,10 @@ export default function App() {
               api.orderEvents(ids).catch(() => { announce('Couldn’t save the new order. Try again.'); refresh(); });
             }} />
         )}
-        {tab === 'us' && !settingsOpen && (
+        {tab === 'us' && !usPage && (
           <UsView places={places} events={events} notes={notes} anniversary={anniversary} theme={theme}
-            onSettings={() => openSettings(true)}
+            startAt={usScroll.current} onAllMemories={() => openUsPage('memories')}
+            onSettings={() => openUsPage('settings')}
             onMood={() => setSheet({ kind: 'mood' })}
             onPlanDate={() => planDate()}
             onOpenPlace={(p, dateId) => openPlace(p, dateId ?? null)}
@@ -370,9 +377,14 @@ export default function App() {
             onReadMemory={e => setSheet({ kind: 'read', entry: e })}
             onVisitsMap={() => animate(() => { setVisitsMap(true); setTab('map'); }, 'tab')} />
         )}
-        {tab === 'us' && settingsOpen && (
+        {tab === 'us' && usPage === 'memories' && (
+          <MemoriesView album={album} onBack={closeUsPage}
+            onAdd={() => setSheet({ kind: 'memory', entry: null, place: null })}
+            onRead={e => setSheet({ kind: 'read', entry: e })} />
+        )}
+        {tab === 'us' && usPage === 'settings' && (
           <SettingsView anniversary={anniversary} appearance={appearance} onAppearance={setAppearance}
-            onBack={() => openSettings(false)}
+            onBack={closeUsPage}
             onEditProfile={who => setSheet({ kind: 'profile', who })}
             onAnniversary={() => setSheet({ kind: 'anniversary' })}
             onPrivacy={() => setSheet({ kind: 'privacy' })} onHint={announce} />
