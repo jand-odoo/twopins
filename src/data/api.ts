@@ -12,7 +12,7 @@ interface Row {
 }
 interface EventRow {
   id: string; owner: string; title: string; start_day: string; end_day: string; position?: number;
-  place_id: string | null; note: string | null; date_plan: number; added_visit: number; visited: number;
+  place_id: string | null; note: string | null; date_plan: number; added_visit: number; visited: number; skipped?: number;
   memory_note: string | null; memory_rating: number | null; memory_photo: string | null;
 }
 interface Bootstrap {
@@ -118,7 +118,7 @@ function unpack(b: Bootstrap): Loaded {
   const notes = b.comments.map((c): Note => ({ id: c.id, placeId: c.place_id, who: who(c.user_key), text: c.body, at: c.created_at }));
   const events = b.events.map((e): CalEvent => ({
     id: e.id, owner: ownerOf(e.owner), title: e.title, start: e.start_day, end: e.end_day, pos: e.position ?? 0,
-    place: e.place_id, note: e.note ?? '', datePlan: !!e.date_plan, addedVisit: !!e.added_visit,
+    place: e.place_id, note: e.note ?? '', datePlan: !!e.date_plan, addedVisit: !!e.added_visit, skipped: !!e.skipped,
     memory: e.visited ? { note: e.memory_note ?? '', rating: e.memory_rating ?? 0, photo: e.memory_photo } : null,
   }));
   return { places, notes, events, anniversary: b.settings.anniversary ?? '' };

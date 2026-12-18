@@ -38,3 +38,27 @@ export async function syncPlaceStatus(db: D1Database, placeId: string | null) {
   else
     await db.prepare(`UPDATE places SET status = CASE status WHEN 'planned' THEN 'shortlisted' ELSE status END, planned_date = NULL, updated_at = ${NOW} WHERE id = ?`).bind(placeId).run();
 }
+
+/** A memory means we went: the place is done (unless another date there is still coming up) and keeps the latest rating. */
+export async function markDone(db: D1Database, placeId: string | null, rating: number | null) {
+  if (!placeId) return;
+  const upcoming = await db.prepare("SELECT 1 FROM events WHERE place_id = ? AND owner = 'both' AND visited = 0 AND end_day >= ?").bind(placeId, hkToday()).first();
+  await db.prepare(`UPDATE places SET status = CASE WHEN ? THEN status ELSE 'done' END, rating = COALESCE(?, rating), updated_at = ${NOW} WHERE id = ?`)
+    .bind(upcoming ? 1 : 0, rating, placeId).run();
+}
+
+/** Dates together that are over count as visited by themselves, unless we said we didn't go. Runs whenever the app loads. */
+export async function settlePastDates(db: D1Database) {
+  const { results } = await db.prepare(`UPDATE events SET visited = 1, updated_at = ${NOW}
+    WHERE owner = 'both' AND (date_plan = 1 OR place_id IS NOT NULL) AND visited = 0 AND skipped = 0 AND end_day < ? RETURNING place_id`)
+    .bind(hkToday()).all<{ place_id: string | null }>();
+  for (const placeId of new Set(results.map(r => r.place_id))) await markDone(db, placeId, null);
+}
+
+/** We didn't go after all: the date stays in the calendar, its memory goes, and the place is no longer done (unless we've been there another time). */
+export async function skipDate(db: D1Database, id: string, placeId: string | null) {
+  await db.prepare(`UPDATE events SET visited = 0, skipped = 1, memory_note = NULL, memory_rating = NULL, memory_photo = NULL, updated_at = ${NOW} WHERE id = ?`).bind(id).run();
+  await db.prepare(`UPDATE places SET status = 'shortlisted', updated_at = ${NOW} WHERE id = ? AND status = 'done'
+    AND NOT EXISTS (SELECT 1 FROM events WHERE place_id = places.id AND visited = 1)`).bind(placeId).run();
+  await syncPlaceStatus(db, placeId);
+}

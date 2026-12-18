@@ -8,6 +8,7 @@ export interface CalEvent {
   id: string; owner: Owner; title: string; start: string; end: string;
   pos: number;                       // hand-set order within its start day
   place: string | null; note: string; datePlan: boolean; addedVisit: boolean;
+  skipped: boolean;                  // we said we didn't go, so it never marks itself as visited
   memory: Memory | null;
 }
 
@@ -50,10 +51,10 @@ export const eventWhen = (e: CalEvent) => (multiDay(e) ? shortDate(e.start) + ' 
 
 /** The next (or most recent) planned date for a place, not yet visited. */
 export function nextLinked(events: CalEvent[], placeId: string) {
-  const list = events.filter(e => !e.memory && e.place === placeId).sort(orderEvents);
+  const list = events.filter(e => !e.memory && !e.skipped && e.place === placeId).sort(orderEvents);
   return list.find(e => e.end >= hkDay()) ?? list.at(-1);
 }
-export const upcomingDates = (events: CalEvent[]) => events.filter(e => isOuting(e) && !e.memory && e.end >= hkDay()).sort(orderEvents);
+export const upcomingDates = (events: CalEvent[]) => events.filter(e => isOuting(e) && !e.memory && !e.skipped && e.end >= hkDay()).sort(orderEvents);
 export const memories = (events: CalEvent[]) => events.filter(e => e.memory).sort((a, b) => orderEvents(b, a));
 
 /** Calendar span between two days as years, months and days, e.g. "1 year 3 months 5 days". */

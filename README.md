@@ -21,6 +21,7 @@ Design source: `design/prototype.html` (Open Design export) and brief: `design/b
 - **Feels native**: swipe from the left edge (or the phone's back) closes the top screen; drag/flick the place panel, the day panel and sheets; swipe months; pull to refresh; screen transitions
 
 Planning a date for a place marks it *planned*; adding a memory marks it *done* and keeps the rating.
+A date that's over marks itself as visited the next time the app loads (`settlePastDates`). "We didn't go" on its memory undoes that for good (`events.skipped`); mark it as visited again from the Calendar.
 
 ## Live
 - https://twopins.jonathanandika.com (also `twopins.pages.dev`, `*.twopins.pages.dev`), all behind Access

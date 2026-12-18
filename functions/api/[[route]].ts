@@ -5,7 +5,7 @@
 import { callerEmail, museAllowed, type Env } from '../_lib/auth';
 import { exists, fail, hkToday, isPastDay, newId, NOW, readJson, reply } from '../_lib/common';
 import { cleanPlace, describePlaces, insertPlace, PEOPLE, savedByList, slugify, STATUSES, updatePlace } from '../_lib/places';
-import { cleanEvent, syncPlaceStatus } from '../_lib/events';
+import { cleanEvent, markDone, settlePastDates, skipDate, syncPlaceStatus } from '../_lib/events';
 import { deliver, validEndpoint, validKey, type Ping } from '../_lib/push';
 import { fetchImage, photoIdOf, photoPath, readPhoto, removePhoto, savePhoto, sweepPhotos } from '../_lib/photos';
 
@@ -200,7 +200,10 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
   const method = request.method;
 
   // GET /api/bootstrap -> everything the app shows, plus who "me" is.
-  if (method === 'GET' && path === 'bootstrap') return reply({ me: me.key, today: hkToday(), ...(await everything(db)) });
+  if (method === 'GET' && path === 'bootstrap') {
+    await settlePastDates(db).catch(e => console.warn('settle past dates', e)); // never keeps the app from opening
+    return reply({ me: me.key, today: hkToday(), ...(await everything(db)) });
+  }
 
   // Notifications for this phone: GET /api/push (our public key), POST /api/push {endpoint, keys} to turn
   // them on (we send a "they're on" message right away), DELETE /api/push {endpoint} to turn them off.
@@ -356,8 +359,8 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
   const ev = path.match(/^events\/([\w-]+)(\/memory)?$/);
   if (ev) {
     const [, id, isMemory] = ev;
-    const old = await db.prepare('SELECT place_id, start_day, added_visit FROM events WHERE id = ?').bind(id)
-      .first<{ place_id: string | null; start_day: string; added_visit: number }>();
+    const old = await db.prepare('SELECT place_id, start_day, end_day, added_visit FROM events WHERE id = ?').bind(id)
+      .first<{ place_id: string | null; start_day: string; end_day: string; added_visit: number }>();
     if (!old) return fail(404, 'No such event');
     if (!isMemory && method === 'PATCH') {
       const body = await readJson(request);
@@ -366,8 +369,10 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
       if ('error' in e) return fail(400, e.error);
       // Moving to another day puts it at the end of that day's list.
       const moved = e.start_day !== old.start_day;
+      // New days are a new plan, so a "We didn't go" no longer applies.
+      const replanned = moved || e.end_day !== old.end_day;
       await db.prepare(`UPDATE events SET owner = ?, title = ?, start_day = ?, end_day = ?, start_time = NULL, end_time = NULL, place_id = ?, note = ?, date_plan = ?,
-                        position = ${moved ? lastOnDay : 'position'}, updated_at = ${NOW} WHERE id = ?`)
+                        position = ${moved ? lastOnDay : 'position'}, ${replanned ? 'skipped = 0, ' : ''}updated_at = ${NOW} WHERE id = ?`)
         .bind(...[e.owner, e.title, e.start_day, e.end_day, e.place_id, e.note, e.date_plan, ...(moved ? [e.start_day] : []), id]).run();
       await syncPlaceStatus(db, old.place_id);
       if (e.place_id !== old.place_id) await syncPlaceStatus(db, e.place_id);
@@ -384,7 +389,7 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
       if (!body) return fail(400, 'Send a JSON object');
       const memory = await cleanMemory(db, body);
       if ('error' in memory) return fail(400, memory.error);
-      await db.prepare(`UPDATE events SET visited = 1, memory_note = ?, memory_rating = ?, memory_photo = ?, updated_at = ${NOW} WHERE id = ?`)
+      await db.prepare(`UPDATE events SET visited = 1, skipped = 0, memory_note = ?, memory_rating = ?, memory_photo = ?, updated_at = ${NOW} WHERE id = ?`)
         .bind(memory.note, memory.rating, memory.photo, id).run();
       await markDone(db, old.place_id, memory.rating);
       return reply({ ok: true });
@@ -392,7 +397,7 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
     if (isMemory && method === 'DELETE') {
       // A visit added straight from "Add memory" only exists for its memory, so it goes too.
       if (old.added_visit) await db.prepare('DELETE FROM events WHERE id = ?').bind(id).run();
-      else await db.prepare(`UPDATE events SET visited = 0, memory_note = NULL, memory_rating = NULL, memory_photo = NULL, updated_at = ${NOW} WHERE id = ?`).bind(id).run();
+      else await skipDate(db, id, old.place_id);
       return reply({ ok: true });
     }
     return fail(405, 'Method not allowed');
@@ -479,12 +484,4 @@ async function cleanMemory(db: D1Database, b: Record<string, unknown>): Promise<
   const photo = typeof b.photo === 'string' && b.photo ? b.photo : null;
   if (photo && !(await exists(db, 'photos', photo))) return { error: 'No such photo' };
   return { note: note || null, rating: rating as number | null, photo };
-}
-
-/** A memory means we went: the place is done (unless another date there is still coming up) and keeps the latest rating. */
-async function markDone(db: D1Database, placeId: string | null, rating: number | null) {
-  if (!placeId) return;
-  const upcoming = await db.prepare("SELECT 1 FROM events WHERE place_id = ? AND owner = 'both' AND visited = 0 AND end_day >= ?").bind(placeId, hkToday()).first();
-  await db.prepare(`UPDATE places SET status = CASE WHEN ? THEN status ELSE 'done' END, rating = COALESCE(?, rating), updated_at = ${NOW} WHERE id = ?`)
-    .bind(upcoming ? 1 : 0, rating, placeId).run();
 }

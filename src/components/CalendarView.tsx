@@ -140,7 +140,7 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
   // --- agenda
   const rows = dayEvents(events, day);
   // An empty day points to the next thing you're doing together (not someone's busy time), or shows nothing.
-  const next = rows.length ? null : events.filter(e => e.owner === 'both' && !e.memory && e.start > day).sort(orderEvents)[0];
+  const next = rows.length ? null : events.filter(e => e.owner === 'both' && !e.memory && !e.skipped && e.start > day).sort(orderEvents)[0];
   const busy = new Set(rows.map(e => e.owner));
   const status = !rows.length ? 'Both free'
     : busy.size === 1 && busy.has('partner') ? compactPartner() + ' busy' : busy.size === 1 && busy.has('me') ? 'You’re busy'
@@ -385,7 +385,7 @@ export function CalendarView({ events, places, day, onDay, onAdd, onEdit, onOpen
           {rows.map(e => {
             const place = byId(e.place);
             const title = place && place.name !== e.title ? e.title + ' · ' + place.name : e.title;
-            const when = eventWhen(e), warn = e.memory ? ' · Visited' : '';
+            const when = eventWhen(e), warn = e.memory ? ' · Visited' : e.skipped ? ' · Didn’t go' : '';
             return (
               <article key={e.id} className="schedule-row" data-person={e.owner} data-id={e.id} data-movable={movable > 1 && !multiDay(e)}>
                 <button className="event-link" type="button" onClick={() => openEntry(e)}

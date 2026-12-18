@@ -43,7 +43,7 @@ export function EventEditor({ existing, mode, place, day, places, onSave, onDele
   const draft: CalEvent = {
     id: existing?.id || '', owner: who, datePlan: who === 'both', title: title.trim(), start, end,
     pos: existing?.pos ?? 0, place: who === 'both' ? placeId || null : null, note: note.trim(),
-    addedVisit: existing?.addedVisit ?? false, memory: null,
+    addedVisit: existing?.addedVisit ?? false, skipped: existing?.skipped ?? false, memory: null,
   };
   const fingerprint = JSON.stringify(draft);
   const [initial] = useState(fingerprint);

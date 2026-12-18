@@ -294,6 +294,13 @@ export default function App() {
     announce('Memory deleted');
   }
 
+  async function skipDate(e: CalEvent) {
+    await api.removeMemory(e.id);
+    await refresh();
+    closeSheet();
+    announce('Got it, you didn’t go');
+  }
+
   // Visits map: places we've been to, from Us · Our Hong Kong.
   const album = useMemo(() => memories(events), [events]);
   const visitedPlaces = useMemo(() => [...new Set(album.map(e => places.find(p => p.id === e.place)).filter((p): p is Place => !!p && p.lat != null))], [album, places]);
@@ -456,7 +463,7 @@ export default function App() {
       )}
       {sheet?.kind === 'read' && (
         <ReadMemory entry={sheet.entry} place={byId(sheet.entry.place)}
-          onEdit={() => setSheet({ kind: 'memory', entry: sheet.entry, place: null })}
+          onEdit={() => setSheet({ kind: 'memory', entry: sheet.entry, place: null })} onSkip={() => skipDate(sheet.entry)}
           onViewPlace={selected ? undefined : () => { const p = byId(sheet.entry.place); if (p) { setVisitsMap(false); openPlace(p); } }}
           onClose={closeSheet} />
       )}
