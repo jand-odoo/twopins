@@ -143,7 +143,6 @@ export function PlacePhotosSheet({ place, onSave, onView, onClose }: { place: Pl
         <div className="recap"><strong>{place.name}</strong><span>{place.area}</span></div>
         <PhotoGrid photos={photos} onPhotos={setPhotos} busy={uploading} onBusy={setUploading} onError={setError}
           cover={own ? undefined : place.image?.src} title={place.name} onView={onView} />
-        <p className="hint">Photos from your memories here show up on the place by themselves.</p>
         {error && <p className="error" role="alert">{error}</p>}
         <button type="button" className="action primary" id="savePlacePhotos" disabled={busy || uploading} onClick={save}>Save photos</button>
       </div>
