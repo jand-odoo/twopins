@@ -4,6 +4,7 @@ import { Icon } from './Icon';
 import { Sheet } from './Sheet';
 import { MAX_PHOTOS, photoUrl, shrinkPhoto, smallPhoto } from '../data/days';
 import { api } from '../data/api';
+import { useArrange } from '../data/arrange';
 import { viewPhotos, type Viewing } from '../data/viewing';
 import type { Place } from '../data/places';
 
@@ -15,15 +16,17 @@ function showTile(rail: HTMLElement | null, i: number) {
 
 const upload = async (file: File) => (await api.uploadPhoto(await shrinkPhoto(file))).id;
 
-/** "Photos (optional)": every photo in a grid, the first one is the cover. Pick several at once; tap one to make it the cover,
- *  tap the cover to see them full screen. `fallback`: photos it shows until it has its own (a memory's plan). `cover`: a picture that
+/** "Photos (optional)": every photo in a grid, the first one is the cover. Pick several at once, tap one to see it
+ *  full screen, hold one to rearrange them. `fallback`: photos it shows until it has its own (a memory's plan). `cover`: a picture that
  *  always stays first (a place's, from Muse). Neither can be changed here. */
 export function PhotoGrid({ photos, onPhotos, busy, onBusy, onError, title, onView, fallback = [], cover }: {
   photos: string[]; onPhotos: (ids: string[]) => void; busy: boolean; onBusy: (on: boolean) => void; onError: (msg: string) => void;
   title: string; onView: (v: Viewing) => void; fallback?: string[]; cover?: string;
 }) {
-  const input = useRef<HTMLInputElement>(null), grid = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null), grid = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState<(string | null)[]>([]); // the ones being uploaded, in order: their id once they're in
+  const move = (from: number, to: number) => { const ids = [...photos]; ids.splice(to, 0, ...ids.splice(from, 1)); onPhotos(ids); };
+  const { arranging, stop } = useArrange(field, !busy && photos.length > 1, move);
   const choose = () => input.current?.click(), empty = !photos.length && !adding.length && !fallback.length && !cover;
   const shown = [...(cover ? [cover] : []), ...(photos.length ? photos : fallback).map(photoUrl)];
   const open = (start: number) => onView(viewPhotos(shown, start, title, '', i => grid.current?.querySelectorAll('img')[i]));
@@ -49,20 +52,25 @@ export function PhotoGrid({ photos, onPhotos, busy, onBusy, onError, title, onVi
   }
 
   return (
-    <div className="od-field" role="group" aria-labelledby="photoLabel">
-      <div className="photo-head"><span id="photoLabel">Photos (optional)</span>{photos.length > 0 && <span className="hint">{photos.length} of {MAX_PHOTOS}</span>}</div>
+    <div className="od-field" role="group" aria-labelledby="photoLabel" ref={field}>
+      <div className="photo-head"><span id="photoLabel">Photos (optional)</span>
+        {arranging ? <button type="button" className="photo-done" onClick={stop}>Done</button> : photos.length > 0 && <span className="hint">{photos.length} of {MAX_PHOTOS}</span>}</div>
       <input hidden type="file" multiple ref={input} accept="image/*" aria-label="Choose photos" onChange={e => pick([...(e.target.files ?? [])])} />
       {empty ? <button type="button" className="photo-add" onClick={choose}><Icon name="camera" />Add photos</button> : (
-        <div className="photo-grid" ref={grid}>
+        <div className="photo-grid" ref={grid} data-arranging={arranging || undefined}>
           {cover && <div className="photo-tile"><button type="button" className="photo-pick" aria-label="See the cover full screen" onClick={() => open(0)}><img alt="" src={smallPhoto(cover)} /></button><span className="photo-tag">Cover</span></div>}
           {photos.map((id, i) => (
-            <div key={id} className="photo-tile">
-              <button type="button" className="photo-pick" aria-label={i && !cover ? `Make photo ${i + 1} the cover` : `See photo ${i + 1} full screen`} disabled={busy}
-                onClick={() => { if (cover) open(i + 1); else if (i) onPhotos([id, ...photos.filter(x => x !== id)]); else open(0); }}><img alt="" src={smallPhoto(photoUrl(id))} /></button>
-              {i === 0 && !cover && <span className="photo-tag">Cover</span>}
+            <div key={id} className="photo-tile" data-tile>
+              <button type="button" className="photo-pick" aria-label={`See photo ${i + 1} of ${photos.length} full screen`} aria-keyshortcuts="ArrowLeft ArrowRight" disabled={busy}
+                onClick={() => { if (arranging) stop(); else open(cover ? i + 1 : i); }}
+                onKeyDown={e => {
+                  const to = i + (e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0), me = e.currentTarget;
+                  if (to !== i && to >= 0 && to < photos.length) { e.preventDefault(); move(i, to); requestAnimationFrame(() => me.focus()); }
+                }}><img alt="" src={smallPhoto(photoUrl(id))} /></button>
               {!busy && <button type="button" className="photo-remove" aria-label={`Remove photo ${i + 1}`} onClick={() => onPhotos(photos.filter(x => x !== id))}><Icon name="close" /></button>}
             </div>
           ))}
+          {photos.length > 0 && !cover && <span className="photo-tag photo-first">Cover</span>}
           {!photos.length && !adding.length && fallback.map((id, i) => (
             <div key={id} className="photo-tile"><button type="button" className="photo-pick" aria-label={`See plan photo ${i + 1} full screen`} onClick={() => open(i)}><img alt="" src={smallPhoto(photoUrl(id))} /></button>{i === 0 && <span className="photo-tag">From the plan</span>}</div>
           ))}
@@ -70,7 +78,7 @@ export function PhotoGrid({ photos, onPhotos, busy, onBusy, onError, title, onVi
           {!busy && photos.length < MAX_PHOTOS && <button type="button" className="photo-add" aria-label="Add photos" onClick={choose}><Icon name="plus" /></button>}
         </div>
       )}
-      <span className="hint" role="status">{busy ? 'Adding photos…' : photos.length > 1 && !cover ? 'Tap a photo to make it the cover. Tap the cover to see it big.' : ''}</span>
+      <span className="hint" role="status">{busy ? 'Adding photos…' : photos.length > 1 ? 'Hold a photo, then drag to reorder.' + (cover ? '' : ' The first is the cover.') : ''}</span>
     </div>
   );
 }
