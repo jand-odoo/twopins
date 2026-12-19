@@ -3,7 +3,7 @@
 import type { Env } from './auth';
 import { dayName, fail, hkToday, isDay, readJson, reply } from './common';
 import { cleanEvent, insertEvent, settlePastDates, syncPlaceStatus, updateEvent, type EventRow } from './events';
-import { receiveImage } from './photos';
+import { photoList, receiveImage } from './photos';
 import { PEOPLE } from './places';
 import type { Ping } from './push';
 
@@ -53,7 +53,7 @@ export async function musePlans(request: Request, env: Env, path: string, outbox
     const body = await readJson(request);
     if (!body) return fail(400, 'Send a JSON object');
     const owner = body.owner ?? 'both';
-    const e = await cleanEvent(db, { ...body, owner, end_day: body.end_day ?? body.start_day, photo: null }, PEOPLE);
+    const e = await cleanEvent(db, { ...body, owner, end_day: body.end_day ?? body.start_day, photos: [] }, PEOPLE);
     const wrong = problem(body, owner) ?? ('error' in e ? e.error : null);
     if (wrong || 'error' in e) return fail(400, wrong!);
     const same = await db.prepare('SELECT id FROM events WHERE owner = ? AND title = ? AND start_day = ? AND end_day = ?').bind(e.owner, e.title, e.start_day, e.end_day).first<{ id: string }>();
@@ -70,11 +70,12 @@ export async function musePlans(request: Request, env: Env, path: string, outbox
   if (!m[2] && method === 'GET') return reply({ plan: shape(old) });
   if (old.visited) return fail(409, 'You already went on this one: memories can only be changed in the app');
 
-  // PUT /plans/:id/image -> its picture (bytes or {"url"}); DELETE takes it off. Only for plans without a place.
+  // PUT /plans/:id/image -> its picture (bytes or {"url"}); DELETE takes it off (our next photo, if there is one, takes its place). Only for plans without a place.
   if (m[2]) {
     if (method === 'DELETE') {
-      await db.prepare('UPDATE events SET photo = NULL WHERE id = ?').bind(old.id).run(); // the file goes with the next photo sweep
-      return reply({ plan: shape({ ...old, photo: null }) });
+      const [, next = null, ...rest] = photoList(old.photo, old.photo_more); // the file goes with the next photo sweep
+      await db.prepare('UPDATE events SET photo = ?, photo_more = ? WHERE id = ?').bind(next, rest.length ? JSON.stringify(rest) : null, old.id).run();
+      return reply({ plan: shape({ ...old, photo: next }) });
     }
     if (method !== 'PUT' && method !== 'POST') return fail(405, 'Use PUT with image bytes or {"url": …}, or DELETE');
     if (old.place_id) return fail(409, 'This plan shows its place’s picture: use PUT /api/muse/places/:id/image');
@@ -89,7 +90,7 @@ export async function musePlans(request: Request, env: Env, path: string, outbox
     const body = await readJson(request);
     if (!body) return fail(400, 'Send a JSON object');
     if (!FIELDS.some(k => k in body)) return fail(400, 'No known fields to update. Fields: ' + FIELDS.join(', '));
-    const next: Record<string, unknown> = { ...Object.fromEntries(FIELDS.map(k => [k, old[k as keyof Row]])), ...body, photo: old.photo };
+    const next: Record<string, unknown> = { ...Object.fromEntries(FIELDS.map(k => [k, old[k as keyof Row]])), ...body, photos: photoList(old.photo, old.photo_more), photos_were: undefined };
     if ('start_day' in body && !('end_day' in body) && isDay(body.start_day))
       next.end_day = new Date(Date.parse(body.start_day) + Date.parse(old.end_day) - Date.parse(old.start_day)).toISOString().slice(0, 10);
     const e = await cleanEvent(db, next, PEOPLE);

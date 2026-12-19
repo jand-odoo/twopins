@@ -5,7 +5,9 @@ import { Icon } from './Icon';
 import { Initials, Photo, PlaceRow, savedText } from './bits';
 import { mapStyle } from '../map/style';
 import { activeFilters, money, people, statusNames, statusOf, type Filters, type Note, type Place, type Status } from '../data/places';
-import { dayText, hkDay, memories, nextLinked, shortDate, type CalEvent } from '../data/days';
+import { dayText, hkDay, memories, nextLinked, placePhotos, shortDate, type CalEvent } from '../data/days';
+import { viewPhotos, type Viewing } from '../data/viewing';
+import { PlacePhotos } from './Photos';
 import { distanceText, metresBetween, nearHome, type Here } from '../data/location';
 
 /** Map of places we've been to (opened from Us · Our Hong Kong). */
@@ -27,7 +29,8 @@ interface Props {
   filters: Filters;
   onSetFilters: (f: Filters) => void;
   onClearFilters: () => void;
-  onViewPhoto: (p: Place) => void;
+  onViewPhotos: (v: Viewing) => void;
+  onAddPhotos: (p: Place) => void;
   onLike: (p: Place) => void;
   onStatus: (p: Place, status: Status) => void;
   onNote: (p: Place, text: string) => void;
@@ -397,6 +400,8 @@ export function MapView(props: Props) {
   const unmapped = selected && selected.lat == null;
   const both = selected && selected.liked && selected.partnerLiked;
   const f = props.filters, activeCount = activeFilters(f);
+  const photos = selected ? placePhotos(selected, props.events) : [];
+  const photoLine = selected ? [selected.area, selected.label || selected.kind].filter(Boolean).join(' · ') : '';
   const placeNotes = selected ? props.notes.filter(n => n.placeId === selected.id) : [];
   // The date this place is planned for (the one we came from, else the next one), and our latest memory there.
   const planned = selected ? props.events.find(e => e.id === props.activeDate && e.place === selected.id && !e.memory) ?? nextLinked(props.events, selected.id) ?? null : null;
@@ -516,7 +521,7 @@ export function MapView(props: Props) {
               onClick={() => goTray(tray === 2 ? 1 : tray + 1)}><span /></button>
             <div className="od-row summary">
               {selected.image
-                ? <button type="button" className="mini mini-open" aria-label={'View photo of ' + selected.name} onClick={() => props.onViewPhoto(selected)}><Photo place={selected} /></button>
+                ? <button type="button" className="mini mini-open" aria-label={'View photo of ' + selected.name} onClick={() => props.onViewPhotos(viewPhotos(photos, 0, selected.name, photoLine, i => document.querySelector<HTMLImageElement>(i ? `.place-rail > :nth-child(${i + 1}) img` : '.mini-open img')))}><Photo place={selected} /></button>
                 : <div className="mini"><Photo place={selected} /></div>}
               <div className="od-field od-fill"><h2 className="od-clamp-2">{selected.name}</h2><span className="od-truncate hint">{selected.area} · {selected.label || selected.kind}</span></div>
               <button className="round od-fixed" id="detailHeart" type="button" aria-label="Like this place" aria-pressed={selected.liked} onClick={() => like(selected)}><Icon name="heart" /></button>
@@ -548,6 +553,7 @@ export function MapView(props: Props) {
               {lastVisit && (
                 <button type="button" className="visit-line" id="lastMemory" onClick={() => props.onReadMemory(lastVisit)}><Icon name="heart" />View memory · {shortDate(lastVisit.start)}</button>
               )}
+              <PlacePhotos key={selected.id} srcs={photos} title={selected.name} line={photoLine} onView={props.onViewPhotos} onAdd={() => props.onAddPhotos(selected)} />
               <fieldset className="group">
                 <legend>{statusOf(selected) === 'expired' ? 'Status · offer ended' : 'Status'}</legend>
                 <div className="status-steps">

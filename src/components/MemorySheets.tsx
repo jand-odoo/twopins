@@ -5,7 +5,7 @@ import { Photo } from './bits';
 import type { Place } from '../data/places';
 import { dayText, eventPhotos, hkDay, isOuting, photoUrl, type CalEvent, type Memory } from '../data/days';
 import { PhotoAlbum, PhotoGrid } from './Photos';
-import type { Viewing } from './PhotoViewer';
+import type { Viewing } from '../data/viewing';
 
 export function Stars({ n }: { n: number }) {
   return <span className="saved-stars" role="img" aria-label={n + ' out of 5 stars'}>{Array.from({ length: n }, (_, i) => <Icon key={i} name="star" />)}</span>;
@@ -28,11 +28,12 @@ interface EditorProps {
   events: CalEvent[];
   onSave: (target: CalEvent | null, placeId: string, day: string, memory: Memory) => Promise<void>;
   onDelete: (entry: CalEvent) => Promise<void>;
+  onViewPhotos: (v: Viewing) => void;
   onClose: () => void;
 }
 
 // Mark a date as visited, add a memory, or edit one.
-export function MemoryEditor({ entry, place, places, events, onSave, onDelete, onClose }: EditorProps) {
+export function MemoryEditor({ entry, place, places, events, onSave, onDelete, onViewPhotos, onClose }: EditorProps) {
   const existing = entry?.memory ?? null;
   const today = hkDay();
   const planned = !!entry && !entry.addedVisit;
@@ -77,7 +78,7 @@ export function MemoryEditor({ entry, place, places, events, onSave, onDelete, o
             </label>
           </>
         )}
-        <PhotoGrid photos={photos} onPhotos={setPhotos} busy={uploading} onBusy={setUploading} onError={setError} fallback={entry?.photo} />
+        <PhotoGrid photos={photos} onPhotos={setPhotos} busy={uploading} onBusy={setUploading} onError={setError} title={title || 'Our memory'} onView={onViewPhotos} fallback={entry?.photos} />
         <fieldset className="group">
           <legend>How was it?</legend>
           <div className="rate-row">

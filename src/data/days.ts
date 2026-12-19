@@ -1,6 +1,6 @@
 // Calendar days are Hong Kong civil dates ("YYYY-MM-DD"). Arithmetic uses UTC noon
 // so a phone set to another time zone never shifts a day.
-import { people, type Person } from './places';
+import { people, type Person, type Place } from './places';
 
 export type Owner = Person | 'both';
 export interface Memory { note: string; rating: number; photos: string[] }  // photos: ids, the first is the cover
@@ -9,7 +9,7 @@ export interface CalEvent {
   pos: number;                       // hand-set order within its start day
   place: string | null; note: string; datePlan: boolean; addedVisit: boolean;
   skipped: boolean;                  // we said we didn't go, so it never marks itself as visited
-  photo: string | null;              // its own picture, for a plan without a place
+  photos: string[];                  // its own (ids, the first is the cover), for a plan without a place
   memory: Memory | null;
 }
 
@@ -86,10 +86,13 @@ export function anniversaryInfo(since: string, today = hkDay()) {
   return { elapsed: spanText(since, today), days: elapsed, remaining: remaining ? spanText(today, next) : 'Today', next };
 }
 
-export const MAX_PHOTOS = 10; // on one memory (same as the API)
-/** What a date shows: our own photos, else its plan's picture. */
-export const eventPhotos = (e: CalEvent) => (e.memory?.photos.length ? e.memory.photos : e.photo ? [e.photo] : []);
+export const MAX_PHOTOS = 10; // on one memory, plan or place (same as the API)
+/** What a date shows: our own photos, else its plan's. */
+export const eventPhotos = (e: CalEvent) => (e.memory?.photos.length ? e.memory.photos : e.photos);
 export const photoUrl = (id: string) => '/api/photos/' + encodeURIComponent(id);
+/** Everything there is to see of a place: its cover, the photos we added, then the ones from our memories there. */
+export const placePhotos = (p: Place, events: CalEvent[]) => [...new Set([...(p.image ? [p.image.src] : []),
+  ...[...p.photos, ...memories(events).filter(e => e.place === p.id).flatMap(e => e.memory!.photos)].map(photoUrl)])];
 /** The 512 px copy of one of our photos, for lists and cards (other links are left alone). */
 export const smallPhoto = (src: string) => (src.startsWith('/api/photos/') ? src + '?size=small' : src);
 

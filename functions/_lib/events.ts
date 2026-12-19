@@ -1,11 +1,12 @@
 // Calendar entries and their memories, plus keeping a place's status in step.
 import { exists, hkToday, isDay, newId, NOW } from './common';
+import { cleanPhotos, photoList } from './photos';
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
 export interface EventInput {
   owner: string; title: string; start_day: string; end_day: string;
-  place_id: string | null; note: string | null; date_plan: number; photo: string | null;
+  place_id: string | null; note: string | null; date_plan: number; photo: string | null; photo_more: string | null;
 }
 /** An event as stored. */
 export interface EventRow extends EventInput {
@@ -16,8 +17,8 @@ export interface EventRow extends EventInput {
 /** SQL for "after everything already on that day" (binds the day). */
 export const lastOnDay = '(SELECT COALESCE(MAX(position), 0) + 1 FROM events WHERE start_day = ?)';
 
-/** Validates an event. `people` are the user keys allowed as owners; `photo` is what it keeps when none is sent (an older app version). */
-export async function cleanEvent(db: D1Database, b: Record<string, unknown>, people: string[], photo: string | null = null): Promise<EventInput | { error: string }> {
+/** Validates an event. `people` are the user keys allowed as owners; `old` keeps its photos (all, or the ones after the cover) when an older app version doesn't send `photos`. */
+export async function cleanEvent(db: D1Database, b: Record<string, unknown>, people: string[], old?: EventRow): Promise<EventInput | { error: string }> {
   const owner = str(b.owner);
   if (![...people, 'both'].includes(owner)) return { error: 'owner must be one of ' + [...people, 'both'].join(', ') };
   const title = str(b.title);
@@ -28,20 +29,22 @@ export async function cleanEvent(db: D1Database, b: Record<string, unknown>, peo
   if (place && !(await exists(db, 'places', place))) return { error: 'No such place' };
   const note = str(b.note);
   if (note.length > 600) return { error: 'note must be at most 600 characters' };
-  // Only a plan without a place has its own picture.
-  const pic = place ? null : 'photo' in b ? str(b.photo) || null : photo;
-  if (pic && !(await exists(db, 'photos', pic))) return { error: 'No such photo' };
+  // Only a plan without a place has its own photos.
+  const now = old ? photoList(old.photo, old.photo_more) : [];
+  const sent = 'photos' in b ? b.photos : 'photo' in b ? photoList(str(b.photo) || null, old?.photo_more ?? null) : now;
+  const pics = await cleanPhotos(db, place ? [] : sent, place ? undefined : b.photos_were, now);
+  if ('error' in pics) return pics;
   return {
     owner, title, start_day: b.start_day, end_day: b.end_day,
-    place_id: place, note: note || null, date_plan: owner === 'both' ? 1 : 0, photo: pic,
+    place_id: place, note: note || null, date_plan: owner === 'both' ? 1 : 0, photo: pics.cover, photo_more: pics.more,
   };
 }
 
 export async function insertEvent(db: D1Database, e: EventInput, by: string) {
   const id = newId('event');
-  await db.prepare(`INSERT INTO events (id, owner, title, start_day, end_day, place_id, note, date_plan, photo, created_by, position)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${lastOnDay})`)
-    .bind(id, e.owner, e.title, e.start_day, e.end_day, e.place_id, e.note, e.date_plan, e.photo, by, e.start_day).run();
+  await db.prepare(`INSERT INTO events (id, owner, title, start_day, end_day, place_id, note, date_plan, photo, photo_more, created_by, position)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${lastOnDay})`)
+    .bind(id, e.owner, e.title, e.start_day, e.end_day, e.place_id, e.note, e.date_plan, e.photo, e.photo_more, by, e.start_day).run();
   await syncPlaceStatus(db, e.place_id);
   return id;
 }
@@ -51,9 +54,9 @@ export async function updateEvent(db: D1Database, old: EventRow, e: EventInput) 
   const moved = e.start_day !== old.start_day;
   // New days are a new plan, so a "We didn't go" no longer applies.
   const replanned = moved || e.end_day !== old.end_day;
-  await db.prepare(`UPDATE events SET owner = ?, title = ?, start_day = ?, end_day = ?, start_time = NULL, end_time = NULL, place_id = ?, note = ?, date_plan = ?, photo = ?,
+  await db.prepare(`UPDATE events SET owner = ?, title = ?, start_day = ?, end_day = ?, start_time = NULL, end_time = NULL, place_id = ?, note = ?, date_plan = ?, photo = ?, photo_more = ?,
                     position = ${moved ? lastOnDay : 'position'}, ${replanned ? 'skipped = 0, ' : ''}updated_at = ${NOW} WHERE id = ?`)
-    .bind(...[e.owner, e.title, e.start_day, e.end_day, e.place_id, e.note, e.date_plan, e.photo, ...(moved ? [e.start_day] : []), old.id]).run();
+    .bind(...[e.owner, e.title, e.start_day, e.end_day, e.place_id, e.note, e.date_plan, e.photo, e.photo_more, ...(moved ? [e.start_day] : []), old.id]).run();
   await syncPlaceStatus(db, old.place_id);
   if (e.place_id !== old.place_id) await syncPlaceStatus(db, e.place_id);
 }

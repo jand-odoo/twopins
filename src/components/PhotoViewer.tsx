@@ -3,16 +3,12 @@ import { flushSync } from 'react-dom';
 import { Icon } from './Icon';
 import { smallPhoto } from '../data/days';
 import { EASE_OUT as EASE, reducedMotion } from '../data/motion';
+import type { Viewing } from '../data/viewing';
 
-/** What to show: the photos, which one first, the words under them, and where photo `i` sits on the page behind. */
-export interface Viewing {
-  images: { src: string; alt: string; width?: number; height?: number }[]; // no size yet: read from the file
-  start: number; title: string; line: string; thumb: (i: number) => HTMLElement | null;
-}
 const GAP = 24; // px between two photos while swiping
 
 /**
- * Full-screen photos, from the place panel or a memory. It grows out of the thumbnail (`thumb`),
+ * Full-screen photos, from a place, a plan or a memory. It grows out of the thumbnail (`thumb`),
  * the photo's own colours glow behind it, and the full-size file fades in over the
  * small copy that is already on the phone. Swipe sideways for the next one. Pinch or double-tap to zoom. Tap, ✕, Escape,
  * back or a swipe down shrinks it back into the thumbnail. Set `closing` to close it from outside (back).

@@ -27,7 +27,8 @@ export interface Place {
   savedBy: Person[];
   liked: boolean; // my heart
   partnerLiked: boolean; // partner's heart
-  image?: { src: string; width: number; height: number; alt: string };
+  image?: { src: string; width?: number; height?: number; alt: string }; // Muse's cover, else our first photo
+  photos: string[]; // ids of the photos we added ourselves
   lat?: number;
   lng?: number;
   address?: string;

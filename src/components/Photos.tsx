@@ -1,50 +1,32 @@
-// Our own photos: picking them (one, or a whole grid) and looking through them.
+// Our own photos: picking them in a grid, and looking through them.
 import { useRef, useState } from 'react';
 import { Icon } from './Icon';
-import type { Viewing } from './PhotoViewer';
+import { Sheet } from './Sheet';
 import { MAX_PHOTOS, photoUrl, shrinkPhoto, smallPhoto } from '../data/days';
 import { api } from '../data/api';
+import { viewPhotos, type Viewing } from '../data/viewing';
+import type { Place } from '../data/places';
+
+/** Scrolls a row of photos so that number `i` can be seen. */
+function showTile(rail: HTMLElement | null, i: number) {
+  const tile = rail?.children[i] as HTMLElement | undefined;
+  if (tile) rail!.scrollTo({ left: tile.offsetLeft, behavior: 'instant' });
+}
 
 const upload = async (file: File) => (await api.uploadPhoto(await shrinkPhoto(file))).id;
 
-/** "Photo (optional)": a wide tile to add one, then the picture with × and Change on it. Uploads as soon as it's picked. */
-export function PhotoPicker({ photo, onPhoto, busy, onBusy, onError }: {
-  photo: string | null; onPhoto: (id: string | null) => void; busy: boolean; onBusy: (on: boolean) => void; onError: (msg: string) => void;
+/** "Photos (optional)": every photo in a grid, the first one is the cover. Pick several at once; tap one to make it the cover,
+ *  tap the cover to see them full screen. `fallback`: photos it shows until it has its own (a memory's plan). `cover`: a picture that
+ *  always stays first (a place's, from Muse). Neither can be changed here. */
+export function PhotoGrid({ photos, onPhotos, busy, onBusy, onError, title, onView, fallback = [], cover }: {
+  photos: string[]; onPhotos: (ids: string[]) => void; busy: boolean; onBusy: (on: boolean) => void; onError: (msg: string) => void;
+  title: string; onView: (v: Viewing) => void; fallback?: string[]; cover?: string;
 }) {
-  const input = useRef<HTMLInputElement>(null);
-  const choose = () => input.current?.click();
-  async function pick(file: File | undefined) {
-    if (!file) return;
-    onBusy(true); onError('');
-    try { onPhoto(await upload(file)); }
-    catch { onError('This photo could not be added. Try a JPEG or PNG.'); }
-    finally { onBusy(false); if (input.current) input.current.value = ''; }
-  }
-  return (
-    <div className="od-field" role="group" aria-labelledby="photoLabel">
-      <span id="photoLabel">Photo (optional)</span>
-      <input hidden type="file" ref={input} accept="image/*" aria-label="Choose a photo" onChange={e => pick(e.target.files?.[0])} />
-      {photo ? (
-        <div className="photo-wide">
-          <img alt="" src={photoUrl(photo)} />
-          {!busy && <button type="button" className="photo-remove" aria-label="Remove photo" onClick={() => onPhoto(null)}><Icon name="close" /></button>}
-          <button type="button" className="photo-change" aria-label="Change photo" disabled={busy} onClick={choose}><span><Icon name="camera" />{busy ? 'Adding photo…' : 'Change'}</span></button>
-        </div>
-      ) : (
-        <button type="button" className="photo-add" disabled={busy} onClick={choose}><Icon name="camera" />{busy ? 'Adding photo…' : 'Add a photo'}</button>
-      )}
-    </div>
-  );
-}
-
-/** "Photos (optional)": every photo in a grid, the first one is the cover. Pick several at once; tap one to make it the cover.
- *  `fallback` is a picture it shows until it has its own (a date's plan picture); that one can't be removed here. */
-export function PhotoGrid({ photos, onPhotos, busy, onBusy, onError, fallback = null }: {
-  photos: string[]; onPhotos: (ids: string[]) => void; busy: boolean; onBusy: (on: boolean) => void; onError: (msg: string) => void; fallback?: string | null;
-}) {
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement>(null), grid = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState<(string | null)[]>([]); // the ones being uploaded, in order: their id once they're in
-  const choose = () => input.current?.click(), empty = !photos.length && !adding.length && !fallback;
+  const choose = () => input.current?.click(), empty = !photos.length && !adding.length && !fallback.length && !cover;
+  const shown = [...(cover ? [cover] : []), ...(photos.length ? photos : fallback).map(photoUrl)];
+  const open = (start: number) => onView(viewPhotos(shown, start, title, '', i => grid.current?.querySelectorAll('img')[i]));
 
   async function pick(files: File[]) {
     if (!files.length) return;
@@ -62,7 +44,7 @@ export function PhotoGrid({ photos, onPhotos, busy, onBusy, onError, fallback = 
     onPhotos([...photos, ...got.filter(id => id !== null)]);
     setAdding([]); onBusy(false);
     if (failed) onError(failed === 1 ? 'One photo could not be added. Try a JPEG or PNG.' : failed + ' photos could not be added. Try JPEG or PNG.');
-    else if (files.length > picked.length) onError(`That’s ${MAX_PHOTOS} photos, the most one memory can hold. The rest weren’t added.`);
+    else if (files.length > picked.length) onError(`That’s ${MAX_PHOTOS} photos, the most that fit here. The rest weren’t added.`);
     if (input.current) input.current.value = '';
   }
 
@@ -71,21 +53,24 @@ export function PhotoGrid({ photos, onPhotos, busy, onBusy, onError, fallback = 
       <div className="photo-head"><span id="photoLabel">Photos (optional)</span>{photos.length > 0 && <span className="hint">{photos.length} of {MAX_PHOTOS}</span>}</div>
       <input hidden type="file" multiple ref={input} accept="image/*" aria-label="Choose photos" onChange={e => pick([...(e.target.files ?? [])])} />
       {empty ? <button type="button" className="photo-add" onClick={choose}><Icon name="camera" />Add photos</button> : (
-        <div className="photo-grid">
+        <div className="photo-grid" ref={grid}>
+          {cover && <div className="photo-tile"><button type="button" className="photo-pick" aria-label="See the cover full screen" onClick={() => open(0)}><img alt="" src={smallPhoto(cover)} /></button><span className="photo-tag">Cover</span></div>}
           {photos.map((id, i) => (
             <div key={id} className="photo-tile">
-              <button type="button" className="photo-pick" aria-label={i ? `Make photo ${i + 1} the cover` : 'Photo 1, the cover'} disabled={busy}
-                onClick={() => { if (i) onPhotos([id, ...photos.filter(x => x !== id)]); }}><img alt="" src={smallPhoto(photoUrl(id))} /></button>
-              {i === 0 && <span className="photo-tag">Cover</span>}
+              <button type="button" className="photo-pick" aria-label={i && !cover ? `Make photo ${i + 1} the cover` : `See photo ${i + 1} full screen`} disabled={busy}
+                onClick={() => { if (cover) open(i + 1); else if (i) onPhotos([id, ...photos.filter(x => x !== id)]); else open(0); }}><img alt="" src={smallPhoto(photoUrl(id))} /></button>
+              {i === 0 && !cover && <span className="photo-tag">Cover</span>}
               {!busy && <button type="button" className="photo-remove" aria-label={`Remove photo ${i + 1}`} onClick={() => onPhotos(photos.filter(x => x !== id))}><Icon name="close" /></button>}
             </div>
           ))}
-          {!photos.length && !adding.length && fallback && <div className="photo-tile"><img alt="" src={smallPhoto(photoUrl(fallback))} /><span className="photo-tag">From the plan</span></div>}
+          {!photos.length && !adding.length && fallback.map((id, i) => (
+            <div key={id} className="photo-tile"><button type="button" className="photo-pick" aria-label={`See plan photo ${i + 1} full screen`} onClick={() => open(i)}><img alt="" src={smallPhoto(photoUrl(id))} /></button>{i === 0 && <span className="photo-tag">From the plan</span>}</div>
+          ))}
           {adding.map((id, i) => <div key={id ?? i} className="photo-tile" data-wait={!id}>{id && <img alt="" src={smallPhoto(photoUrl(id))} />}</div>)}
           {!busy && photos.length < MAX_PHOTOS && <button type="button" className="photo-add" aria-label="Add photos" onClick={choose}><Icon name="plus" /></button>}
         </div>
       )}
-      <span className="hint" role="status">{busy ? 'Adding photos…' : photos.length > 1 ? 'Tap a photo to make it the cover.' : ''}</span>
+      <span className="hint" role="status">{busy ? 'Adding photos…' : photos.length > 1 && !cover ? 'Tap a photo to make it the cover. Tap the cover to see it big.' : ''}</span>
     </div>
   );
 }
@@ -95,27 +80,15 @@ export function PhotoAlbum({ photos, title, line, onView }: { photos: string[]; 
   const rail = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(0);
   const many = photos.length > 1;
-  const alt = (i: number) => `Our photo from ${title}${many ? `, ${i + 1} of ${photos.length}` : ''}`;
-  // The photo's own picture on this page; brought into view first, as you may have swiped on in full screen.
-  const thumb = (i: number) => {
-    const tile = rail.current?.children[i] as HTMLElement | undefined;
-    if (tile && many) rail.current!.scrollTo({ left: tile.offsetLeft, behavior: 'instant' });
-    return tile?.querySelector('img') ?? null;
-  };
-  const open = (start: number) => onView({
-    title, line, start, thumb,
-    images: photos.map((id, i) => {
-      const img = rail.current?.children[i]?.querySelector('img');
-      return { src: photoUrl(id), alt: alt(i), width: img?.naturalWidth || undefined, height: img?.naturalHeight || undefined };
-    }),
-  });
+  const open = (start: number) => onView(viewPhotos(photos.map(photoUrl), start, title, line,
+    i => rail.current?.children[i]?.querySelector('img'), many ? i => showTile(rail.current, i) : undefined));
   const step = () => { const [a, b] = rail.current!.children; return (b as HTMLElement).offsetLeft - (a as HTMLElement).offsetLeft; };
   return (
     <div className={many ? 'album' : 'reading-photo'}>
       <div ref={rail} className={many ? 'album-rail' : undefined} data-no-drag={many || undefined}
         onScroll={many ? () => setAt(Math.min(photos.length - 1, Math.max(0, Math.round(rail.current!.scrollLeft / step())))) : undefined}>
         {photos.map((id, i) => (
-          <button key={id} type="button" className="album-photo" aria-label={`Open ${alt(i)}`} onClick={() => open(i)}>
+          <button key={id} type="button" className="album-photo" aria-label={`Open photo ${i + 1} of ${photos.length}`} onClick={() => open(i)}>
             <img className="od-media" alt="" src={photoUrl(id)} loading={i > 1 ? 'lazy' : undefined} decoding="async" />
           </button>
         ))}
@@ -123,5 +96,49 @@ export function PhotoAlbum({ photos, title, line, onView }: { photos: string[]; 
       {many && <span className="album-count" aria-hidden="true">{at + 1} / {photos.length}</span>}
       {many && <div className="album-dots" aria-hidden="true">{photos.map((id, i) => <i key={id} data-on={i === at} />)}</div>}
     </div>
+  );
+}
+
+/** A place's photos in its panel: a row of small ones to tap, and "Add photos". One photo alone is already the picture at the top. */
+export function PlacePhotos({ srcs, title, line, onView, onAdd }: { srcs: string[]; title: string; line: string; onView: (v: Viewing) => void; onAdd: () => void }) {
+  const rail = useRef<HTMLDivElement>(null);
+  return (
+    <section className="place-photos" aria-label="Photos">
+      <div className="od-row"><h3 className="od-fill">Photos{srcs.length > 1 && <span className="hint"> {srcs.length}</span>}</h3>
+        <button type="button" className="us-text" id="addPlacePhotos" onClick={onAdd}><Icon name="plus" />Add photos</button></div>
+      {srcs.length > 1 && (
+        <div className="place-rail" ref={rail} data-no-drag>
+          {srcs.map((src, i) => (
+            <button key={src} type="button" aria-label={`Open photo ${i + 1} of ${srcs.length}`}
+              onClick={() => onView(viewPhotos(srcs, i, title, line, n => rail.current?.children[n]?.querySelector('img'), n => showTile(rail.current, n)))}>
+              <img alt="" src={smallPhoto(src)} loading="lazy" decoding="async" />
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Add, sort and remove the photos we put on a place. Muse's cover, if it has one, stays first. */
+export function PlacePhotosSheet({ place, onSave, onView, onClose }: { place: Place; onSave: (photos: string[]) => Promise<void>; onView: (v: Viewing) => void; onClose: () => void }) {
+  const [photos, setPhotos] = useState(place.photos);
+  const [uploading, setUploading] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const own = !!place.photos.length && place.image?.src === photoUrl(place.photos[0]);
+  async function save() {
+    setBusy(true); setError('');
+    try { await onSave(photos); } catch { setError('Couldn’t save that. Try again.'); setBusy(false); }
+  }
+  return (
+    <Sheet title="Add photos" onClose={onClose}>
+      <div className="calendar-form">
+        <div className="recap"><strong>{place.name}</strong><span>{place.area}</span></div>
+        <PhotoGrid photos={photos} onPhotos={setPhotos} busy={uploading} onBusy={setUploading} onError={setError}
+          cover={own ? undefined : place.image?.src} title={place.name} onView={onView} />
+        <p className="hint">Photos from your memories here show up on the place by themselves.</p>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button type="button" className="action primary" id="savePlacePhotos" disabled={busy || uploading} onClick={save}>Save photos</button>
+      </div>
+    </Sheet>
   );
 }

@@ -59,7 +59,7 @@ Photos are resized on the phone, converted to WebP by the private Worker
 
 ## Data
 D1 database `twopins` (schema `migrations/`, seed `seed/seed.sql`: the 3 real places from the brief).
-Tables: `users`, `places`, `saves`, `hearts`, `comments`, `events` (calendar entries and memories), `photos`, `moods` (every mood check-in; the latest per person is shown), `push_subs` (phones with notifications on), `settings`. Photo files are in R2 under their photo id; the `photos` table keeps who added each one. A memory holds up to 10: `events.memory_photo` is the cover, `events.memory_more` the rest (JSON list of ids, in order). Lists and cards load a 512 px copy (`small/<id>`, `?size=small`), and the app keeps photos on the phone after the first load.
+Tables: `users`, `places`, `saves`, `hearts`, `comments`, `events` (calendar entries and memories), `photos`, `moods` (every mood check-in; the latest per person is shown), `push_subs` (phones with notifications on), `settings`. Photo files are in R2 under their photo id; the `photos` table keeps who added each one. Memories, plans without a place, and places hold up to 10 of our photos each. The cover has its own column, the rest is a JSON list of ids in order: `events.memory_photo` + `memory_more`, `events.photo` + `photo_more`. A place has Muse's cover (`image_url`) and our photos (`places.photos`); it shows the cover, ours, then the ones from our memories there. Saving sends the list the edit started from (`photos_were`), so photos the other phone added meanwhile are kept. Lists and cards load a 512 px copy (`small/<id>`, `?size=small`), and the app keeps photos on the phone after the first load.
 
 ## Muse API
 
@@ -82,7 +82,7 @@ All responses are JSON. Errors look like `{"error": "currency must be a currency
 | `GET` | `/plans/:id` | One plan |
 | `PATCH` | `/plans/:id` | Change only the fields sent. A new `start_day` alone keeps the plan's length; `place_id: null` unlinks the place |
 | `DELETE` | `/plans/:id` | Remove a plan (can't be undone; the reply repeats what was removed) |
-| `PUT` / `DELETE` | `/plans/:id/image` | Set (same body as a place's image) or take off the picture of a plan without a place |
+| `PUT` / `DELETE` | `/plans/:id/image` | Set (same body as a place's image) or take off the cover picture of a plan without a place (if we added more photos, taking it off shows the next one) |
 | `GET` | `/refresh` | **No key needed** (Muse's 30 s checker can't hold secrets). Returns only `{"refresh_requested_at", "last_swept_at"}`, `no-store`. With the key, also `refresh_requested_by` |
 | `POST` | `/refresh/ack` | After a sweep: `{"swept_at": "2026-12-16T16:21:00+08:00"}` sets `last_swept_at` (doesn't clear the request) |
 

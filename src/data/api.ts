@@ -1,18 +1,18 @@
 // Talks to the Pages Function API (functions/api). Every call goes through
 // Cloudflare Access in production; locally Vite proxies /api to wrangler.
 import { people, type Kind, type Note, type Person, type Place } from './places';
-import type { CalEvent, Memory, Owner } from './days';
+import { photoUrl, type CalEvent, type Memory, type Owner } from './days';
 
 interface Row {
   id: string; name: string; area: string; address: string | null; lat: number | null; lng: number | null; approx: number;
   category: string; label: string | null; mood: string | null; price_per_person: number | null; currency: string | null; price_from: number;
   price_note: string | null; deal: string | null; hours: string | null; valid_until: string | null; booking: string | null;
   description: string | null; notes: string | null; archived_at: string | null; image_url: string | null; image_alt: string | null; image_w: number | null; image_h: number | null;
-  source_url: string | null; status: string;
+  source_url: string | null; status: string; photos?: string | null;
 }
 interface EventRow {
   id: string; owner: string; title: string; start_day: string; end_day: string; position?: number;
-  place_id: string | null; note: string | null; date_plan: number; added_visit: number; visited: number; skipped?: number; photo?: string | null;
+  place_id: string | null; note: string | null; date_plan: number; added_visit: number; visited: number; skipped?: number; photo?: string | null; photo_more?: string | null;
   memory_note: string | null; memory_rating: number | null; memory_photo: string | null; memory_more?: string | null;
 }
 interface Bootstrap {
@@ -52,6 +52,9 @@ async function call<T>(method: string, path: string, body?: unknown, timeout = 0
     clearTimeout(timer);
   }
 }
+
+/** Photo ids as the app uses them: one list, the cover first. */
+const idList = (cover?: string | null, more?: string | null): string[] => [...(cover ? [cover] : []), ...(more ? JSON.parse(more) as string[] : [])];
 
 const kindOf = (category: string): Kind =>
   ['restaurant', 'cafe', 'bar'].includes(category) ? 'Eat' : ['market', 'museum', 'viewpoint'].includes(category) ? 'See' : 'Do';
@@ -102,7 +105,7 @@ function unpack(b: Bootstrap): Loaded {
   }
   const by = (list: { place_id: string; user_key: string }[], id: string) => list.filter(x => x.place_id === id).map(x => who(x.user_key));
   const places = b.places.map((r): Place => {
-    const hearts = by(b.hearts, r.id);
+    const hearts = by(b.hearts, r.id), photos = idList(null, r.photos);
     return {
       id: r.id, name: r.name, area: r.area, kind: kindOf(r.category), category: r.category, mood: r.mood ?? '',
       price: r.price_per_person, currency: r.currency ?? 'HKD', from: !!r.price_from, deal: r.deal ?? undefined,
@@ -110,7 +113,9 @@ function unpack(b: Bootstrap): Loaded {
       validUntil: r.valid_until ?? undefined, notes: r.notes ?? undefined, status: r.status, sourceUrl: r.source_url ?? undefined,
       detail: r.description ?? '', archived: !!r.archived_at, savedBy: [...new Set(by(b.saves, r.id))],
       liked: hearts.includes('me'), partnerLiked: hearts.includes('partner'),
-      image: r.image_url ? { src: r.image_url, width: r.image_w ?? 800, height: r.image_h ?? 600, alt: r.image_alt ?? r.name } : undefined,
+      image: r.image_url ? { src: r.image_url, width: r.image_w ?? 800, height: r.image_h ?? 600, alt: r.image_alt ?? r.name }
+        : photos.length ? { src: photoUrl(photos[0]), alt: r.name } : undefined,
+      photos,
       lat: r.lat ?? undefined, lng: r.lng ?? undefined, address: r.address ?? undefined, label: r.label ?? undefined,
       approx: !!r.approx,
     };
@@ -118,8 +123,8 @@ function unpack(b: Bootstrap): Loaded {
   const notes = b.comments.map((c): Note => ({ id: c.id, placeId: c.place_id, who: who(c.user_key), text: c.body, at: c.created_at }));
   const events = b.events.map((e): CalEvent => ({
     id: e.id, owner: ownerOf(e.owner), title: e.title, start: e.start_day, end: e.end_day, pos: e.position ?? 0,
-    place: e.place_id, note: e.note ?? '', datePlan: !!e.date_plan, addedVisit: !!e.added_visit, skipped: !!e.skipped, photo: e.photo ?? null,
-    memory: e.visited ? { note: e.memory_note ?? '', rating: e.memory_rating ?? 0, photos: [...(e.memory_photo ? [e.memory_photo] : []), ...(e.memory_more ? JSON.parse(e.memory_more) as string[] : [])] } : null,
+    place: e.place_id, note: e.note ?? '', datePlan: !!e.date_plan, addedVisit: !!e.added_visit, skipped: !!e.skipped, photos: idList(e.photo, e.photo_more),
+    memory: e.visited ? { note: e.memory_note ?? '', rating: e.memory_rating ?? 0, photos: idList(e.memory_photo, e.memory_more) } : null,
   }));
   return { places, notes, events, anniversary: b.settings.anniversary ?? '' };
 }
@@ -128,11 +133,12 @@ function unpack(b: Bootstrap): Loaded {
 export interface MuseRefresh { refresh_requested_at: string | null; last_swept_at: string | null }
 
 const enc = encodeURIComponent;
-const eventBody = (e: CalEvent) => ({
+// `were`: the photos it had when we started editing, so ones the other phone added meanwhile aren't lost.
+const eventBody = (e: CalEvent, were: string[] = []) => ({
   owner: ownerKey(e.owner), title: e.title, start_day: e.start, end_day: e.end,
-  place_id: e.place, note: e.note, photo: e.photo,
+  place_id: e.place, note: e.note, photos: e.photos, photos_were: were,
 });
-const memoryBody = (m: Memory) => ({ note: m.note, rating: m.rating || null, photos: m.photos });
+const memoryBody = (m: Memory, were: string[] = []) => ({ note: m.note, rating: m.rating || null, photos: m.photos, photos_were: were });
 
 export const api = {
   heart: (id: string, on: boolean) => call(on ? 'PUT' : 'DELETE', `places/${enc(id)}/heart`),
@@ -142,12 +148,13 @@ export const api = {
   note: (id: string, body: string) => call<{ id: number }>('POST', `places/${enc(id)}/comments`, { body }),
   removeNote: (id: string, noteId: number) => call('DELETE', `places/${enc(id)}/comments/${noteId}`),
   editPlace: (id: string, fields: Record<string, unknown>) => call('PATCH', `places/${enc(id)}`, fields),
+  placePhotos: (id: string, photos: string[], were: string[]) => call('PUT', `places/${enc(id)}/photos`, { photos, photos_were: were }),
   add: (p: { name: string; area: string; category: string; price: number | null; currency: string; savedBy: Person[] }) =>
     call<{ id: string }>('POST', 'places', { name: p.name, area: p.area, category: p.category, price_per_person: p.price, currency: p.currency, saved_by: p.savedBy.map(keyOf) }),
   addSavers: (id: string, savedBy: Person[]) => call('POST', `places/${enc(id)}/saves`, { users: savedBy.map(keyOf) }),
 
   addEvent: (e: CalEvent) => call<{ id: string }>('POST', 'events', eventBody(e)),
-  saveEvent: (e: CalEvent) => call('PATCH', `events/${enc(e.id)}`, eventBody(e)),
+  saveEvent: (e: CalEvent, were: string[]) => call('PATCH', `events/${enc(e.id)}`, eventBody(e, were)),
   removeEvent: (id: string) => call('DELETE', `events/${enc(id)}`),
   orderEvents: (ids: string[]) => call('PUT', 'events/order', { ids }),
   setMood: (emoji: string, note: string) => call('POST', 'mood', { emoji, note }),
@@ -156,7 +163,7 @@ export const api = {
   pushOff: (endpoint: string) => call('DELETE', 'push', { endpoint }),
   askMuse: () => call<MuseRefresh>('POST', 'refresh-request'),
   museRefresh: () => call<MuseRefresh>('GET', 'refresh-request'),
-  saveMemory: (id: string, m: Memory) => call('PUT', `events/${enc(id)}/memory`, memoryBody(m)),
+  saveMemory: (id: string, m: Memory, were: string[]) => call('PUT', `events/${enc(id)}/memory`, memoryBody(m, were)),
   removeMemory: (id: string) => call('DELETE', `events/${enc(id)}/memory`),
   addVisit: (placeId: string, day: string, m: Memory) => call<{ id: string }>('POST', 'visits', { place_id: placeId, day, ...memoryBody(m) }),
 

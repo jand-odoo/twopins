@@ -16,7 +16,9 @@ import { dayText, hkDay, memories, type CalEvent, type Memory, type Owner } from
 import { api, ApiError, dropCopy, load, loadCopy, type Loaded } from './data/api';
 import { useLocation } from './data/location';
 import { animate, useBackStack } from './data/motion';
-import { PhotoViewer, type Viewing } from './components/PhotoViewer';
+import { PhotoViewer } from './components/PhotoViewer';
+import { PlacePhotosSheet } from './components/Photos';
+import type { Viewing } from './data/viewing';
 import { MoodSheet } from './components/MoodSheet';
 import { today } from './data/moods';
 import { resyncPush } from './data/push';
@@ -31,6 +33,7 @@ type SheetState =
   | { kind: 'filters'; anchor: FilterAnchor }
   | { kind: 'add' }
   | { kind: 'editPlace'; place: Place }
+  | { kind: 'placePhotos'; place: Place }
   | { kind: 'event'; existing: CalEvent | null; mode: Owner; place: Place | null }
   | { kind: 'memory'; entry: CalEvent | null; place: Place | null }
   | { kind: 'read'; entry: CalEvent }
@@ -274,7 +277,7 @@ export default function App() {
     setSheet({ kind: 'memory', entry: e, place: null });
   };
   async function saveEvent(d: CalEvent, existing: CalEvent | null) {
-    if (existing) await api.saveEvent(d); else await api.addEvent(d);
+    if (existing) await api.saveEvent(d, existing.photos); else await api.addEvent(d);
     await refresh();
     closeSheet();
     if (!selected && !(existing && calDay >= d.start && calDay <= d.end)) setCalDay(d.start);
@@ -288,7 +291,7 @@ export default function App() {
   }
   async function saveMemory(target: CalEvent | null, placeId: string, day: string, memory: Memory) {
     const existed = !!target?.memory;
-    if (target) await api.saveMemory(target.id, memory); else await api.addVisit(placeId, day, memory);
+    if (target) await api.saveMemory(target.id, memory, target.memory?.photos ?? []); else await api.addVisit(placeId, day, memory);
     await refresh();
     closeSheet();
     announce(existed ? 'Memory updated' : 'Saved to Our memories');
@@ -396,8 +399,7 @@ export default function App() {
           onFilters={() => setSheet({ kind: 'filters', anchor: 'map' })}
           filters={filters} onSetFilters={setFilters}
           onClearFilters={startOver} onLike={toggleLike}
-          onViewPhoto={p => p.image && setViewing({ images: [p.image], start: 0, title: p.name, line: [p.area, p.label || p.kind].filter(Boolean).join(' · '),
-            thumb: () => document.querySelector('.mini-open') })}
+          onViewPhotos={setViewing} onAddPhotos={p => setSheet({ kind: 'placePhotos', place: p })}
           onStatus={(p, next) => {
             const before = p.status;
             const set = (value: string | undefined) => setPlaces(list => list.map(x => (x.id === p.id ? { ...x, status: value } : x)));
@@ -465,14 +467,18 @@ export default function App() {
         <EditPlaceSheet place={sheet.place} onClose={closeSheet}
           onSave={async changes => { await api.editPlace(sheet.place.id, changes); await refresh(); closeSheet(); announce('Changes saved'); }} />
       )}
+      {sheet?.kind === 'placePhotos' && (
+        <PlacePhotosSheet place={sheet.place} onView={setViewing} onClose={closeSheet}
+          onSave={async photos => { await api.placePhotos(sheet.place.id, photos, sheet.place.photos); await refresh(); closeSheet(); announce('Photos saved'); }} />
+      )}
       {sheet?.kind === 'event' && (
         <EventEditor existing={sheet.existing} mode={sheet.mode} place={sheet.place} day={calDay} places={places}
           onSave={d => saveEvent(d, sheet.existing)} onDelete={deleteEvent}
-          onVisit={markVisited} onClose={closeSheet} />
+          onVisit={markVisited} onViewPhotos={setViewing} onClose={closeSheet} />
       )}
       {sheet?.kind === 'memory' && (
         <MemoryEditor entry={sheet.entry} place={sheet.place} places={places} events={events}
-          onSave={saveMemory} onDelete={deleteMemory} onClose={closeSheet} />
+          onSave={saveMemory} onDelete={deleteMemory} onViewPhotos={setViewing} onClose={closeSheet} />
       )}
       {sheet?.kind === 'read' && (
         <ReadMemory entry={sheet.entry} place={byId(sheet.entry.place)}

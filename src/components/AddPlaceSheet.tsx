@@ -29,7 +29,7 @@ export function AddPlaceSheet({ places, onSave, onClose }: {
     if (!a) return setError('Enter the area.');
     if (existing) return onSave({ merged: { ...existing, savedBy: [...new Set([...existing.savedBy, ...incoming])] } });
     if (amount !== '' && !/^\d{1,8}$/.test(amount)) return setError('Enter the price as a whole number.');
-    onSave({ added: { id: 'new' + Date.now().toString(36), name: n, area: a, kind, category: '', mood: '', savedBy: incoming, liked: false, partnerLiked: false,
+    onSave({ added: { id: 'new' + Date.now().toString(36), name: n, area: a, kind, category: '', mood: '', savedBy: incoming, liked: false, partnerLiked: false, photos: [],
       price: amount === '' ? null : Number(amount), currency, detail: 'Added manually.' } });
   }
   const enter = (e: React.KeyboardEvent) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); save(); } };

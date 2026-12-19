@@ -348,7 +348,7 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
     if (!isMemory && method === 'PATCH') {
       const body = await readJson(request);
       if (!body) return fail(400, 'Send a JSON object');
-      const e = await cleanEvent(db, body, PEOPLE, old.photo);
+      const e = await cleanEvent(db, body, PEOPLE, old);
       if ('error' in e) return fail(400, e.error);
       await updateEvent(db, old, e);
       return reply({ ok: true });
@@ -378,7 +378,7 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
     return fail(405, 'Method not allowed');
   }
 
-  const m = path.match(/^places\/([^/]+)(?:\/(heart|saves|comments|archive)(?:\/(\d+))?)?$/);
+  const m = path.match(/^places\/([^/]+)(?:\/(heart|saves|comments|archive|photos)(?:\/(\d+))?)?$/);
   if (!m) return fail(404, 'Not found');
   const [, placeId, sub, commentId] = m;
   if (!(await exists(db, 'places', placeId))) return fail(404, 'No such place');
@@ -386,6 +386,17 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
   // PUT /api/places/:id/archive -> hide it from the feed and map; DELETE -> bring it back.
   if (sub === 'archive' && !commentId && (method === 'PUT' || method === 'DELETE')) {
     await db.prepare(`UPDATE places SET archived_at = ${method === 'PUT' ? NOW : 'NULL'} WHERE id = ?`).bind(placeId).run();
+    return reply({ ok: true });
+  }
+
+  // PUT /api/places/:id/photos {photos, photos_were} -> the photos we added to it, in order.
+  if (sub === 'photos' && !commentId && method === 'PUT') {
+    const body = await readJson(request);
+    const old = await db.prepare('SELECT photos FROM places WHERE id = ?').bind(placeId).first<{ photos: string | null }>();
+    const pics = await cleanPhotos(db, body?.photos, body?.photos_were, photoList(null, old?.photos ?? null));
+    if ('error' in pics) return fail(400, pics.error);
+    const list = photoList(pics.cover, pics.more);
+    await db.prepare(`UPDATE places SET photos = ?, updated_at = ${NOW} WHERE id = ?`).bind(list.length ? JSON.stringify(list) : null, placeId).run();
     return reply({ ok: true });
   }
 
@@ -457,7 +468,8 @@ async function cleanMemory(db: D1Database, b: Record<string, unknown>, old?: Eve
   if (note.length > 900) return { error: 'note must be at most 900 characters' };
   const rating = b.rating == null || b.rating === 0 ? null : b.rating;
   if (rating != null && !(Number.isInteger(rating) && (rating as number) >= 1 && (rating as number) <= 5)) return { error: 'rating must be 1–5' };
-  const photos = await cleanPhotos(db, 'photos' in b ? b.photos : photoList(typeof b.photo === 'string' ? b.photo : null, old?.memory_more ?? null));
+  const photos = await cleanPhotos(db, 'photos' in b ? b.photos : photoList(typeof b.photo === 'string' ? b.photo : null, old?.memory_more ?? null),
+    b.photos_were, old ? photoList(old.memory_photo, old.memory_more) : []);
   if ('error' in photos) return photos;
   return { note: note || null, rating: rating as number | null, ...photos };
 }

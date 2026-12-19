@@ -96,6 +96,7 @@ export async function describePlaces(db: D1Database, where: string, binds: unkno
       hearts: h.map(x => ({ ...person(x.user_key), at: x.created_at })),
       both_hearted: PEOPLE.every(k => h.some(x => x.user_key === k)),
     };
+    delete out.photos; // ours: Muse never gets them
     if (withComments) out.comments = (comments.results as { id: number; place_id: string; user_key: string; body: string; created_at: string }[])
       .filter(c => c.place_id === p.id).map(c => ({ id: c.id, ...person(c.user_key), body: c.body, created_at: c.created_at }));
     return out;

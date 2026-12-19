@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { Sheet } from './Sheet';
 import { Icon } from './Icon';
 import { DateRange, rangeText } from './DateRange';
-import { PhotoPicker } from './Photos';
+import { PhotoGrid } from './Photos';
+import type { Viewing } from '../data/viewing';
 import type { Place } from '../data/places';
 import {
   compactPartner, hkDay, isOuting, ownerName, type CalEvent, type Owner,
@@ -21,11 +22,12 @@ interface Props {
   onSave: (e: CalEvent) => Promise<void>;
   onDelete: (e: CalEvent) => Promise<void>;
   onVisit: (e: CalEvent) => void;
+  onViewPhotos: (v: Viewing) => void;
   onClose: () => void;
 }
 
 // Add or edit a calendar entry: someone's busy time, or a date together.
-export function EventEditor({ existing, mode, place, day, places, onSave, onDelete, onVisit, onClose }: Props) {
+export function EventEditor({ existing, mode, place, day, places, onSave, onDelete, onVisit, onViewPhotos, onClose }: Props) {
   const linked = existing?.place || place?.id || '';
   const dateMode = mode === 'both' || !!linked || existing?.datePlan === true;
   const startDefault = existing?.start || (place && day < hkDay() ? hkDay() : day);
@@ -36,7 +38,7 @@ export function EventEditor({ existing, mode, place, day, places, onSave, onDele
   const [end, setEnd] = useState(existing?.end || startDefault);
   const [picking, setPicking] = useState(false);
   const [note, setNote] = useState(existing?.note || '');
-  const [photo, setPhoto] = useState(existing?.photo ?? null);
+  const [photos, setPhotos] = useState(existing?.photos ?? []);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<[string, string] | null>(null);
   const [askDelete, setAskDelete] = useState(false);
@@ -46,7 +48,7 @@ export function EventEditor({ existing, mode, place, day, places, onSave, onDele
   const draft: CalEvent = {
     id: existing?.id || '', owner: who, datePlan: who === 'both', title: title.trim(), start, end,
     pos: existing?.pos ?? 0, place: who === 'both' ? placeId || null : null, note: note.trim(),
-    addedVisit: existing?.addedVisit ?? false, skipped: existing?.skipped ?? false, photo: who === 'both' && placeId ? null : photo, memory: null,
+    addedVisit: existing?.addedVisit ?? false, skipped: existing?.skipped ?? false, photos: who === 'both' && placeId ? [] : photos, memory: null,
   };
   const fingerprint = JSON.stringify(draft);
   const [initial] = useState(fingerprint);
@@ -106,7 +108,8 @@ export function EventEditor({ existing, mode, place, day, places, onSave, onDele
           <textarea id="evNote" rows={2} maxLength={600} placeholder="Add a detail for each other" value={note} onChange={e => setNote(e.target.value)} />
         </label>
         {!draft.place && (
-          <PhotoPicker photo={photo} onPhoto={id => { setPhoto(id); changed(); }} busy={uploading} onBusy={setUploading} onError={m => setError(m ? ['saveEvent', m] : null)} />
+          <PhotoGrid photos={photos} onPhotos={ids => { setPhotos(ids); changed(); }} busy={uploading} onBusy={setUploading} onError={m => setError(m ? ['saveEvent', m] : null)}
+            title={title.trim() || heading} onView={onViewPhotos} />
         )}
         {error && <p className="error" role="alert">{error[1]}</p>}
         <button type="button" className="action primary" id="saveEvent" disabled={busy || uploading} onClick={save}>
