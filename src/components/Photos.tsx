@@ -78,7 +78,7 @@ export function PhotoGrid({ photos, onPhotos, busy, onBusy, onError, title, onVi
           {!busy && photos.length < MAX_PHOTOS && <button type="button" className="photo-add" aria-label="Add photos" onClick={choose}><Icon name="plus" /></button>}
         </div>
       )}
-      <span className="hint" role="status">{busy ? 'Adding photos…' : photos.length > 1 ? 'Hold a photo, then drag to reorder.' + (cover ? '' : ' The first is the cover.') : ''}</span>
+      {busy && <span className="hint" role="status">Adding photos…</span>}
     </div>
   );
 }
