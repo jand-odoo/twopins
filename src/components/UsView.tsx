@@ -8,7 +8,7 @@ import { nearHome } from '../data/location';
 import { money, people, type Note, type Person, type Place, type Profile } from '../data/places';
 import { moodLabel, since, today } from '../data/moods';
 import {
-  anniversaryInfo, compactPartner, hkDay, memories, photoUrl, shortDate, smallPhoto, showDate, timeLeft,
+  anniversaryInfo, compactPartner, eventPhotos, hkDay, memories, photoUrl, shortDate, smallPhoto, showDate, timeLeft,
   upcomingDates, type CalEvent,
 } from '../data/days';
 
@@ -185,11 +185,11 @@ function Timeline({ list, onRead }: { list: CalEvent[]; onRead: (e: CalEvent) =>
   return (
     <ol className="timeline">
       {list.map(e => {
-        const m = e.memory!, photo = m.photo ?? e.photo;
+        const m = e.memory!, [photo, ...more] = eventPhotos(e);
         return (
           <li key={e.id}>
             <button type="button" className="moment" data-plain={!photo} id={'memory-' + e.id} onClick={() => onRead(e)}>
-              {photo && <span className="moment-shot"><MemoryImage photo={photo} title={e.title} /></span>}
+              {photo && <span className="moment-shot"><MemoryImage photo={photo} title={e.title} />{more.length > 0 && <span className="shot-more" aria-label={`and ${more.length} more`}>+{more.length}</span>}</span>}
               <span className="moment-caption">
                 <span className="moment-date">{showDate(e.start, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                 <b className="od-truncate">{e.title}</b>

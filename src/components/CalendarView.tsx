@@ -7,7 +7,7 @@ import { OwnerMark } from './EventEditor';
 import { MemoryImage } from './MemorySheets';
 import { people, type Place } from '../data/places';
 import {
-  compactPartner, dateAt, dayEvents, dayText, eventWhen, firstDay, hkDay, multiDay, orderEvents, ownerName,
+  compactPartner, dateAt, dayEvents, dayText, eventPhotos, eventWhen, firstDay, hkDay, multiDay, orderEvents, ownerName,
   shiftDay, shortDate, showDate, stepMonth, type CalEvent, type Owner,
 } from '../data/days';
 
@@ -27,7 +27,7 @@ const travel = /trip|flight|holiday|travel|vacation|away/i;
 const rangeIcon = (e: CalEvent) => (travel.test(e.title) ? <Icon name="plane" /> : <OwnerMark who={e.owner} />);
 
 function EventArt({ e, place }: { e: CalEvent; place?: Place }): ReactNode {
-  if (e.memory) return <MemoryImage photo={e.memory.photo ?? e.photo} place={place} title={e.title} />;
+  if (e.memory) return <MemoryImage photo={eventPhotos(e)[0]} place={place} title={e.title} />;
   if (place) return <Photo place={place} />;
   if (e.photo) return <MemoryImage photo={e.photo} title={e.title} />;
   return <Icon name={e.start < e.end && travel.test(e.title) ? 'plane' : e.owner === 'both' ? 'heart' : 'calendar'} />;

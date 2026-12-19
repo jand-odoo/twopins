@@ -8,7 +8,7 @@ import { cleanPlace, describePlaces, insertPlace, PEOPLE, savedByList, slugify, 
 import { cleanEvent, insertEvent, lastOnDay, markDone, settlePastDates, skipDate, syncPlaceStatus, updateEvent, type EventRow } from '../_lib/events';
 import { musePlans } from '../_lib/muse-plans';
 import { deliver, validEndpoint, validKey, type Ping } from '../_lib/push';
-import { photoIdOf, photoPath, readPhoto, receiveImage, removePhoto, savePhoto, sweepPhotos } from '../_lib/photos';
+import { cleanPhotos, photoIdOf, photoList, photoPath, readPhoto, receiveImage, removePhoto, savePhoto, sweepPhotos } from '../_lib/photos';
 
 interface User { key: string; email: string; display_name: string; initial: string; photo: string | null }
 
@@ -324,9 +324,9 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
     const memory = await cleanMemory(db, body);
     if ('error' in memory) return fail(400, memory.error);
     const id = newId('visit');
-    await db.prepare(`INSERT INTO events (id, owner, title, start_day, end_day, place_id, date_plan, added_visit, visited, memory_note, memory_rating, memory_photo, created_by, position)
-                      VALUES (?, 'both', ?, ?, ?, ?, 1, 1, 1, ?, ?, ?, ?, ${lastOnDay})`)
-      .bind(id, place.name, day, day, placeId, memory.note, memory.rating, memory.photo, me.key, day).run();
+    await db.prepare(`INSERT INTO events (id, owner, title, start_day, end_day, place_id, date_plan, added_visit, visited, memory_note, memory_rating, memory_photo, memory_more, created_by, position)
+                      VALUES (?, 'both', ?, ?, ?, ?, 1, 1, 1, ?, ?, ?, ?, ?, ${lastOnDay})`)
+      .bind(id, place.name, day, day, placeId, memory.note, memory.rating, memory.cover, memory.more, me.key, day).run();
     await markDone(db, placeId, memory.rating);
     return reply({ id }, 201);
   }
@@ -362,10 +362,10 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
       if (old.start_day > hkToday()) return fail(400, 'You can mark this visit on the day');
       const body = await readJson(request);
       if (!body) return fail(400, 'Send a JSON object');
-      const memory = await cleanMemory(db, body);
+      const memory = await cleanMemory(db, body, old);
       if ('error' in memory) return fail(400, memory.error);
-      await db.prepare(`UPDATE events SET visited = 1, skipped = 0, memory_note = ?, memory_rating = ?, memory_photo = ?, updated_at = ${NOW} WHERE id = ?`)
-        .bind(memory.note, memory.rating, memory.photo, id).run();
+      await db.prepare(`UPDATE events SET visited = 1, skipped = 0, memory_note = ?, memory_rating = ?, memory_photo = ?, memory_more = ?, updated_at = ${NOW} WHERE id = ?`)
+        .bind(memory.note, memory.rating, memory.cover, memory.more, id).run();
       await markDone(db, old.place_id, memory.rating);
       return reply({ ok: true });
     }
@@ -451,12 +451,13 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
   return fail(405, 'Method not allowed');
 }
 
-async function cleanMemory(db: D1Database, b: Record<string, unknown>): Promise<{ note: string | null; rating: number | null; photo: string | null } | { error: string }> {
+/** Validates a memory. `old` keeps its other photos when only one `photo` is sent (an older app version). */
+async function cleanMemory(db: D1Database, b: Record<string, unknown>, old?: EventRow): Promise<{ note: string | null; rating: number | null; cover: string | null; more: string | null } | { error: string }> {
   const note = typeof b.note === 'string' ? b.note.trim() : '';
   if (note.length > 900) return { error: 'note must be at most 900 characters' };
   const rating = b.rating == null || b.rating === 0 ? null : b.rating;
   if (rating != null && !(Number.isInteger(rating) && (rating as number) >= 1 && (rating as number) <= 5)) return { error: 'rating must be 1–5' };
-  const photo = typeof b.photo === 'string' && b.photo ? b.photo : null;
-  if (photo && !(await exists(db, 'photos', photo))) return { error: 'No such photo' };
-  return { note: note || null, rating: rating as number | null, photo };
+  const photos = await cleanPhotos(db, 'photos' in b ? b.photos : photoList(typeof b.photo === 'string' ? b.photo : null, old?.memory_more ?? null));
+  if ('error' in photos) return photos;
+  return { note: note || null, rating: rating as number | null, ...photos };
 }

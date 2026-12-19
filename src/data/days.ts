@@ -3,7 +3,7 @@
 import { people, type Person } from './places';
 
 export type Owner = Person | 'both';
-export interface Memory { note: string; rating: number; photo: string | null }
+export interface Memory { note: string; rating: number; photos: string[] }  // photos: ids, the first is the cover
 export interface CalEvent {
   id: string; owner: Owner; title: string; start: string; end: string;
   pos: number;                       // hand-set order within its start day
@@ -86,6 +86,9 @@ export function anniversaryInfo(since: string, today = hkDay()) {
   return { elapsed: spanText(since, today), days: elapsed, remaining: remaining ? spanText(today, next) : 'Today', next };
 }
 
+export const MAX_PHOTOS = 10; // on one memory (same as the API)
+/** What a date shows: our own photos, else its plan's picture. */
+export const eventPhotos = (e: CalEvent) => (e.memory?.photos.length ? e.memory.photos : e.photo ? [e.photo] : []);
 export const photoUrl = (id: string) => '/api/photos/' + encodeURIComponent(id);
 /** The 512 px copy of one of our photos, for lists and cards (other links are left alone). */
 export const smallPhoto = (src: string) => (src.startsWith('/api/photos/') ? src + '?size=small' : src);

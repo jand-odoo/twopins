@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Sheet } from './Sheet';
 import { Icon } from './Icon';
 import { DateRange, rangeText } from './DateRange';
-import { PhotoPicker } from './MemorySheets';
+import { PhotoPicker } from './Photos';
 import type { Place } from '../data/places';
 import {
   compactPartner, hkDay, isOuting, ownerName, type CalEvent, type Owner,

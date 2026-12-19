@@ -10,7 +10,7 @@ export interface EventInput {
 /** An event as stored. */
 export interface EventRow extends EventInput {
   id: string; visited: number; skipped: number; added_visit: number; created_by: string;
-  memory_note: string | null; memory_rating: number | null; memory_photo: string | null;
+  memory_note: string | null; memory_rating: number | null; memory_photo: string | null; memory_more: string | null;
 }
 
 /** SQL for "after everything already on that day" (binds the day). */
@@ -89,7 +89,7 @@ export async function settlePastDates(db: D1Database) {
 
 /** We didn't go after all: the date stays in the calendar, its memory goes, and the place is no longer done (unless we've been there another time). */
 export async function skipDate(db: D1Database, id: string, placeId: string | null) {
-  await db.prepare(`UPDATE events SET visited = 0, skipped = 1, memory_note = NULL, memory_rating = NULL, memory_photo = NULL, updated_at = ${NOW} WHERE id = ?`).bind(id).run();
+  await db.prepare(`UPDATE events SET visited = 0, skipped = 1, memory_note = NULL, memory_rating = NULL, memory_photo = NULL, memory_more = NULL, updated_at = ${NOW} WHERE id = ?`).bind(id).run();
   await db.prepare(`UPDATE places SET status = 'shortlisted', updated_at = ${NOW} WHERE id = ? AND status = 'done'
     AND NOT EXISTS (SELECT 1 FROM events WHERE place_id = places.id AND visited = 1)`).bind(placeId).run();
   await syncPlaceStatus(db, placeId);

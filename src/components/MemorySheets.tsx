@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Sheet } from './Sheet';
 import { Icon } from './Icon';
 import { Photo } from './bits';
 import type { Place } from '../data/places';
-import { dayText, hkDay, isOuting, photoUrl, shrinkPhoto, type CalEvent, type Memory } from '../data/days';
-import { api } from '../data/api';
+import { dayText, eventPhotos, hkDay, isOuting, photoUrl, type CalEvent, type Memory } from '../data/days';
+import { PhotoAlbum, PhotoGrid } from './Photos';
+import type { Viewing } from './PhotoViewer';
 
 export function Stars({ n }: { n: number }) {
   return <span className="saved-stars" role="img" aria-label={n + ' out of 5 stars'}>{Array.from({ length: n }, (_, i) => <Icon key={i} name="star" />)}</span>;
@@ -18,38 +19,7 @@ export function MemoryImage({ photo, place, title }: { photo?: string | null; pl
 }
 
 /** A date that only counts as visited (it marks itself once it's over): no photo, stars or note yet. */
-const nothingYet = (e: CalEvent) => !e.addedVisit && !!e.memory && !e.memory.photo && !e.memory.rating && !e.memory.note;
-
-/** "Photo (optional)": a wide tile to add one, then the picture with × and Change on it. Uploads as soon as it's picked.
- *  `fallback` is a picture it shows until it has its own (a date's plan picture); that one can't be removed here. */
-export function PhotoPicker({ photo, onPhoto, busy, onBusy, onError, fallback = null }: {
-  photo: string | null; onPhoto: (id: string | null) => void; busy: boolean; onBusy: (on: boolean) => void; onError: (msg: string) => void; fallback?: string | null;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  const shown = photo ?? fallback, choose = () => input.current?.click();
-  async function pick(file: File | undefined) {
-    if (!file) return;
-    onBusy(true); onError('');
-    try { onPhoto((await api.uploadPhoto(await shrinkPhoto(file))).id); }
-    catch { onError('This photo could not be added. Try a JPEG or PNG.'); }
-    finally { onBusy(false); if (input.current) input.current.value = ''; }
-  }
-  return (
-    <div className="od-field" role="group" aria-labelledby="photoLabel">
-      <span id="photoLabel">Photo (optional)</span>
-      <input hidden type="file" ref={input} accept="image/*" aria-label="Choose a photo" onChange={e => pick(e.target.files?.[0])} />
-      {shown ? (
-        <div className="photo-wide">
-          <img alt="" src={photoUrl(shown)} />
-          {photo && !busy && <button type="button" className="photo-remove" aria-label="Remove photo" onClick={() => onPhoto(null)}><Icon name="close" /></button>}
-          <button type="button" className="photo-change" aria-label="Change photo" disabled={busy} onClick={choose}><span><Icon name="camera" />{busy ? 'Adding photo…' : 'Change'}</span></button>
-        </div>
-      ) : (
-        <button type="button" className="photo-add" disabled={busy} onClick={choose}><Icon name="camera" />{busy ? 'Adding photo…' : 'Add a photo'}</button>
-      )}
-    </div>
-  );
-}
+const nothingYet = (e: CalEvent) => !e.addedVisit && !!e.memory && !e.memory.photos.length && !e.memory.rating && !e.memory.note;
 
 interface EditorProps {
   entry: CalEvent | null;      // a planned date to mark as visited, or a memory to edit
@@ -69,7 +39,7 @@ export function MemoryEditor({ entry, place, places, events, onSave, onDelete, o
   const blank = !!entry && nothingYet(entry); // nothing to delete: "We didn't go" is on the sheet before this one
   const [placeId, setPlaceId] = useState(entry?.place || place?.id || '');
   const [day, setDay] = useState(entry?.start || today);
-  const [photo, setPhoto] = useState<string | null>(existing?.photo ?? null);
+  const [photos, setPhotos] = useState(existing?.photos ?? []);
   const [rating, setRating] = useState(existing?.rating ?? 0);
   const [note, setNote] = useState(existing?.note ?? '');
   const [error, setError] = useState('');
@@ -85,7 +55,7 @@ export function MemoryEditor({ entry, place, places, events, onSave, onDelete, o
     if (!planned && !chosen) return setError('Choose a place first.');
     if (!planned && (!day || day > today)) return setError('Choose today or an earlier date.');
     setBusy(true); setError('');
-    try { await onSave(entry ?? match ?? null, placeId, planned ? entry!.start : day, { note: note.trim(), rating, photo }); }
+    try { await onSave(entry ?? match ?? null, placeId, planned ? entry!.start : day, { note: note.trim(), rating, photos }); }
     catch { setError('Couldn’t save that. Try again.'); setBusy(false); }
   }
 
@@ -107,7 +77,7 @@ export function MemoryEditor({ entry, place, places, events, onSave, onDelete, o
             </label>
           </>
         )}
-        <PhotoPicker photo={photo} onPhoto={setPhoto} busy={uploading} onBusy={setUploading} onError={setError} fallback={entry?.photo} />
+        <PhotoGrid photos={photos} onPhotos={setPhotos} busy={uploading} onBusy={setUploading} onError={setError} fallback={entry?.photo} />
         <fieldset className="group">
           <legend>How was it?</legend>
           <div className="rate-row">
@@ -129,7 +99,7 @@ export function MemoryEditor({ entry, place, places, events, onSave, onDelete, o
         {existing && !blank && !askDelete && <button type="button" className="remove-date" onClick={() => setAskDelete(true)}>Delete memory</button>}
         {existing && askDelete && (
           <div id="forgetCheck">
-            <p className="hint">Delete this memory and its photo? {planned ? 'The date stays in Calendar as one you didn’t go on.' : 'This also removes the visit from Calendar.'}</p>
+            <p className="hint">Delete this memory and its photos? {planned ? 'The date stays in Calendar as one you didn’t go on.' : 'This also removes the visit from Calendar.'}</p>
             <div className="od-row">
               <button type="button" className="action secondary od-fill" onClick={() => setAskDelete(false)}>Cancel</button>
               <button type="button" className="action remove-confirm od-fill" disabled={busy}
@@ -142,19 +112,21 @@ export function MemoryEditor({ entry, place, places, events, onSave, onDelete, o
   );
 }
 
-export function ReadMemory({ entry, place, onEdit, onSkip, onViewPlace, onClose }: {
-  entry: CalEvent; place?: Place; onEdit: () => void; onSkip: () => Promise<void>; onViewPlace?: () => void; onClose: () => void;
+export function ReadMemory({ entry, place, onEdit, onSkip, onViewPlace, onViewPhotos, onClose }: {
+  entry: CalEvent; place?: Place; onEdit: () => void; onSkip: () => Promise<void>; onViewPlace?: () => void; onViewPhotos: (v: Viewing) => void; onClose: () => void;
 }) {
-  const m = entry.memory!, blank = nothingYet(entry);
+  const m = entry.memory!, blank = nothingYet(entry), photos = eventPhotos(entry);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   return (
     <Sheet title="Our memory" onClose={onClose}>
       <div className="od-stack memory-reading">
-        <div className="reading-photo"><MemoryImage photo={m.photo ?? entry.photo} place={place} title={entry.title} /></div>
+        {photos.length
+          ? <PhotoAlbum photos={photos} title={entry.title} line={dayText(entry.start)} onView={onViewPhotos} />
+          : <div className="reading-photo"><MemoryImage place={place} title={entry.title} /></div>}
         <div className="recap"><strong>{entry.title}</strong><span>{dayText(entry.start)}{place ? ' · ' + place.area : ''}</span></div>
         {m.rating > 0 && <Stars n={m.rating} />}
         {m.note && <p>{m.note}</p>}
-        <button type="button" className="action primary" onClick={onEdit}><Icon name={blank ? 'camera' : 'pen'} />{blank ? 'Add a photo or note' : 'Edit memory'}</button>
+        <button type="button" className="action primary" onClick={onEdit}><Icon name={blank ? 'camera' : 'pen'} />{blank ? 'Add photos or a note' : 'Edit memory'}</button>
         {place && onViewPlace && <button type="button" className="action secondary" onClick={onViewPlace}><Icon name="pin" />View place</button>}
         {error && <p className="error" role="alert">{error}</p>}
         {blank && <button type="button" className="us-text" disabled={busy} onClick={async () => {

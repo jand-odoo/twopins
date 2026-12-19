@@ -59,7 +59,7 @@ Photos are resized on the phone, converted to WebP by the private Worker
 
 ## Data
 D1 database `twopins` (schema `migrations/`, seed `seed/seed.sql`: the 3 real places from the brief).
-Tables: `users`, `places`, `saves`, `hearts`, `comments`, `events` (calendar entries and memories), `photos`, `moods` (every mood check-in; the latest per person is shown), `push_subs` (phones with notifications on), `settings`. Photo files are in R2 under their photo id; the `photos` table keeps who added each one. Lists and cards load a 512 px copy (`small/<id>`, `?size=small`), and the app keeps photos on the phone after the first load.
+Tables: `users`, `places`, `saves`, `hearts`, `comments`, `events` (calendar entries and memories), `photos`, `moods` (every mood check-in; the latest per person is shown), `push_subs` (phones with notifications on), `settings`. Photo files are in R2 under their photo id; the `photos` table keeps who added each one. A memory holds up to 10: `events.memory_photo` is the cover, `events.memory_more` the rest (JSON list of ids, in order). Lists and cards load a 512 px copy (`small/<id>`, `?size=small`), and the app keeps photos on the phone after the first load.
 
 ## Muse API
 

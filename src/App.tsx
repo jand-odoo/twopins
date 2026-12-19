@@ -16,7 +16,7 @@ import { dayText, hkDay, memories, type CalEvent, type Memory, type Owner } from
 import { api, ApiError, dropCopy, load, loadCopy, type Loaded } from './data/api';
 import { useLocation } from './data/location';
 import { animate, useBackStack } from './data/motion';
-import { PhotoViewer } from './components/PhotoViewer';
+import { PhotoViewer, type Viewing } from './components/PhotoViewer';
 import { MoodSheet } from './components/MoodSheet';
 import { today } from './data/moods';
 import { resyncPush } from './data/push';
@@ -65,7 +65,7 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<Tab>('home');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [viewing, setViewing] = useState<{ place: Place; closing?: boolean } | null>(null);
+  const [viewing, setViewing] = useState<(Viewing & { closing?: boolean }) | null>(null);
   const [activeDate, setActiveDate] = useState<string | null>(null);
   const [calDay, setCalDay] = useState(hkDay);
   const [usPage, setUsPage] = useState<'settings' | 'memories' | null>(null); // a page opened from Us
@@ -396,7 +396,8 @@ export default function App() {
           onFilters={() => setSheet({ kind: 'filters', anchor: 'map' })}
           filters={filters} onSetFilters={setFilters}
           onClearFilters={startOver} onLike={toggleLike}
-          onViewPhoto={p => p.image && setViewing({ place: p })}
+          onViewPhoto={p => p.image && setViewing({ images: [p.image], start: 0, title: p.name, line: [p.area, p.label || p.kind].filter(Boolean).join(' · '),
+            thumb: () => document.querySelector('.mini-open') })}
           onStatus={(p, next) => {
             const before = p.status;
             const set = (value: string | undefined) => setPlaces(list => list.map(x => (x.id === p.id ? { ...x, status: value } : x)));
@@ -476,6 +477,7 @@ export default function App() {
       {sheet?.kind === 'read' && (
         <ReadMemory entry={sheet.entry} place={byId(sheet.entry.place)}
           onEdit={() => setSheet({ kind: 'memory', entry: sheet.entry, place: null })} onSkip={() => skipDate(sheet.entry)}
+          onViewPhotos={setViewing}
           onViewPlace={selected ? undefined : () => { const p = byId(sheet.entry.place); if (p) { setVisitsMap(false); openPlace(p); } }}
           onClose={closeSheet} />
       )}
@@ -492,7 +494,7 @@ export default function App() {
             catch { announce('Couldn’t save your mood. Try again.'); }
           }} />
       )}
-      {viewing && <PhotoViewer place={viewing.place} closing={viewing.closing} thumb={() => document.querySelector('.mini-open')} onClose={() => setViewing(null)} />}
+      {viewing && <PhotoViewer {...viewing} onClose={() => setViewing(null)} />}
     </main>
   );
 }

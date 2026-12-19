@@ -13,7 +13,7 @@ interface Row {
 interface EventRow {
   id: string; owner: string; title: string; start_day: string; end_day: string; position?: number;
   place_id: string | null; note: string | null; date_plan: number; added_visit: number; visited: number; skipped?: number; photo?: string | null;
-  memory_note: string | null; memory_rating: number | null; memory_photo: string | null;
+  memory_note: string | null; memory_rating: number | null; memory_photo: string | null; memory_more?: string | null;
 }
 interface Bootstrap {
   me: string;
@@ -119,7 +119,7 @@ function unpack(b: Bootstrap): Loaded {
   const events = b.events.map((e): CalEvent => ({
     id: e.id, owner: ownerOf(e.owner), title: e.title, start: e.start_day, end: e.end_day, pos: e.position ?? 0,
     place: e.place_id, note: e.note ?? '', datePlan: !!e.date_plan, addedVisit: !!e.added_visit, skipped: !!e.skipped, photo: e.photo ?? null,
-    memory: e.visited ? { note: e.memory_note ?? '', rating: e.memory_rating ?? 0, photo: e.memory_photo } : null,
+    memory: e.visited ? { note: e.memory_note ?? '', rating: e.memory_rating ?? 0, photos: [...(e.memory_photo ? [e.memory_photo] : []), ...(e.memory_more ? JSON.parse(e.memory_more) as string[] : [])] } : null,
   }));
   return { places, notes, events, anniversary: b.settings.anniversary ?? '' };
 }
@@ -132,7 +132,7 @@ const eventBody = (e: CalEvent) => ({
   owner: ownerKey(e.owner), title: e.title, start_day: e.start, end_day: e.end,
   place_id: e.place, note: e.note, photo: e.photo,
 });
-const memoryBody = (m: Memory) => ({ note: m.note, rating: m.rating || null, photo: m.photo });
+const memoryBody = (m: Memory) => ({ note: m.note, rating: m.rating || null, photos: m.photos });
 
 export const api = {
   heart: (id: string, on: boolean) => call(on ? 'PUT' : 'DELETE', `places/${enc(id)}/heart`),

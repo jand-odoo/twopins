@@ -129,13 +129,28 @@ const PATH = '/api/photos/';
 export const photoPath = (id: string) => PATH + id;
 export const photoIdOf = (url: string | null) => (url?.startsWith(PATH) && /^[\w-]+$/.test(url.slice(PATH.length)) ? url.slice(PATH.length) : null);
 
+export const MAX_PHOTOS = 10; // on one memory
+/** A list of photos as stored: the cover in its own column, the rest as a JSON list of ids. */
+export const photoList = (cover: string | null, more: string | null): string[] => [...(cover ? [cover] : []), ...(more ? JSON.parse(more) as string[] : [])];
+
+/** Checks a list of photo ids the app sent and splits it for storing. */
+export async function cleanPhotos(db: D1Database, v: unknown): Promise<{ cover: string | null; more: string | null } | { error: string }> {
+  if (!Array.isArray(v) || !v.every(id => typeof id === 'string' && id)) return { error: 'photos must be a list of photo ids' };
+  const ids = [...new Set(v as string[])];
+  if (ids.length > MAX_PHOTOS) return { error: `At most ${MAX_PHOTOS} photos` };
+  const found = await db.prepare('SELECT COUNT(*) AS n FROM photos WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids)).first<{ n: number }>();
+  if (found?.n !== ids.length) return { error: 'No such photo' };
+  return { cover: ids[0] ?? null, more: ids.length > 1 ? JSON.stringify(ids.slice(1)) : null };
+}
+
 /** Delete photos nothing shows any more (replaced, removed, or picked and never saved) once they're a day old.
- *  Photos are linked from exactly four places: a profile, a plan, a memory, and a place's cover. */
+ *  Photos are linked from exactly five places: a profile, a plan, a memory's cover and its other photos, and a place's cover. */
 export async function sweepPhotos(env: Env) {
   const { results } = await env.DB.prepare(`SELECT id FROM photos WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')
       AND id NOT IN (SELECT photo FROM users WHERE photo IS NOT NULL)
       AND id NOT IN (SELECT photo FROM events WHERE photo IS NOT NULL)
       AND id NOT IN (SELECT memory_photo FROM events WHERE memory_photo IS NOT NULL)
+      AND id NOT IN (SELECT j.value FROM events, json_each(events.memory_more) j WHERE events.memory_more IS NOT NULL)
       AND ? || id NOT IN (SELECT image_url FROM places WHERE image_url IS NOT NULL)`).bind(PATH).all<{ id: string }>();
   for (const { id } of results) await removePhoto(env, id);
 }
