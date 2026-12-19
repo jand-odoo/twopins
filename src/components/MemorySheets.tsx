@@ -92,7 +92,6 @@ export function MemoryEditor({ entry, place, places, events, onSave, onDelete, o
         <label className="od-field">Our note
           <textarea maxLength={900} rows={3} placeholder="What do we want to remember?" value={note} onChange={e => setNote(e.target.value)} />
         </label>
-        <p className="hint">{planned ? 'This date stays in Calendar.' : 'This visit also appears in Calendar.'} Saved for both of you.</p>
         {error && <p className="error" role="alert">{error}</p>}
         <button type="button" className="action primary" id="storeMemory" disabled={busy || uploading} onClick={save}>
           {match ? 'Mark planned date as visited' : existing ? 'Save changes' : 'Save memory'}
