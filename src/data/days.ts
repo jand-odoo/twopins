@@ -87,7 +87,7 @@ export function anniversaryInfo(since: string, today = hkDay()) {
 }
 
 export const MAX_PHOTOS = 10; // on one memory, plan or place (same as the API)
-/** What a date shows: our own photos, else its plan's. */
+/** What a date shows in Calendar: its memory's photos, else its plan's. A memory itself never shows the plan's. */
 export const eventPhotos = (e: CalEvent) => (e.memory?.photos.length ? e.memory.photos : e.photos);
 export const photoUrl = (id: string) => '/api/photos/' + encodeURIComponent(id);
 /** Everything there is to see of a place: its cover, the photos we added, then the ones from our memories there. */

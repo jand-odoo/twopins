@@ -3,7 +3,7 @@ import { Sheet } from './Sheet';
 import { Icon } from './Icon';
 import { Photo } from './bits';
 import type { Place } from '../data/places';
-import { dayText, eventPhotos, hkDay, isOuting, photoUrl, type CalEvent, type Memory } from '../data/days';
+import { dayText, hkDay, isOuting, photoUrl, type CalEvent, type Memory } from '../data/days';
 import { PhotoAlbum, PhotoGrid } from './Photos';
 import type { Viewing } from '../data/viewing';
 
@@ -78,7 +78,7 @@ export function MemoryEditor({ entry, place, places, events, onSave, onDelete, o
             </label>
           </>
         )}
-        <PhotoGrid photos={photos} onPhotos={setPhotos} busy={uploading} onBusy={setUploading} onError={setError} title={title || 'Our memory'} onView={onViewPhotos} fallback={entry?.photos} />
+        <PhotoGrid photos={photos} onPhotos={setPhotos} busy={uploading} onBusy={setUploading} onError={setError} title={title || 'Our memory'} onView={onViewPhotos} />
         <fieldset className="group">
           <legend>How was it?</legend>
           <div className="rate-row">
@@ -115,7 +115,7 @@ export function MemoryEditor({ entry, place, places, events, onSave, onDelete, o
 export function ReadMemory({ entry, place, onEdit, onSkip, onViewPlace, onViewPhotos, onClose }: {
   entry: CalEvent; place?: Place; onEdit: () => void; onSkip: () => Promise<void>; onViewPlace?: () => void; onViewPhotos: (v: Viewing) => void; onClose: () => void;
 }) {
-  const m = entry.memory!, blank = nothingYet(entry), photos = eventPhotos(entry);
+  const m = entry.memory!, blank = nothingYet(entry), photos = m.photos;
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   return (
     <Sheet title="Our memory" onClose={onClose}>

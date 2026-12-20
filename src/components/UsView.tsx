@@ -8,7 +8,7 @@ import { nearHome } from '../data/location';
 import { money, people, type Note, type Person, type Place, type Profile } from '../data/places';
 import { moodLabel, since, today } from '../data/moods';
 import {
-  anniversaryInfo, compactPartner, eventPhotos, hkDay, memories, photoUrl, shortDate, smallPhoto, showDate, timeLeft,
+  anniversaryInfo, compactPartner, hkDay, memories, photoUrl, shortDate, smallPhoto, showDate, timeLeft,
   upcomingDates, type CalEvent,
 } from '../data/days';
 
@@ -185,7 +185,7 @@ function Timeline({ list, onRead }: { list: CalEvent[]; onRead: (e: CalEvent) =>
   return (
     <ol className="timeline">
       {list.map(e => {
-        const m = e.memory!, [photo, ...more] = eventPhotos(e);
+        const m = e.memory!, [photo, ...more] = m.photos;
         return (
           <li key={e.id}>
             <button type="button" className="moment" data-plain={!photo} id={'memory-' + e.id} onClick={() => onRead(e)}>

@@ -17,18 +17,18 @@ function showTile(rail: HTMLElement | null, i: number) {
 const upload = async (file: File) => (await api.uploadPhoto(await shrinkPhoto(file))).id;
 
 /** "Photos (optional)": every photo in a grid, the first one is the cover. Pick several at once, tap one to see it
- *  full screen, hold one to rearrange them. `fallback`: photos it shows until it has its own (a memory's plan). `cover`: a picture that
- *  always stays first (a place's, from Muse). Neither can be changed here. */
-export function PhotoGrid({ photos, onPhotos, busy, onBusy, onError, title, onView, fallback = [], cover }: {
+ *  full screen, hold one to rearrange them. `cover`: a picture that always stays first
+ *  (a place's, from Muse); it can't be changed here. */
+export function PhotoGrid({ photos, onPhotos, busy, onBusy, onError, title, onView, cover }: {
   photos: string[]; onPhotos: (ids: string[]) => void; busy: boolean; onBusy: (on: boolean) => void; onError: (msg: string) => void;
-  title: string; onView: (v: Viewing) => void; fallback?: string[]; cover?: string;
+  title: string; onView: (v: Viewing) => void; cover?: string;
 }) {
   const field = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null), grid = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState<(string | null)[]>([]); // the ones being uploaded, in order: their id once they're in
   const move = (from: number, to: number) => { const ids = [...photos]; ids.splice(to, 0, ...ids.splice(from, 1)); onPhotos(ids); };
   const { arranging, stop } = useArrange(field, !busy && photos.length > 1, move);
-  const choose = () => input.current?.click(), empty = !photos.length && !adding.length && !fallback.length && !cover;
-  const shown = [...(cover ? [cover] : []), ...(photos.length ? photos : fallback).map(photoUrl)];
+  const choose = () => input.current?.click(), empty = !photos.length && !adding.length && !cover;
+  const shown = [...(cover ? [cover] : []), ...photos.map(photoUrl)];
   const open = (start: number) => onView(viewPhotos(shown, start, title, '', i => grid.current?.querySelectorAll('img')[i]));
 
   async function pick(files: File[]) {
@@ -71,9 +71,6 @@ export function PhotoGrid({ photos, onPhotos, busy, onBusy, onError, title, onVi
             </div>
           ))}
           {photos.length > 0 && !cover && <span className="photo-tag photo-first">Cover</span>}
-          {!photos.length && !adding.length && fallback.map((id, i) => (
-            <div key={id} className="photo-tile"><button type="button" className="photo-pick" aria-label={`See plan photo ${i + 1} full screen`} onClick={() => open(i)}><img alt="" src={smallPhoto(photoUrl(id))} /></button>{i === 0 && <span className="photo-tag">From the plan</span>}</div>
-          ))}
           {adding.map((id, i) => <div key={id ?? i} className="photo-tile" data-wait={!id}>{id && <img alt="" src={smallPhoto(photoUrl(id))} />}</div>)}
           {!busy && photos.length < MAX_PHOTOS && <button type="button" className="photo-add" aria-label="Add photos" onClick={choose}><Icon name="plus" /></button>}
         </div>
