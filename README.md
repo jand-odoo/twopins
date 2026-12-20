@@ -99,7 +99,7 @@ Fields (all optional except `name` and `area` on create):
 `vibe` (list of words), `mood`, `indoor_outdoor` (indoor / outdoor / both), `price_per_person` (int, in `currency`), `currency` (three-letter code such as HKD, JPY, TWD; default HKD; the old `price_per_person_hkd` is still accepted and means HKD),
 `price_from` (bool), `price_note`, `deal` (short badge, e.g. "50% OFF"), `hours`, `valid_until` (YYYY-MM-DD),
 `booking`, `description`, `notes`, `image_url`, `image_alt`, `image_w`, `image_h`, `source_type`
-(reel / screenshot / chat / manual; default reel), `source_url`, `status` (idea / shortlisted / planned / done / expired),
+(reel / screenshot / chat / manual; default reel), `source_url`, `google_url` (the place's own Google Maps link; without it the app's Google Maps button searches by name and address), `status` (idea / shortlisted / planned / done / expired),
 `planned_date`, `rating` (1–5), `saved_by` (list of `jonathan` / `partner`: who shared the reel).
 
 ```bash

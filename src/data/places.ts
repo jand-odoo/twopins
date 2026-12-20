@@ -22,6 +22,7 @@ export interface Place {
   notes?: string;
   status?: string;
   sourceUrl?: string;
+  googleUrl?: string; // its own Google Maps link, used instead of a search
   archived?: boolean;     // hidden from the feed and map; shown under Filters › Status › Archived
   detail: string;
   savedBy: Person[];
@@ -53,6 +54,14 @@ export function priceText(amount: number, currency = 'HKD') {
 }
 export const money = (p: Pick<Place, 'price' | 'from' | 'currency'>) =>
   p.price === 0 ? 'Free' : p.price === null ? '' : (p.from ? 'From ' : '') + priceText(p.price, p.currency);
+/** Opens a place in Google Maps: its own link if it has one, else a search that finds its Google page.
+ *  Our markets are mostly seasonal events with no Google page (a Christmas market), so those search for the venue instead. */
+export function googleMapsUrl(p: Pick<Place, 'name' | 'area' | 'address' | 'category' | 'lat' | 'lng' | 'googleUrl'>) {
+  if (p.googleUrl) return p.googleUrl;
+  const address = (p.address ?? '').replace(/\s*\([^)]*\)/g, '').trim(); // without side notes like "(5 min from the MTR)"
+  const query = address ? (p.category === 'market' ? address : p.name + ', ' + address) : p.lat != null ? `${p.lat},${p.lng}` : p.name + ', ' + p.area;
+  return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(query);
+}
 /** Currencies offered when adding or editing a place (others still show fine if Muse saves them). */
 export const currencies = ['HKD', 'JPY', 'TWD', 'KRW', 'CNY', 'MOP', 'THB', 'SGD', 'MYR', 'VND', 'IDR', 'PHP', 'USD', 'EUR', 'GBP', 'AUD'];
 

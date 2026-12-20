@@ -22,7 +22,7 @@ function fieldsOf(p: Place) {
     name: p.name, area: p.area, address: p.address ?? '', category: p.category || 'other', label: p.label ?? '', mood: p.mood,
     price_per_person: p.price == null ? '' : String(p.price), currency: p.currency, deal: p.deal ?? '', valid_until: p.validUntil ?? '',
     price_note: p.priceNote ?? '', hours: p.hours ?? '', booking: p.booking ?? '', description: p.detail,
-    notes: p.notes ?? '', source_url: p.sourceUrl ?? '',
+    notes: p.notes ?? '', source_url: p.sourceUrl ?? '', google_url: p.googleUrl ?? '',
   };
 }
 type Fields = ReturnType<typeof fieldsOf>;
@@ -41,6 +41,7 @@ export function EditPlaceSheet({ place, onSave, onClose }: { place: Place; onSav
     if (!f.area.trim()) return setError('Enter the area.');
     if (f.price_per_person !== '' && !/^\d{1,8}$/.test(f.price_per_person.trim())) return setError('Price must be a whole number.');
     if (f.source_url.trim() && !/^https?:\/\//.test(f.source_url.trim())) return setError('The link should start with https://');
+    if (f.google_url.trim() && !/^https:\/\//.test(f.google_url.trim())) return setError('The Google Maps link should start with https://');
     // Send only what changed.
     const changes: Record<string, unknown> = {};
     for (const k of Object.keys(f) as (keyof Fields)[]) {
@@ -86,6 +87,7 @@ export function EditPlaceSheet({ place, onSave, onClose }: { place: Place; onSav
         {area('booking', 'Booking', 300)}
         {area('description', 'Description', 2000)}
         {area('notes', 'Good to know', 2000)}
+        {text('google_url', 'Google Maps link (if the button opens the wrong page)', 1000, { type: 'url', inputMode: 'url' })}
         {text('source_url', 'Link to the reel or post', 500, { type: 'url', inputMode: 'url' })}
         {error && <p className="error" role="alert">{error}</p>}
         <button type="button" className="action primary" disabled={busy} onClick={save}>Save changes</button>

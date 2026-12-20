@@ -13,6 +13,8 @@ const bool: Check = v => (v == null || typeof v === 'boolean' ? null : 'must be 
 const day: Check = v => (v == null || isDay(v) ? null : 'must be a date like 2027-01-10');
 const oneOf = (list: string[]): Check => v => (v == null ? null : list.includes(v as string) ? null : 'must be one of ' + list.join(', '));
 const link = (max: number): Check => v => text(max)(v) ?? (v == null || /^(https:\/\/|http:\/\/|\/)/.test(v as string) ? null : 'must be a link');
+// A link to Google Maps itself (a shared link or one copied from the address bar).
+const googleLink: Check = v => link(1000)(v) ?? (v == null || /^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.(com|[a-z]{2}|com?\.[a-z]{2})|(www\.)?google\.(com|[a-z]{2}|com?\.[a-z]{2})\/maps)([/?]|$)/.test(v as string) ? null : 'must be a Google Maps link');
 // A three-letter currency code (HKD, JPY, TWD…) that prices can be shown in.
 const code: Check = v => {
   if (v == null) return null;
@@ -26,7 +28,7 @@ export const PLACE_FIELDS: Record<string, Check> = {
   category: text(30), label: text(40), vibe: tags, mood: text(30), indoor_outdoor: oneOf(['indoor', 'outdoor', 'both']),
   price_per_person: int(0, 99999999), currency: code, price_from: bool, price_note: text(600), deal: text(40), hours: text(300),
   valid_until: day, booking: text(300), description: text(2000), notes: text(2000), image_url: link(500), image_alt: text(200),
-  image_w: int(1, 10000), image_h: int(1, 10000), source_type: text(30), source_url: link(500),
+  image_w: int(1, 10000), image_h: int(1, 10000), source_type: text(30), source_url: link(500), google_url: googleLink,
   status: oneOf(STATUSES), planned_date: day, rating: int(1, 5),
 };
 const NOT_NULL = new Set(['name', 'area', 'approx', 'category', 'vibe', 'price_from', 'currency', 'status']);
