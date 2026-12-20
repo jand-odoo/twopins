@@ -140,8 +140,6 @@ input::placeholder{color:var(--muted);opacity:1;font-size:var(--label)}
 .chip[aria-pressed=true]{color:var(--jam)}
 .chip[aria-pressed=true]:before,#refine.active:before{background:var(--blush);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cherry) 26%,transparent)}
 #refine.active{color:var(--jam)}
-#promo[aria-pressed=true]:before{background:var(--lemon);box-shadow:var(--soft)}
-#promo[aria-pressed=true]{color:var(--ticket)}
 .chip span{min-width:0}
 #places{--od-cols:2;gap:16px var(--gap)}
 .place{position:relative;min-width:0}
@@ -211,13 +209,11 @@ p{font-size:var(--regular);line-height:1.5}
 @keyframes beat{40%{transform:scale(1.24)}}
 @media(hover:hover){
  .open:hover .od-media{transform:scale(1.04)}
- .open:hover .title,.tab:hover,.chip:not(#promo):hover,.round:not(.primary):hover{color:var(--jam)}
+ .open:hover .title,.tab:hover,.chip:hover,.round:not(.primary):hover{color:var(--jam)}
  .heart:hover{transform:scale(1.07)}
  .heart:active{transform:scale(.94)}
  .primary:hover{background:#c61d45;color:white}
  .choose:hover,.secondary:hover{box-shadow:inset 0 0 0 1px var(--cherry)}
- #promo:hover:before{background:var(--lemon)}
- #promo:hover{color:var(--ticket)}
 }
 @media(max-width:374px){.brand{gap:4px}.brand svg{width:35px}.brand-name{font-size:24px}:root{--space:12px;--gap:8px;--word:26px;--radius:20px}.chip{gap:4px;font-size:12px}.filters{gap:4px}.badge{padding-inline:7px;left:8px}.badge .od-icon{display:none}.title{font-size:15px}}
 @media(max-width:340px){.brand svg{width:30px}.brand-name{font-size:22px}.header-tools{gap:6px}}

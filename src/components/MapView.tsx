@@ -5,7 +5,7 @@ import { Icon } from './Icon';
 import { Initials, Photo, PlaceRow, savedText } from './bits';
 import { mapStyle } from '../map/style';
 import { activeFilters, googleMapsUrl, money, people, placeLinks, statusNames, statusOf, type Filters, type Note, type Place, type Status } from '../data/places';
-import { dayText, hkDay, memories, nextLinked, placePhotos, type CalEvent } from '../data/days';
+import { dayText, hkDay, memories, nextLinked, placePhotos, shortDate, type CalEvent } from '../data/days';
 import { viewPhotos, type Viewing } from '../data/viewing';
 import { PlacePhotos } from './Photos';
 import { PlaceVisits } from './Visits';
@@ -46,7 +46,7 @@ interface Props {
   events: CalEvent[];
   activeDate: string | null;          // the date we came from (Calendar/Us), if any
   visits: VisitsMode | null;
-  onMode: (been: boolean) => void;    // the switch on top: want to go, or visited
+  onMode: (been: boolean) => void;    // the switch on top: to visit, or visited
   onPlan: (p: Place, existing: CalEvent | null) => void;
   onVisit: (e: CalEvent) => void;
   onReadMemory: (e: CalEvent) => void;
@@ -69,8 +69,9 @@ const untilText = (iso: string) => {
 const mapped = (list: Place[]) => list.filter(p => p.lat != null && p.lng != null);
 type Group = { x: number; y: number; members: Place[]; key: string };
 const pinTransform = (g: Group) => `translate3d(${g.x}px,${g.y}px,0) translate(-50%,-100%)`; // the tip is on the place
-const PIN_ROOM = { top: 76, bottom: 24, left: 44, right: 44 }; // kept free around the places: pins stand above their point
+const PIN_ROOM = { top: 76, bottom: 24, left: 72, right: 72 }; // kept free around the places: pins stand above their point
 
+const kindIcon = { Eat: 'eat', Do: 'ticket', See: 'camera' } as const;
 const steps: Status[] = ['idea', 'shortlisted', 'planned', 'done'];
 
 export function MapView(props: Props) {
@@ -165,7 +166,7 @@ export function MapView(props: Props) {
     const { places, selected, here, visits } = live.current;
     const next: Group[] = [];
     const list = selected ? mapped([selected]) : mapped(places);
-    const [near, tall] = visits ? [54, 60] : [map.getZoom() >= 16 ? 48 : 76, 46]; // photo pins, or prices
+    const [near, tall] = visits ? [54, 60] : [map.getZoom() >= 16 ? 90 : 120, 48]; // photo pins, or name tags
     for (const p of list) {
       const pt = map.project([p.lng!, p.lat!]);
       const g = next.find(g => Math.abs(g.x - pt.x) < near && Math.abs(g.y - pt.y) < tall);
@@ -451,12 +452,18 @@ export function MapView(props: Props) {
             const shown = g.members.find(m => m.picture) ?? p;
             const photo = <span className="pin-photo"><Photo place={shown} icon={visits ? 'heart' : 'pin'} /></span>;
             if (selected) return <div key={g.key} ref={ref} className="map-marker selected-pin" aria-hidden="true" style={style}>{photo}</div>;
+            const next = visits || many ? undefined : nextLinked(props.events, p.id), date = next && next.end >= hkDay() ? next : null;
             const n = visits ? g.members.reduce((sum, m) => sum + visits.count(m), 0) : 0;
             return (
               <button key={g.key} ref={ref} type="button" className={'map-marker' + (many ? ' cluster' : '')} style={style}
                 aria-label={many ? `Zoom into ${g.members.length} places` : p.name + (n > 1 ? `, ${n} visits` : '')} onClick={() => openGroup(g)}>
-                {/* Where we've been shows our photo; where we want to go shows the price. */}
-                {visits ? photo : <span className="pin-price">{many ? g.members.length : money(p) || <Icon name="pin" />}</span>}
+                {/* Where we've been shows our photo; where to go next says what it is, and when if it's planned. */}
+                {visits ? photo : many ? <span className="pin-tag">{g.members.length} places</span> : (
+                  <span className="pin-tag" data-planned={!!date}>
+                    <i><Icon name={kindIcon[p.kind]} /></i>
+                    <span className="pin-name"><span className="od-truncate">{p.name}</span>{date && <small>{shortDate(date.start)}</small>}</span>
+                  </span>
+                )}
                 {n > 1 && <b className="pin-count" aria-hidden="true">{n}</b>}
               </button>
             );
@@ -474,7 +481,7 @@ export function MapView(props: Props) {
               {/* Tapping the one you're on shows all of its places again. */}
               {[false, true].map(been => (
                 <button key={String(been)} type="button" aria-pressed={been === hasVisits}
-                  onClick={() => (been !== hasVisits ? props.onMode(been) : fitTo(visits ? places : nearHome(places, here)))}>{been ? 'Visited' : 'Want to go'}</button>
+                  onClick={() => (been !== hasVisits ? props.onMode(been) : fitTo(visits ? places : nearHome(places, here)))}>{been ? 'Visited' : 'To visit'}</button>
               ))}
             </div>
           )}

@@ -91,6 +91,9 @@ export default function App() {
   const theme: 'light' | 'dark' = appearance === 'system' ? (systemDark ? 'dark' : 'light') : appearance;
   const saved = useMemo(() => places.filter(p => !p.spot), [places]); // the Places list, without the spots only our dates use
   const shown = useMemo(() => selectPlaces(saved, filters, query), [saved, filters, query]);
+  // "Visited" picked in Places: the map's To visit side still shows what's left to visit (the visited have their own side).
+  const mapFilters = useMemo(() => (filters.status === 'Done' ? { ...filters, status: initialFilters().status } : filters), [filters]);
+  const toVisit = useMemo(() => selectPlaces(saved, mapFilters, query), [saved, mapFilters, query]);
   const selected = places.find(p => p.id === selectedId) ?? null;
 
   useEffect(() => {
@@ -429,12 +432,12 @@ export default function App() {
             onPrivacy={() => setSheet({ kind: 'privacy' })} onHint={announce} />
         )}
         </div>
-        <MapView visible={atlasVisible} warm={warm} overview={tab === 'map'} places={visits ? onMap : shown} selected={selected} offline={offlineText}
+        <MapView visible={atlasVisible} warm={warm} overview={tab === 'map'} places={visits ? onMap : toVisit} selected={selected} offline={offlineText}
           backLabel={backLabel} theme={theme} notes={notes} events={events} activeDate={activeDate} visits={visits}
           onOpen={p => openPlace(p)} onClosePlace={closePlace} onBack={() => { if (visitsMap === 'us') backToUs(); else openTab('home'); }}
           onMode={been => { if (been) setCountry(null); setVisitsMap(been ? 'map' : null); }}
           onFilters={() => setSheet({ kind: 'filters', anchor: 'map' })}
-          filters={filters} onSetFilters={setFilters}
+          filters={mapFilters} onSetFilters={setFilters}
           onClearFilters={startOver} onLike={toggleLike}
           onViewPhotos={setViewing} onAddPhotos={p => setSheet({ kind: 'placePhotos', place: p })}
           onStatus={(p, next) => {

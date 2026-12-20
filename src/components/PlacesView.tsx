@@ -37,7 +37,8 @@ const HOLD_MS = 450;
 export function PlacesView(p: Props) {
   const init = initialFilters();
   const areaOn = p.filters.area !== init.area, budgetOn = p.filters.budget !== init.budget;
-  const refineOn = p.filters.liked || p.filters.kind !== 'All' || p.filters.mood !== 'Any' || p.filters.status !== init.status || p.filters.expiring;
+  const visitedOn = p.filters.status === 'Done';   // has its own quick filter
+  const refineOn = p.filters.liked || p.filters.kind !== 'All' || p.filters.mood !== 'Any' || p.filters.deals || (p.filters.status !== init.status && !visitedOn) || p.filters.expiring;
   const [beat, setBeat] = useState<string | null>(null);
   const themeLabel = p.dark ? 'Switch to light mode' : 'Switch to dark mode';
   const archivedView = p.filters.status === 'Archived';
@@ -168,7 +169,7 @@ export function PlacesView(p: Props) {
       <div className="filters" aria-label="Quick filters">
         <button className="chip" type="button" id="area" aria-pressed={areaOn} onClick={() => p.onOpenFilters('area')}><Icon name="pin" /><span className="od-truncate">{p.filters.area}</span><span className="arrow" data-icon><Icon name="chevron" /></span></button>
         <button className="chip" type="button" id="budget" aria-pressed={budgetOn} onClick={() => p.onOpenFilters('budget')}><Icon name="wallet" /><span className="od-truncate">{budgetOn ? p.filters.budget : 'Budget'}</span><span className="arrow" data-icon><Icon name="chevron" /></span></button>
-        <button className="chip" type="button" id="promo" aria-pressed={p.filters.deals} onClick={() => p.onFilters({ ...p.filters, deals: !p.filters.deals })}><Icon name="tag" />Deals</button>
+        <button className="chip" type="button" id="visited" aria-pressed={visitedOn} onClick={() => p.onFilters({ ...p.filters, status: visitedOn ? init.status : 'Done' })}><Icon name="tick" />Visited</button>
       </div>
       {p.shown.length > 0 ? (
         <>
