@@ -11,7 +11,7 @@ import { PlacePhotos } from './Photos';
 import { PlaceVisits } from './Visits';
 import { distanceText, metresBetween, nearHome, type Here } from '../data/location';
 
-/** Map of where we've been (“Been together” on the map, or Us · Our places). */
+/** Map of where we've been (“Visited” on the map, or Us · Our places). */
 export interface VisitsMode {
   title: string;                                 // "Our places", or the country
   countries: [string, string][]; country: string; onCountry: (code: string) => void;  // chips, once there are two ('' = all)
@@ -46,7 +46,7 @@ interface Props {
   events: CalEvent[];
   activeDate: string | null;          // the date we came from (Calendar/Us), if any
   visits: VisitsMode | null;
-  onMode: (been: boolean) => void;    // the switch on top: want to go, or been together
+  onMode: (been: boolean) => void;    // the switch on top: want to go, or visited
   onPlan: (p: Place, existing: CalEvent | null) => void;
   onVisit: (e: CalEvent) => void;
   onReadMemory: (e: CalEvent) => void;
@@ -474,7 +474,7 @@ export function MapView(props: Props) {
               {/* Tapping the one you're on shows all of its places again. */}
               {[false, true].map(been => (
                 <button key={String(been)} type="button" aria-pressed={been === hasVisits}
-                  onClick={() => (been !== hasVisits ? props.onMode(been) : fitTo(visits ? places : nearHome(places, here)))}>{been ? 'Been together' : 'Want to go'}</button>
+                  onClick={() => (been !== hasVisits ? props.onMode(been) : fitTo(visits ? places : nearHome(places, here)))}>{been ? 'Visited' : 'Want to go'}</button>
               ))}
             </div>
           )}

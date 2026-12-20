@@ -75,7 +75,7 @@ export default function App() {
   const [calDay, setCalDay] = useState(hkDay);
   const [usPage, setUsPage] = useState<'settings' | 'memories' | null>(null); // a page opened from Us
   const usScroll = useRef(0);  // where Us was when its memories page opened
-  const [visitsMap, setVisitsMap] = useState<'us' | 'map' | null>(null); // "Been together" on the map, and where it was opened
+  const [visitsMap, setVisitsMap] = useState<'us' | 'map' | null>(null); // "Visited" on the map, and where it was opened
   const [country, setCountry] = useState<string | null>(null); // the one picked on that map; null = the latest memory's
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [sheetLayer, setSheetLayer] = useState(0);   // pages open inside the sheet (Where?, Drop a pin)

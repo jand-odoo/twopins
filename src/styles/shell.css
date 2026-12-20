@@ -408,7 +408,7 @@ html[data-motion=tab]::view-transition-new(dock) { animation: none; }
 .selected-pin .pin-photo > * { border-radius: 16px; box-shadow: 0 0 0 1.5px #fff; }
 @keyframes pinIn { from { opacity: 0; transform: translateY(-12px) scale(.8); } }
 
-/* The switch on top of the map: want to go / been together. */
+/* The switch on top of the map: want to go / visited. */
 .map-switch { display: flex; flex: 0 1 auto; min-width: 0; padding: 4px; border-radius: var(--pill); pointer-events: auto; background: var(--control); backdrop-filter: blur(18px) saturate(155%); -webkit-backdrop-filter: blur(18px) saturate(155%); box-shadow: var(--lens), var(--map-shadow); }
 .map-tools .map-switch button { flex: 1 1 auto; min-width: 0; min-height: 36px; padding: 0 12px; border-radius: var(--pill); font-size: 13px; font-weight: 620; white-space: nowrap; color: var(--ink); background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; transition: background-color var(--fast) ease, color var(--fast) ease; }
 .map-tools .map-switch button[aria-pressed=true] { background: var(--pressed); color: var(--jam); box-shadow: inset 0 1px 1px var(--lip), 0 1px 3px var(--ambient); }
