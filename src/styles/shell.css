@@ -63,10 +63,6 @@ body {
 .visit-heart{width:24px;height:24px;border-radius:50%;background:#d92d52;box-shadow:0 0 0 2px #fff,0 2px 6px #0003;display:grid;place-items:center}
 .visit-heart svg{width:13px;height:13px;fill:#fff;stroke:none}
 #albumCanvas{pointer-events:none}
-.map-marker.visited>span{background:var(--pin-red);color:#fff;--od-icon-size:15px}
-.map-marker.visited .od-icon{fill:currentColor}
-.map-marker.visited>span{width:34px;height:34px;min-height:0;padding:0;--od-icon-size:17px}
-.map-marker.visited>span{box-shadow:0 0 0 2px #fff,var(--map-shadow)}
 #together .inspire{width:100%}
 /* Us: "See all", and the page of every memory by month (its back and add buttons look like Settings' back). */
 .all-memories{width:100%;min-height:48px;margin-top:16px;padding:0 16px;background:var(--surface);border-radius:var(--radius);box-shadow:var(--soft);color:var(--jam);font-size:var(--label);font-weight:600;text-align:left;--od-icon-size:17px}
@@ -393,6 +389,30 @@ html[data-motion=tab]::view-transition-new(dock) { animation: none; }
   padding: 12px var(--space) calc(var(--phone-safe-bottom) + 8px);
   background: var(--surface); box-shadow: 0 -1px 0 var(--line), 0 -10px 20px -12px #1010181a;
 }
+
+/* Map pins, the tip on the spot: where we've been is the place's picture in a white frame, where we want to go its price. --edge is the frame's colour. */
+.map-marker { --edge: #fff; padding: 0 2px 8px; }
+.pin-photo { position: relative; display: block; width: 50px; height: 50px; padding: 3px; border-radius: 16px; background: var(--edge); filter: drop-shadow(0 2px 4px #16223540); --od-icon-size: 22px; }
+.pin-photo::after { content: ""; position: absolute; left: 50%; bottom: -4px; width: 13px; height: 13px; border-radius: 0 0 3px; background: var(--edge); transform: translateX(-50%) rotate(45deg); z-index: -1; }
+.pin-photo > * { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 13px; object-fit: cover; background: var(--blush); color: var(--jam); }
+.pin-photo .empty-photo .od-icon { width: 22px; height: 22px; }
+.map-marker.cluster:has(.pin-photo)::before { content: ""; position: absolute; left: 8px; right: 8px; top: -5px; height: 30px; border-radius: 13px; background: #e3e4ea; box-shadow: 0 0 0 1px #16223526; } /* another card peeking out behind */
+.pin-count { position: absolute; top: -7px; right: -5px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; display: grid; place-items: center; background: var(--pin-red); color: var(--pin-text); font-size: 12px; font-weight: 700; box-shadow: 0 0 0 2px #fff; }
+.pin-price { position: relative; display: flex; align-items: center; justify-content: center; min-width: 40px; height: 32px; padding: 0 11px; border-radius: var(--pill); background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 700; white-space: nowrap; filter: drop-shadow(0 2px 4px #16223540); --od-icon-size: 17px; }
+.pin-price::after { content: ""; position: absolute; left: 50%; bottom: -3px; width: 10px; height: 10px; border-radius: 0 0 3px; background: inherit; transform: translateX(-50%) rotate(45deg); z-index: -1; }
+.cluster .pin-price { background: var(--pin-red); color: var(--pin-text); font-size: var(--label); }
+.map-marker:focus-visible .pin-price { box-shadow: 0 0 0 3px var(--cherry); }
+.map-marker:focus-visible { --edge: var(--cherry); outline: none; }
+.map-marker.selected-pin { --edge: var(--pin-red); pointer-events: none; }
+.selected-pin .pin-photo { width: 62px; height: 62px; border-radius: 19px; transform-origin: 50% 100%; animation: pinIn .32s var(--bounce) both; }
+.selected-pin .pin-photo > * { border-radius: 16px; box-shadow: 0 0 0 1.5px #fff; }
+@keyframes pinIn { from { opacity: 0; transform: translateY(-12px) scale(.8); } }
+
+/* The switch on top of the map: want to go / been together. */
+.map-switch { display: flex; flex: 0 1 auto; min-width: 0; padding: 4px; border-radius: var(--pill); pointer-events: auto; background: var(--control); backdrop-filter: blur(18px) saturate(155%); -webkit-backdrop-filter: blur(18px) saturate(155%); box-shadow: var(--lens), var(--map-shadow); }
+.map-tools .map-switch button { flex: 1 1 auto; min-width: 0; min-height: 36px; padding: 0 12px; border-radius: var(--pill); font-size: 13px; font-weight: 620; white-space: nowrap; color: var(--ink); background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; transition: background-color var(--fast) ease, color var(--fast) ease; }
+.map-tools .map-switch button[aria-pressed=true] { background: var(--pressed); color: var(--jam); box-shadow: inset 0 1px 1px var(--lip), 0 1px 3px var(--ambient); }
+@media (max-width: 365px) { .map-tools .map-switch button { padding: 0 8px; font-size: 12px; } }
 
 /* Map overview: quick filter chips under the top bar, sized to fit the width (no sideways scrolling). */
 .map-tools-spacer { width: 44px; flex: none; }

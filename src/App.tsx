@@ -75,7 +75,7 @@ export default function App() {
   const [calDay, setCalDay] = useState(hkDay);
   const [usPage, setUsPage] = useState<'settings' | 'memories' | null>(null); // a page opened from Us
   const usScroll = useRef(0);  // where Us was when its memories page opened
-  const [visitsMap, setVisitsMap] = useState(false);
+  const [visitsMap, setVisitsMap] = useState<'us' | 'map' | null>(null); // "Been together" on the map, and where it was opened
   const [country, setCountry] = useState<string | null>(null); // the one picked on that map; null = the latest memory's
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [sheetLayer, setSheetLayer] = useState(0);   // pages open inside the sheet (Where?, Drop a pin)
@@ -223,10 +223,10 @@ export default function App() {
     usScroll.current = 0;
     animate(() => {
       setSelectedId(null); setActiveDate(null); setToast(null);
-      if (next !== 'map') setVisitsMap(false);
+      if (next !== 'map') setVisitsMap(null);
       setUsPage(null);
       if (next === 'us' && usPage) return;
-      if (next === tab && next === 'map' && visitsMap) setVisitsMap(false);
+      if (next === tab && next === 'map' && visitsMap) setVisitsMap(null);
       setTab(next);
     }, 'tab');
   }
@@ -245,14 +245,15 @@ export default function App() {
     animate(() => setUsPage(page), 'push');
   };
   const closeUsPage = () => animate(() => setUsPage(null), 'pop');
+  const backToUs = () => animate(() => { setVisitsMap(null); setTab('us'); }, 'tab');
   // Every open layer gets a history entry, so the phone's back (and our edge swipe) closes the top one.
-  const depth = (viewing && !viewing.closing ? 1 : 0) + (sheet ? 1 + sheetLayer : 0) + (selectedId ? 1 : 0) + (visitsMap ? 1 : 0) + (usPage ? 1 : 0);
+  const depth = (viewing && !viewing.closing ? 1 : 0) + (sheet ? 1 + sheetLayer : 0) + (selectedId ? 1 : 0) + (visitsMap === 'us' ? 1 : 0) + (usPage ? 1 : 0);
   useBackStack(depth, () => {
     if (viewing) setViewing({ ...viewing, closing: true });
     else if (sheet && sheetLayer) sheetBack.current?.();
     else if (sheet) closeSheet();
     else if (selectedId) closePlace();
-    else if (visitsMap) animate(() => { setVisitsMap(false); setTab('us'); }, 'tab');
+    else if (visitsMap === 'us') backToUs();
     else if (usPage) closeUsPage();
   });
   // A moment after the app is ready, build the map quietly so the first place opens instantly.
@@ -343,9 +344,10 @@ export default function App() {
     title: here ? countryName(here) : 'Our places',
     countries: inCountries.length < 2 ? [] : [['', 'All'], ...inCountries.map((c): [string, string] => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1]))],
     country: here, onCountry: setCountry,
+    count: p => album.filter(e => e.place === p.id).length,
+    backTo: visitsMap === 'us' ? 'Us' : 'Places',
     subtitle: p => { const n = album.filter(e => e.place === p.id); return [n.length === 1 ? dayText(n[0].start) : n.length + ' visits', p.area].filter(Boolean).join(' · '); },
     onPick: p => { const last = album.find(e => e.place === p.id); if (last) setSheet({ kind: 'read', entry: last }); },
-    onExit: () => animate(() => { setVisitsMap(false); setTab('us'); }, 'tab'),
   } : null;
   // What "Where?" offers: the list, and spots still on one of our dates.
   const ours = useMemo(() => {
@@ -412,7 +414,7 @@ export default function App() {
             onVisit={markVisited}
             onAddMemory={() => setSheet({ kind: 'memory', entry: null, place: null })}
             onReadMemory={e => setSheet({ kind: 'read', entry: e })}
-            onVisitsMap={() => animate(() => { setCountry(null); setVisitsMap(true); setTab('map'); }, 'tab')} />
+            onVisitsMap={() => animate(() => { setCountry(null); setVisitsMap('us'); setTab('map'); }, 'tab')} />
         )}
         {tab === 'us' && usPage === 'memories' && (
           <MemoriesView album={album} onBack={closeUsPage}
@@ -429,7 +431,8 @@ export default function App() {
         </div>
         <MapView visible={atlasVisible} warm={warm} overview={tab === 'map'} places={visits ? onMap : shown} selected={selected} offline={offlineText}
           backLabel={backLabel} theme={theme} notes={notes} events={events} activeDate={activeDate} visits={visits}
-          onOpen={p => openPlace(p)} onClosePlace={closePlace} onBack={() => { if (visitsMap) animate(() => setVisitsMap(false), 'tab'); else openTab('home'); }}
+          onOpen={p => openPlace(p)} onClosePlace={closePlace} onBack={() => { if (visitsMap === 'us') backToUs(); else openTab('home'); }}
+          onMode={been => { if (been) setCountry(null); setVisitsMap(been ? 'map' : null); }}
           onFilters={() => setSheet({ kind: 'filters', anchor: 'map' })}
           filters={filters} onSetFilters={setFilters}
           onClearFilters={startOver} onLike={toggleLike}
@@ -522,7 +525,7 @@ export default function App() {
         <ReadMemory entry={sheet.entry} place={byId(sheet.entry.place)} places={ours} start={latest} onWhere={where => addWhere(sheet.entry, where)}
           onEdit={() => setSheet({ kind: 'memory', entry: sheet.entry, place: null })} onSkip={() => skipDate(sheet.entry)}
           onViewPhotos={setViewing}
-          onViewPlace={selected ? undefined : () => { const p = byId(sheet.entry.place); if (p) { setVisitsMap(false); openPlace(p); } }}
+          onViewPlace={selected ? undefined : () => { const p = byId(sheet.entry.place); if (p) openPlace(p); }}
           onClose={closeSheet} />
       )}
       {sheet?.kind === 'profile' && <ProfileEditor who={sheet.who} onClose={closeSheet} onSaved={async () => { await refresh(); closeSheet(); announce('Changes saved'); }} />}

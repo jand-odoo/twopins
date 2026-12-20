@@ -11,12 +11,14 @@ import { PlacePhotos } from './Photos';
 import { PlaceVisits } from './Visits';
 import { distanceText, metresBetween, nearHome, type Here } from '../data/location';
 
-/** Map of where we've been (opened from Us · Our places). */
+/** Map of where we've been (“Been together” on the map, or Us · Our places). */
 export interface VisitsMode {
   title: string;                                 // "Our places", or the country
   countries: [string, string][]; country: string; onCountry: (code: string) => void;  // chips, once there are two ('' = all)
   subtitle: (p: Place) => string;
-  onPick: (p: Place) => void; onExit: () => void;
+  count: (p: Place) => number;                   // our visits there
+  backTo: string;
+  onPick: (p: Place) => void;
 }
 
 interface Props {
@@ -44,6 +46,7 @@ interface Props {
   events: CalEvent[];
   activeDate: string | null;          // the date we came from (Calendar/Us), if any
   visits: VisitsMode | null;
+  onMode: (been: boolean) => void;    // the switch on top: want to go, or been together
   onPlan: (p: Place, existing: CalEvent | null) => void;
   onVisit: (e: CalEvent) => void;
   onReadMemory: (e: CalEvent) => void;
@@ -65,7 +68,8 @@ const untilText = (iso: string) => {
 };
 const mapped = (list: Place[]) => list.filter(p => p.lat != null && p.lng != null);
 type Group = { x: number; y: number; members: Place[]; key: string };
-const pinTransform = (g: Group, selected: boolean) => `translate3d(${g.x}px,${g.y}px,0) translate(-50%,${selected ? '-100%' : '-50%'})`;
+const pinTransform = (g: Group) => `translate3d(${g.x}px,${g.y}px,0) translate(-50%,-100%)`; // the tip is on the place
+const PIN_ROOM = { top: 76, bottom: 24, left: 44, right: 44 }; // kept free around the places: pins stand above their point
 
 const steps: Status[] = ['idea', 'shortlisted', 'planned', 'done'];
 
@@ -161,7 +165,7 @@ export function MapView(props: Props) {
     const { places, selected, here, visits } = live.current;
     const next: Group[] = [];
     const list = selected ? mapped([selected]) : mapped(places);
-    const [near, tall] = visits ? [32, 32] : [map.getZoom() >= 16 ? 48 : 76, 46]; // hearts are smaller than prices
+    const [near, tall] = visits ? [54, 60] : [map.getZoom() >= 16 ? 48 : 76, 46]; // photo pins, or prices
     for (const p of list) {
       const pt = map.project([p.lng!, p.lat!]);
       const g = next.find(g => Math.abs(g.x - pt.x) < near && Math.abs(g.y - pt.y) < tall);
@@ -173,7 +177,7 @@ export function MapView(props: Props) {
     for (const g of next) g.key = (selected ? 'sel:' : '') + g.members.map(m => m.id).join('-');
     const key = next.map(g => g.key).join('|');
     if (key !== groupKey.current) { groupKey.current = key; setGroups(next); }
-    else for (const g of next) { const el = pinEls.current.get(g.key); if (el) el.style.transform = pinTransform(g, !!selected); }
+    else for (const g of next) { const el = pinEls.current.get(g.key); if (el) el.style.transform = pinTransform(g); }
     const me = meRef.current;
     if (me && here) { const pt = map.project([here.lng, here.lat]); me.style.transform = `translate(${pt.x}px,${pt.y}px) translate(-50%,-50%)`; }
   }
@@ -197,7 +201,7 @@ export function MapView(props: Props) {
     }
     const lngs = list.map(p => p.lng!), lats = list.map(p => p.lat!);
     map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]],
-      { padding: { top: 30, bottom: 30, left: 58, right: 58 }, maxZoom: 16.7, duration });
+      { padding: PIN_ROOM, maxZoom: 16.7, duration });
   }, [places]);
   /** Overview: keep the places centred above the list card, gliding along with it or at once.
    *  Unchanged padding is left alone, so a camera move already under way isn't cut short. */
@@ -392,14 +396,14 @@ export function MapView(props: Props) {
       return map.flyTo({ center: [h.lng, h.lat], zoom: 14.5, duration: metresBetween(map.getCenter(), h) > 100_000 ? 1800 : 600 });
     }
     const lngs = [h.lng, ...nearest.map(p => p.lng!)], lats = [h.lat, ...nearest.map(p => p.lat!)];
-    map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: { top: 40, bottom: 40, left: 60, right: 60 }, maxZoom: 16, duration: 600 });
+    map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: PIN_ROOM, maxZoom: 16, duration: 600 });
   }
 
   function openGroup(g: Group) {
     if (g.members.length === 1) return props.visits ? props.visits.onPick(g.members[0]) : props.onOpen(g.members[0]);
     const before = map!.getZoom();
     const lngs = g.members.map(p => p.lng!), lats = g.members.map(p => p.lat!);
-    const cam = map!.cameraForBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: { top: 30, bottom: 30, left: 58, right: 58 }, maxZoom: 16.7 });
+    const cam = map!.cameraForBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: PIN_ROOM, maxZoom: 16.7 });
     map!.easeTo({ ...cam, zoom: cap(Math.max(before + 1, cam?.zoom ?? before + 1), MIN_ZOOM, MAX_ZOOM), duration: 380 });
   }
 
@@ -443,35 +447,41 @@ export function MapView(props: Props) {
           {groups.map(g => {
             const p = g.members[0], many = g.members.length > 1;
             const ref = (el: HTMLElement | null) => { if (el) pinEls.current.set(g.key, el); else pinEls.current.delete(g.key); };
-            const style = { transform: pinTransform(g, !!selected) };
-            if (selected) return <div key={g.key} ref={ref} className="map-marker selected-pin" aria-hidden="true" style={style}><span><Icon name="pin" /></span></div>;
+            const style = { transform: pinTransform(g) };
+            const shown = g.members.find(m => m.picture) ?? p;
+            const photo = <span className="pin-photo"><Photo place={shown} icon={visits ? 'heart' : 'pin'} /></span>;
+            if (selected) return <div key={g.key} ref={ref} className="map-marker selected-pin" aria-hidden="true" style={style}>{photo}</div>;
+            const n = visits ? g.members.reduce((sum, m) => sum + visits.count(m), 0) : 0;
             return (
-              <button key={g.key} ref={ref} type="button" className={'map-marker ' + (many ? 'cluster' : 'single') + (visits && !many ? ' visited' : '')} style={style}
-                aria-label={many ? `Zoom into ${g.members.length} places` : p.name} onClick={() => openGroup(g)}>
-                <span>{many ? g.members.length : visits ? <Icon name="heart" /> : money(p) || <Icon name="pin" />}</span>
+              <button key={g.key} ref={ref} type="button" className={'map-marker' + (many ? ' cluster' : '')} style={style}
+                aria-label={many ? `Zoom into ${g.members.length} places` : p.name + (n > 1 ? `, ${n} visits` : '')} onClick={() => openGroup(g)}>
+                {/* Where we've been shows our photo; where we want to go shows the price. */}
+                {visits ? photo : <span className="pin-price">{many ? g.members.length : money(p) || <Icon name="pin" />}</span>}
+                {n > 1 && <b className="pin-count" aria-hidden="true">{n}</b>}
               </button>
             );
           })}
         </div>
         <div className="map-tools">
-          <button className="round" id="mapBack" type="button" aria-label={selected ? 'Back to ' + props.backLabel : visits ? 'Back to Us' : 'Back to Places'}
-            onClick={() => (selected ? props.onClosePlace() : visits ? visits.onExit() : props.onBack())}><Icon name="back" /></button>
+          <button className="round" id="mapBack" type="button" aria-label={selected ? 'Back to ' + props.backLabel : 'Back to ' + (visits ? visits.backTo : 'Places')}
+            onClick={() => (selected ? props.onClosePlace() : props.onBack())}><Icon name="back" /></button>
           {selected ? (
             <button className="area-focus" id="centerMap" type="button" aria-label={'Recenter on ' + selected.name} onClick={() => fitTo([selected])}>
               <Icon name="focus" /><span className="od-truncate">{selected.area || selected.name}</span>
             </button>
           ) : (
-            <button className="area-focus" id="centerMap" type="button" aria-label={visits ? 'Show all of them' : 'Fit all matching places'} onClick={() => fitTo(visits ? places : nearHome(places, here))}>
-              {visits ? <><Icon name="heart" /><span className="od-truncate">Our places</span></>
-                : <><Icon name="focus" /><span>{pinned.length} {pinned.length === 1 ? 'place' : 'places'}</span></>}
-            </button>
+            <div className="map-switch" role="group" aria-label="Which places">
+              {/* Tapping the one you're on shows all of its places again. */}
+              {[false, true].map(been => (
+                <button key={String(been)} type="button" aria-pressed={been === hasVisits}
+                  onClick={() => (been !== hasVisits ? props.onMode(been) : fitTo(visits ? places : nearHome(places, here)))}>{been ? 'Been together' : 'Want to go'}</button>
+              ))}
+            </div>
           )}
           {selected ? (
             <button className="round" id="mapExtra" type="button" aria-label={tray === 0 ? 'Show details' : 'Collapse details'} onClick={() => goTray(tray === 0 ? 1 : 0)}>
               <Icon name={tray === 0 ? 'lessMap' : 'moreMap'} />
             </button>
-          ) : visits ? (
-            <button className="round" id="mapExtra" type="button" aria-label="Show all saved places" onClick={props.onBack}><Icon name="map" /></button>
           ) : <span className="map-tools-spacer" aria-hidden="true" />}
         </div>
         {chips && visits && (
@@ -521,6 +531,7 @@ export function MapView(props: Props) {
             {deck.length ? deck.map(({ p, m }) => visits
               ? <PlaceRow key={p.id} place={p} icon="heart" subtitle={visits.subtitle(p)} onOpen={() => visits.onPick(p)} />
               : <PlaceRow key={p.id} place={p} subtitle={[m != null ? distanceText(m) : '', p.area, money(p)].filter(Boolean).join(' · ')} onOpen={() => props.onOpen(p)} />)
+              : visits ? <div className="map-empty"><b>The places from our memories show up here.</b></div>
               : <div className="map-empty"><b>{places.length ? 'No pins for these places' : 'No matching places'}</b><button className="choose" type="button" onClick={props.onClearFilters}>Clear filters</button></div>}
           </div>
         </div>
