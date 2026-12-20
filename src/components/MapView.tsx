@@ -4,7 +4,7 @@ import type { Map as MapLibre } from 'maplibre-gl';
 import { Icon } from './Icon';
 import { Initials, Photo, PlaceRow, savedText } from './bits';
 import { mapStyle } from '../map/style';
-import { activeFilters, googleMapsUrl, money, people, sourceLink, statusNames, statusOf, type Filters, type Note, type Place, type Status } from '../data/places';
+import { activeFilters, googleMapsUrl, money, people, placeLinks, statusNames, statusOf, type Filters, type Note, type Place, type Status } from '../data/places';
 import { dayText, hkDay, memories, nextLinked, placePhotos, shortDate, type CalEvent } from '../data/days';
 import { viewPhotos, type Viewing } from '../data/viewing';
 import { PlacePhotos } from './Photos';
@@ -411,7 +411,7 @@ export function MapView(props: Props) {
   // The date this place is planned for (the one we came from, else the next one), and our latest memory there.
   const planned = selected ? props.events.find(e => e.id === props.activeDate && e.place === selected.id && !e.memory) ?? nextLinked(props.events, selected.id) ?? null : null;
   const lastVisit = selected ? memories(props.events).find(e => e.place === selected.id) : undefined;
-  const source = selected && sourceLink(selected);
+  const { button: source, account } = selected ? placeLinks(selected) : { button: null, account: null };
   const stage = selected ? steps.indexOf(statusOf(selected)) : -1;
   const visits = props.visits;
 
@@ -550,6 +550,7 @@ export function MapView(props: Props) {
               </button>
             </div>
             <p className="description">{selected.detail}</p></>}
+            {account && <a className="ig-account" target="_blank" rel="noopener" href={account.href}>{account.name}</a>}
             <div className="od-row place-actions">
               <a className="action secondary od-fill" target="_blank" rel="noopener"
                 href={googleMapsUrl(selected)}>

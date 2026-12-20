@@ -22,6 +22,7 @@ export interface Place {
   notes?: string;
   status?: string;
   sourceUrl?: string;
+  instagram?: string; // its own account, without the @
   googleId?: string; // its place on Google Maps, when picked from the search
   country?: string;  // two letters: HK, JP…
   spot?: boolean;    // only used as the "where" of our dates: on our map, but not in the Places list
@@ -66,10 +67,16 @@ export function googleMapsUrl(p: Pick<Place, 'name' | 'area' | 'address' | 'lat'
   const address = (p.address ?? '').replace(/\s*\([^)]*\)/g, '').trim(); // without side notes like "(5 min from the MTR)"
   return search(address ? p.name + ', ' + address : p.lat != null ? `${p.lat},${p.lng}` : p.name + ', ' + p.area);
 }
-/** Where we found a place: its Instagram reel, post or account, or another web page. */
-export function sourceLink(p: Pick<Place, 'sourceUrl'>) {
-  if (!p.sourceUrl || !/^https?:\/\//.test(p.sourceUrl)) return null;
-  return { href: p.sourceUrl, instagram: /^https?:\/\/([\w-]+\.)*instagram\.com\//.test(p.sourceUrl) };
+/** The place's link button (the reel or post we found it in, or another web page), and its Instagram account when that's a second link. */
+export function placeLinks(p: Pick<Place, 'sourceUrl' | 'instagram'>) {
+  const source = p.sourceUrl && /^https?:\/\//.test(p.sourceUrl) ? p.sourceUrl : null;
+  const account = p.instagram ? `https://www.instagram.com/${p.instagram}/` : null;
+  const href = source ?? account;
+  const bare = (url: string) => url.toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/?(\?.*)?$/, '');
+  return {
+    button: href ? { href, instagram: /^https?:\/\/([\w-]+\.)*instagram\.com\//i.test(href) } : null,
+    account: source && account && bare(source) !== bare(account) ? { href: account, name: '@' + p.instagram } : null,
+  };
 }
 const countries = new Intl.DisplayNames(['en'], { type: 'region', style: 'short' });
 export const countryName = (code: string) => { try { return countries.of(code) ?? code; } catch { return code; } };

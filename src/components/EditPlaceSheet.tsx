@@ -27,7 +27,7 @@ function fieldsOf(p: Place) {
     name: p.name, area: p.area, category: p.category || 'other', label: p.label ?? '', mood: p.mood,
     price_per_person: p.price == null ? '' : String(p.price), currency: p.currency, deal: p.deal ?? '', valid_until: p.validUntil ?? '',
     price_note: p.priceNote ?? '', hours: p.hours ?? '', booking: p.booking ?? '', description: p.detail,
-    notes: p.notes ?? '', source_url: p.sourceUrl ?? '',
+    notes: p.notes ?? '', source_url: p.sourceUrl ?? '', instagram: p.instagram ? '@' + p.instagram : '',
   };
 }
 type Fields = ReturnType<typeof fieldsOf>;
@@ -54,6 +54,8 @@ export function EditPlaceSheet({ place, onSave, onClose }: { place: Place; onSav
     if (f.price_per_person !== '' && !/^\d{1,8}$/.test(f.price_per_person.trim())) return setError('Price must be a whole number.');
     const link = fullLink(f.source_url.trim());
     if (link && !/^https?:\/\//.test(link)) return setError('The link should start with https://, or be an @name.');
+    const ig = f.instagram.trim();
+    if (ig && !/^(@?[\w.]{1,30}|(https?:\/\/)?(www\.|m\.)?instagram\.com\/(?!(p|reels?|tv|stories|explore)\/)[\w.]{1,30}\/?(\?.*)?)$/i.test(ig)) return setError('The Instagram account should look like @name.');
     // Send only what changed.
     const changes: Record<string, unknown> = {};
     const now: Fields = { ...f, source_url: link };
@@ -102,7 +104,8 @@ export function EditPlaceSheet({ place, onSave, onClose }: { place: Place; onSav
         {area('booking', 'Booking', 300)}
         {area('description', 'Description', 2000)}
         {area('notes', 'Good to know', 2000)}
-        {text('source_url', 'Instagram: the reel, or the place’s @account', 500, { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false })}
+        {text('source_url', 'Link to the reel or post', 500, { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false })}
+        {text('instagram', 'Instagram account, e.g. @name', 200, { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false })}
         </>}
         {error && <p className="error" role="alert">{error}</p>}
         <button type="button" className="action primary" disabled={busy} onClick={save}>Save changes</button>

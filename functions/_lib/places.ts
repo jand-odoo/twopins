@@ -17,6 +17,9 @@ const link = (max: number): Check => v => text(max)(v) ?? (v == null || /^(https
 // Google's id for a place (from the app's search).
 const googlePlace: Check = v => (v == null || googleId(v) ? null : 'must be a Google place id');
 const countryCode: Check = v => (v == null || (typeof v === 'string' && /^[A-Z]{2}$/.test(v)) ? null : 'must be two letters like HK or JP');
+// An Instagram account: "@name", "name" or a link to its page, all kept as "name".
+const accountName = (v: string) => v.replace(/^(https?:\/\/)?(www\.|m\.)?instagram\.com\//i, '').replace(/^@/, '').replace(/\/?(\?.*)?$/, '');
+const account: Check = v => (v == null || (typeof v === 'string' && /^[\w.]{1,30}$/.test(v) && !/^(p|reels?|tv|stories|explore)$/i.test(v)) ? null : 'must be an Instagram account like @name');
 // A three-letter currency code (HKD, JPY, TWD…) that prices can be shown in.
 const code: Check = v => {
   if (v == null) return null;
@@ -30,7 +33,7 @@ export const PLACE_FIELDS: Record<string, Check> = {
   category: text(30), label: text(40), vibe: tags, mood: text(30), indoor_outdoor: oneOf(['indoor', 'outdoor', 'both']),
   price_per_person: int(0, 99999999), currency: code, price_from: bool, price_note: text(600), deal: text(40), hours: text(300),
   valid_until: day, booking: text(300), description: text(2000), notes: text(2000), image_url: link(500), image_alt: text(200),
-  image_w: int(1, 10000), image_h: int(1, 10000), source_type: text(30), source_url: link(500), google_id: googlePlace, country: countryCode,
+  image_w: int(1, 10000), image_h: int(1, 10000), source_type: text(30), source_url: link(500), instagram: account, google_id: googlePlace, country: countryCode,
   status: oneOf(STATUSES), planned_date: day, rating: int(1, 5),
 };
 const NOT_NULL = new Set(['name', 'area', 'approx', 'category', 'vibe', 'price_from', 'currency', 'status']);
@@ -48,6 +51,7 @@ export function cleanPlace(body: Record<string, unknown>, creating: boolean): { 
     if (!(k in body)) { if (creating && (k === 'name' || k === 'area')) return { error: `${k} is required` }; continue; }
     let v = body[k];
     if (typeof v === 'string') v = v.trim();
+    if (k === 'instagram' && typeof v === 'string') v = accountName(v);
     if (v === '' && !NOT_NULL.has(k)) v = null;
     if (v == null && NOT_NULL.has(k)) return { error: `${k} can’t be empty` };
     const problem = check(v);

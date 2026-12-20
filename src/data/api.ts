@@ -8,7 +8,7 @@ interface Row {
   category: string; label: string | null; mood: string | null; price_per_person: number | null; currency: string | null; price_from: number;
   price_note: string | null; deal: string | null; hours: string | null; valid_until: string | null; booking: string | null;
   description: string | null; notes: string | null; archived_at: string | null; image_url: string | null; image_alt: string | null; image_w: number | null; image_h: number | null;
-  source_url: string | null; google_id?: string | null; country?: string | null; status: string; photos?: string | null;
+  source_url: string | null; instagram?: string | null; google_id?: string | null; country?: string | null; status: string; photos?: string | null;
 }
 interface EventRow {
   id: string; owner: string; title: string; start_day: string; end_day: string; position?: number;
@@ -112,7 +112,7 @@ function unpack(b: Bootstrap): Loaded {
       id: r.id, name: r.name, area: r.area, kind: kindOf(r.category), category: r.category, mood: r.mood ?? '',
       price: r.price_per_person, currency: r.currency ?? 'HKD', from: !!r.price_from, deal: r.deal ?? undefined,
       priceNote: r.price_note ?? undefined, hours: r.hours ?? undefined, booking: r.booking ?? undefined,
-      validUntil: r.valid_until ?? undefined, notes: r.notes ?? undefined, status: r.status, sourceUrl: r.source_url ?? undefined, googleId: r.google_id ?? undefined, country: r.country || undefined,
+      validUntil: r.valid_until ?? undefined, notes: r.notes ?? undefined, status: r.status, sourceUrl: r.source_url ?? undefined, instagram: r.instagram ?? undefined, googleId: r.google_id ?? undefined, country: r.country || undefined,
       detail: r.description ?? '', archived: !!r.archived_at, savedBy: [...new Set(by(b.saves, r.id))],
       liked: hearts.includes('me'), partnerLiked: hearts.includes('partner'),
       image: r.image_url ? { src: r.image_url, width: r.image_w ?? 800, height: r.image_h ?? 600, alt: r.image_alt ?? r.name }
