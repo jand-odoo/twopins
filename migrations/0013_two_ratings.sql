@@ -5,7 +5,7 @@ CREATE TABLE memory_ratings (
   rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
   PRIMARY KEY (event_id, user_key)
 );
--- Until now a memory had one rating: it goes to whoever added the date, or Jonathan when that was Muse.
+-- Until now a memory had one shared rating: both of us start with it, and can change our own.
 INSERT INTO memory_ratings (event_id, user_key, rating)
-  SELECT id, CASE WHEN created_by IN ('jonathan', 'partner') THEN created_by ELSE 'jonathan' END, memory_rating
-  FROM events WHERE visited = 1 AND memory_rating BETWEEN 1 AND 5;
+  SELECT e.id, u.key, e.memory_rating FROM events e CROSS JOIN users u
+  WHERE e.visited = 1 AND e.memory_rating BETWEEN 1 AND 5;
