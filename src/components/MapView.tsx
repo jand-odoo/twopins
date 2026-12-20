@@ -5,9 +5,10 @@ import { Icon } from './Icon';
 import { Initials, Photo, PlaceRow, savedText } from './bits';
 import { mapStyle } from '../map/style';
 import { activeFilters, googleMapsUrl, money, people, placeLinks, statusNames, statusOf, type Filters, type Note, type Place, type Status } from '../data/places';
-import { dayText, hkDay, memories, nextLinked, placePhotos, shortDate, type CalEvent } from '../data/days';
+import { dayText, hkDay, memories, nextLinked, placePhotos, type CalEvent } from '../data/days';
 import { viewPhotos, type Viewing } from '../data/viewing';
 import { PlacePhotos } from './Photos';
+import { PlaceVisits } from './Visits';
 import { distanceText, metresBetween, nearHome, type Here } from '../data/location';
 
 /** Map of where we've been (opened from Us · Our places). */
@@ -408,9 +409,9 @@ export function MapView(props: Props) {
   const photos = selected ? placePhotos(selected, props.events) : [];
   const photoLine = selected ? [selected.area, selected.spot ? '' : selected.label || selected.kind].filter(Boolean).join(' · ') : '';
   const placeNotes = selected ? props.notes.filter(n => n.placeId === selected.id) : [];
-  // The date this place is planned for (the one we came from, else the next one), and our latest memory there.
+  // The date this place is planned for (the one we came from, else the next one), and our memories there.
   const planned = selected ? props.events.find(e => e.id === props.activeDate && e.place === selected.id && !e.memory) ?? nextLinked(props.events, selected.id) ?? null : null;
-  const lastVisit = selected ? memories(props.events).find(e => e.place === selected.id) : undefined;
+  const been = selected ? memories(props.events).filter(e => e.place === selected.id) : [];
   const { button: source, account } = selected ? placeLinks(selected) : { button: null, account: null };
   const stage = selected ? steps.indexOf(statusOf(selected)) : -1;
   const visits = props.visits;
@@ -567,10 +568,8 @@ export function MapView(props: Props) {
               {planned && planned.start <= hkDay() && (
                 <button type="button" className="visit-line" id="visitPlace" onClick={() => props.onVisit(planned)}><Icon name="tick" />Mark as visited</button>
               )}
-              {lastVisit && (
-                <button type="button" className="visit-line" id="lastMemory" onClick={() => props.onReadMemory(lastVisit)}><Icon name="heart" />View memory · {shortDate(lastVisit.start)}</button>
-              )}
-              <PlacePhotos key={selected.id} srcs={photos} title={selected.name} line={photoLine} onView={props.onViewPhotos} onAdd={() => props.onAddPhotos(selected)} />
+              {been.length > 0 ? <PlaceVisits key={selected.id} place={selected} visits={been} onRead={props.onReadMemory} onAdd={() => props.onAddPhotos(selected)} />
+                : <PlacePhotos key={selected.id} srcs={photos} title={selected.name} line={photoLine} onView={props.onViewPhotos} onAdd={() => props.onAddPhotos(selected)} />}
               {!selected.spot && <><fieldset className="group">
                 <legend>{statusOf(selected) === 'expired' ? 'Status · offer ended' : 'Status'}</legend>
                 <div className="status-steps">

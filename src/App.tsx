@@ -12,7 +12,7 @@ import { MemoryEditor, ReadMemory } from './components/MemorySheets';
 import { MemoriesView, UsView } from './components/UsView';
 import { AnniversaryEditor, PrivacySheet, ProfileEditor, SettingsView, type Appearance } from './components/SettingsView';
 import { countryName, initialFilters, people, selectPlaces, type Filters, type Note, type Person, type Place, type Spot } from './data/places';
-import { dayText, hkDay, memories, ourPlaces, withPictures, type CalEvent, type Memory, type Owner } from './data/days';
+import { dayText, hkDay, memories, ourPlaces, visitsTo, withPictures, type CalEvent, type Memory, type Owner } from './data/days';
 import { api, ApiError, dropCopy, load, loadCopy, type Loaded } from './data/api';
 import { useLocation } from './data/location';
 import { SheetLayers } from './data/layers';
@@ -503,8 +503,11 @@ export default function App() {
           onSave={async changes => { await api.editPlace(sheet.place.id, changes); await refresh(); closeSheet(); announce('Changes saved'); }} />
       )}
       {sheet?.kind === 'placePhotos' && (
-        <PlacePhotosSheet place={sheet.place} first={!album.some(e => e.place === sheet.place.id && e.memory!.photos.length)} onView={setViewing} onClose={closeSheet}
-          onSave={async photos => { await api.placePhotos(sheet.place.id, photos, sheet.place.photos); await refresh(); closeSheet(); announce('Photos saved'); }} />
+        <PlacePhotosSheet place={sheet.place} visits={visitsTo(sheet.place, events)} onView={setViewing} onClose={closeSheet}
+          onSave={async changes => {
+            await Promise.all(changes.map(c => (c.visit ? api.memoryPhotos(c.visit.id, c.photos, c.were) : api.placePhotos(sheet.place.id, c.photos, c.were))));
+            await refresh(); closeSheet(); announce(changes.some(c => c.visit) ? 'Saved to Our memories' : 'Photos saved');
+          }} />
       )}
       {sheet?.kind === 'event' && (
         <EventEditor existing={sheet.existing} mode={sheet.mode} place={byId(sheet.existing?.place ?? null) ?? sheet.place} day={calDay} places={ours} start={latest}

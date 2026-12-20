@@ -58,6 +58,10 @@ export function nextLinked(events: CalEvent[], placeId: string) {
 export const upcomingDates = (events: CalEvent[]) => events.filter(e => isOuting(e) && !e.memory && !e.skipped && e.end >= hkDay()).sort(orderEvents);
 export const memories = (events: CalEvent[]) => events.filter(e => e.memory).sort((a, b) => orderEvents(b, a));
 
+/** Our visits to a place, latest first. A date that's on today counts already. */
+export const visitsTo = (p: Place, events: CalEvent[]) =>
+  events.filter(e => e.place === p.id && !e.skipped && (e.memory || e.start <= hkDay())).sort((a, b) => orderEvents(b, a));
+
 /** A place on "Our places", with our memories there, newest first. */
 export interface Outing { place: Place; been: CalEvent[] }
 /** Everywhere with a pin that we've been to, latest first. */

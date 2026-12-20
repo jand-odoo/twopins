@@ -345,6 +345,14 @@ html[data-motion=tab]::view-transition-new(dock) { animation: none; }
 .album-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: .35; transition: opacity var(--fast), background var(--fast); }
 .album-dots i[data-on=true] { background: var(--cherry); opacity: 1; }
 .place-photos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+/* Our visits on a place's page: a row for each, opening its memory. */
+.place-visits { display: grid; grid-template-columns: minmax(0, 1fr); }
+.visit-row { --od-gap: 12px; width: 100%; min-height: 64px; padding: 10px 0; text-align: left; justify-content: flex-start; border-bottom: 1px solid var(--line); --od-icon-size: 17px; }
+.visit-row:last-child { border-bottom: 0; }
+.visit-row .od-field { --od-gap: 4px; }
+.visit-row > .od-icon { color: var(--muted); }
+.visit-row .mini { position: relative; }
+.visit-row .shot-more { right: 4px; bottom: 4px; padding: 1px 6px; font-size: 11px; }
 .place-photos h3 .hint { font-weight: 560; letter-spacing: 0; margin-left: 2px; }
 .place-rail { position: relative; display: flex; gap: 8px; margin-inline: calc(var(--space) * -1); padding-inline: var(--space); scroll-padding-inline: var(--space); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
 .place-rail::-webkit-scrollbar { display: none; }

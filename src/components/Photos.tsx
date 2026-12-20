@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { Sheet } from './Sheet';
-import { MAX_PHOTOS, photoUrl, shrinkPhoto, smallPhoto } from '../data/days';
+import { dayText, hkDay, MAX_PHOTOS, photoUrl, shortDate, shrinkPhoto, smallPhoto, type CalEvent } from '../data/days';
 import { api } from '../data/api';
 import { useArrange } from '../data/arrange';
 import { viewPhotos, type Viewing } from '../data/viewing';
@@ -123,20 +123,42 @@ export function PlacePhotos({ srcs, title, line, onView, onAdd }: { srcs: string
   );
 }
 
-/** Add, sort and remove the photos we put on a place. `first`: the first one is the place's picture (no memory there has a photo). */
-export function PlacePhotosSheet({ place, first, onSave, onView, onClose }: { place: Place; first: boolean; onSave: (photos: string[]) => Promise<void>; onView: (v: Viewing) => void; onClose: () => void }) {
-  const [photos, setPhotos] = useState(place.photos);
+/** Photos to save from "Add photos": on one of our visits (its memory), or on the place itself. */
+export interface PhotoChange { visit: CalEvent | null; photos: string[]; were: string[] }
+
+const visitDay = (e: CalEvent) => (e.start === hkDay() ? 'Today' : shortDate(e.start) + (e.start.slice(0, 4) === hkDay().slice(0, 4) ? '' : ' ' + e.start.slice(0, 4)));
+
+/** "Add photos" on a place. Once we've been there they go in that visit's memory: the latest one, unless we pick another.
+ *  Before that they stay with the place, and those can still be changed here later. */
+export function PlacePhotosSheet({ place, visits, onSave, onView, onClose }: {
+  place: Place; visits: CalEvent[]; onSave: (changes: PhotoChange[]) => Promise<void>; onView: (v: Viewing) => void; onClose: () => void;
+}) {
+  // As they were when this opened: what we change is compared with that.
+  const [homes] = useState(() => [...visits.map(visit => ({ visit, photos: visit.memory?.photos ?? [] })), ...(!visits.length || place.photos.length ? [{ visit: null, photos: place.photos }] : [])]);
+  const [lists, setLists] = useState(() => homes.map(h => h.photos));
+  const [at, setAt] = useState(0);
   const [uploading, setUploading] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const { visit } = homes[at];
   async function save() {
+    const changes = homes.map((h, i): PhotoChange => ({ visit: h.visit, photos: lists[i], were: h.photos })).filter(c => c.photos.join() !== c.were.join());
+    if (!changes.length) return onClose();
     setBusy(true); setError('');
-    try { await onSave(photos); } catch { setError('Couldn’t save that. Try again.'); setBusy(false); }
+    try { await onSave(changes); } catch { setError('Couldn’t save that. Try again.'); setBusy(false); }
   }
   return (
     <Sheet title="Add photos" onClose={onClose}>
       <div className="calendar-form">
-        <div className="recap"><strong>{place.name}</strong><span>{place.area}</span></div>
-        <PhotoGrid photos={photos} onPhotos={setPhotos} busy={uploading} onBusy={setUploading} onError={setError}
-          cover={first} title={place.name} onView={onView} />
+        <div className="recap"><strong>{place.name}</strong><span>{homes.length === 1 && visit ? 'Our visit · ' + (visit.start === hkDay() ? 'Today' : dayText(visit.start)) : place.area}</span></div>
+        {homes.length > 1 && (
+          <fieldset className="group">
+            <legend>Which visit?</legend>
+            <div className="od-cluster">
+              {homes.map((h, i) => <button key={h.visit?.id ?? ''} type="button" className="choose" aria-pressed={i === at} disabled={uploading || busy} onClick={() => { setAt(i); setError(''); }}>{h.visit ? visitDay(h.visit) : 'Before we went'}</button>)}
+            </div>
+          </fieldset>
+        )}
+        <PhotoGrid key={at} photos={lists[at]} onPhotos={ids => setLists(all => all.map((l, i) => (i === at ? ids : l)))} busy={uploading} onBusy={setUploading} onError={setError}
+          cover={!!visit || !homes.some(h => h.visit && h.photos.length)} title={place.name} onView={onView} />
         {error && <p className="error" role="alert">{error}</p>}
         <button type="button" className="action primary" id="savePlacePhotos" disabled={busy || uploading} onClick={save}>Save photos</button>
       </div>

@@ -401,7 +401,7 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
       if ('error' in memory) return fail(400, memory.error);
       await db.prepare(`UPDATE events SET visited = 1, skipped = 0, memory_note = ?, memory_photo = ?, memory_more = ?, updated_at = ${NOW} WHERE id = ?`)
         .bind(memory.note, memory.cover, memory.more, id).run();
-      await rateMemory(db, id, me.key, memory.rating);
+      if ('rating' in body) await rateMemory(db, id, me.key, memory.rating);
       await markDone(db, old.place_id, id);
       return reply({ ok: true });
     }
@@ -498,9 +498,10 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
   return fail(405, 'Method not allowed');
 }
 
-/** Validates a memory; `rating` is the caller's own. `old` keeps its other photos when only one `photo` is sent (an older app version). */
+/** Validates a memory; `rating` is the caller's own. `old` keeps its note when none is sent ("Add photos" on a place sends only photos),
+ *  and its other photos when only one `photo` is sent (an older app version). */
 async function cleanMemory(db: D1Database, b: Record<string, unknown>, old?: EventRow): Promise<{ note: string | null; rating: number | null; cover: string | null; more: string | null } | { error: string }> {
-  const note = typeof b.note === 'string' ? b.note.trim() : '';
+  const note = 'note' in b ? (typeof b.note === 'string' ? b.note.trim() : '') : old?.memory_note ?? '';
   if (note.length > 900) return { error: 'note must be at most 900 characters' };
   const rating = b.rating == null || b.rating === 0 ? null : b.rating;
   if (rating != null && !(Number.isInteger(rating) && (rating as number) >= 1 && (rating as number) <= 5)) return { error: 'rating must be 1–5' };

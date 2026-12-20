@@ -181,6 +181,8 @@ export const api = {
   askMuse: () => call<MuseRefresh>('POST', 'refresh-request'),
   museRefresh: () => call<MuseRefresh>('GET', 'refresh-request'),
   saveMemory: (id: string, m: Memory, were: string[]) => call('PUT', `events/${enc(id)}/memory`, memoryBody(m, were)),
+  /** Only a memory's photos: its note and stars stay as they are. */
+  memoryPhotos: (id: string, photos: string[], were: string[]) => call('PUT', `events/${enc(id)}/memory`, { photos, photos_were: were }),
   removeMemory: (id: string) => call('DELETE', `events/${enc(id)}/memory`),
   addVisit: (placeId: string, day: string, m: Memory) => call<{ id: string }>('POST', 'visits', { place_id: placeId, day, ...memoryBody(m) }),
 
