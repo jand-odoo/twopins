@@ -525,7 +525,6 @@ p{font-size:var(--regular);line-height:1.5}
 .memory-reading p{line-height:1.5;font-size:var(--regular);white-space:pre-wrap;overflow-wrap:anywhere}
 .reading-photo{overflow:clip;border-radius:var(--radius);background:var(--well)}
 .reading-photo img{max-height:44dvh;object-fit:contain}
-.reading-photo .empty-photo{aspect-ratio:2.5}
 .memory-reading .saved-stars{--od-icon-size:18px}
 .visit-line{background:var(--blush);border-radius:var(--pill)}
 #forgetCheck .od-row{margin-top:12px}

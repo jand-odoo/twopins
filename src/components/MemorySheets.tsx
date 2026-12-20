@@ -120,9 +120,7 @@ export function ReadMemory({ entry, place, onEdit, onSkip, onViewPlace, onViewPh
   return (
     <Sheet title="Our memory" onClose={onClose}>
       <div className="od-stack memory-reading">
-        {photos.length
-          ? <PhotoAlbum photos={photos} title={entry.title} line={dayText(entry.start)} onView={onViewPhotos} />
-          : <div className="reading-photo"><MemoryImage place={place} title={entry.title} /></div>}
+        {photos.length > 0 && <PhotoAlbum photos={photos} title={entry.title} line={dayText(entry.start)} onView={onViewPhotos} />}
         <div className="recap"><strong>{entry.title}</strong><span>{dayText(entry.start)}{place ? ' · ' + place.area : ''}</span></div>
         {m.rating > 0 && <Stars n={m.rating} />}
         {m.note && <p>{m.note}</p>}
