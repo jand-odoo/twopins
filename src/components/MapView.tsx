@@ -4,7 +4,7 @@ import type { Map as MapLibre } from 'maplibre-gl';
 import { Icon } from './Icon';
 import { Initials, Photo, PlaceRow, savedText } from './bits';
 import { mapStyle } from '../map/style';
-import { activeFilters, googleMapsUrl, money, people, statusNames, statusOf, type Filters, type Note, type Place, type Status } from '../data/places';
+import { activeFilters, googleMapsUrl, money, people, sourceLink, statusNames, statusOf, type Filters, type Note, type Place, type Status } from '../data/places';
 import { dayText, hkDay, memories, nextLinked, placePhotos, shortDate, type CalEvent } from '../data/days';
 import { viewPhotos, type Viewing } from '../data/viewing';
 import { PlacePhotos } from './Photos';
@@ -411,6 +411,7 @@ export function MapView(props: Props) {
   // The date this place is planned for (the one we came from, else the next one), and our latest memory there.
   const planned = selected ? props.events.find(e => e.id === props.activeDate && e.place === selected.id && !e.memory) ?? nextLinked(props.events, selected.id) ?? null : null;
   const lastVisit = selected ? memories(props.events).find(e => e.place === selected.id) : undefined;
+  const source = selected && sourceLink(selected);
   const stage = selected ? steps.indexOf(statusOf(selected)) : -1;
   const visits = props.visits;
 
@@ -554,6 +555,10 @@ export function MapView(props: Props) {
                 href={googleMapsUrl(selected)}>
                 <Icon name="route" />Google Maps
               </a>
+              {source && <a className="action secondary" id="openSource" target="_blank" rel="noopener" href={source.href}
+                aria-label={source.instagram ? 'Open on Instagram' : 'Open the web page'}>
+                <Icon name={source.instagram ? 'instagram' : 'link'} />{source.instagram ? 'Instagram' : 'Website'}
+              </a>}
               <button type="button" id="planIt" className="action primary od-fill" onClick={() => props.onPlan(selected, planned)}><Icon name="calendar" />{planned ? 'Edit date' : 'Plan a date'}</button>
             </div>
             <div className="extras od-stack">

@@ -18,6 +18,9 @@ const categories: [string, string][] = [
   ['viewpoint', 'Viewpoint'], ['beach', 'Beach'], ['activity', 'Activity'], ['other', 'Other'],
 ];
 
+/** An Instagram "@name" (or a link pasted without https://) as a full link. */
+const fullLink = (v: string) => /^@[\w.]+$/.test(v) ? `https://www.instagram.com/${v.slice(1)}/` : /^(www\.)?instagram\.com\//i.test(v) ? 'https://' + v : v;
+
 /** The editable fields, as text, keyed by their API name. */
 function fieldsOf(p: Place) {
   return {
@@ -49,12 +52,14 @@ export function EditPlaceSheet({ place, onSave, onClose }: { place: Place; onSav
     if (!f.name.trim()) return setError('Enter the place name.');
     if (!f.area.trim() && before.area) return setError('Enter the area.');
     if (f.price_per_person !== '' && !/^\d{1,8}$/.test(f.price_per_person.trim())) return setError('Price must be a whole number.');
-    if (f.source_url.trim() && !/^https?:\/\//.test(f.source_url.trim())) return setError('The link should start with https://');
+    const link = fullLink(f.source_url.trim());
+    if (link && !/^https?:\/\//.test(link)) return setError('The link should start with https://, or be an @name.');
     // Send only what changed.
     const changes: Record<string, unknown> = {};
-    for (const k of Object.keys(f) as (keyof Fields)[]) {
-      if (f[k].trim() === before[k].trim()) continue;
-      changes[k] = k === 'price_per_person' ? (f[k].trim() === '' ? null : Number(f[k])) : f[k].trim();
+    const now: Fields = { ...f, source_url: link };
+    for (const k of Object.keys(now) as (keyof Fields)[]) {
+      if (now[k].trim() === before[k].trim()) continue;
+      changes[k] = k === 'price_per_person' ? (now[k].trim() === '' ? null : Number(now[k])) : now[k].trim();
     }
     if (spot !== placed) Object.assign(changes, { address: spot?.address || null, lat: spot?.lat ?? null, lng: spot?.lng ?? null, google_id: spot?.googleId ?? null, country: spot?.country || null, approx: false });
     if (from !== !!place.from) changes.price_from = from;
@@ -97,7 +102,7 @@ export function EditPlaceSheet({ place, onSave, onClose }: { place: Place; onSav
         {area('booking', 'Booking', 300)}
         {area('description', 'Description', 2000)}
         {area('notes', 'Good to know', 2000)}
-        {text('source_url', 'Link to the reel or post', 500, { type: 'url', inputMode: 'url' })}
+        {text('source_url', 'Instagram: the reel, or the place’s @account', 500, { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false })}
         </>}
         {error && <p className="error" role="alert">{error}</p>}
         <button type="button" className="action primary" disabled={busy} onClick={save}>Save changes</button>

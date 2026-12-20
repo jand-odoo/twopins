@@ -66,6 +66,11 @@ export function googleMapsUrl(p: Pick<Place, 'name' | 'area' | 'address' | 'lat'
   const address = (p.address ?? '').replace(/\s*\([^)]*\)/g, '').trim(); // without side notes like "(5 min from the MTR)"
   return search(address ? p.name + ', ' + address : p.lat != null ? `${p.lat},${p.lng}` : p.name + ', ' + p.area);
 }
+/** Where we found a place: its Instagram reel, post or account, or another web page. */
+export function sourceLink(p: Pick<Place, 'sourceUrl'>) {
+  if (!p.sourceUrl || !/^https?:\/\//.test(p.sourceUrl)) return null;
+  return { href: p.sourceUrl, instagram: /^https?:\/\/([\w-]+\.)*instagram\.com\//.test(p.sourceUrl) };
+}
 const countries = new Intl.DisplayNames(['en'], { type: 'region', style: 'short' });
 export const countryName = (code: string) => { try { return countries.of(code) ?? code; } catch { return code; } };
 /** Currencies offered when adding or editing a place (others still show fine if Muse saves them). */
