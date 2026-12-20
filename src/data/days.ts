@@ -99,12 +99,21 @@ export function anniversaryInfo(since: string, today = hkDay()) {
 }
 
 export const MAX_PHOTOS = 10; // on one memory, plan or place (same as the API)
-/** What a date shows in Calendar: its memory's photos, else its plan's. A memory itself never shows the plan's. */
+/** A date's own photos: its memory's, else its plan's (without any, it shows its place's picture). A memory itself never shows the plan's. */
 export const eventPhotos = (e: CalEvent) => (e.memory?.photos.length ? e.memory.photos : e.photos);
 export const photoUrl = (id: string) => '/api/photos/' + encodeURIComponent(id);
-/** Everything there is to see of a place: its cover, the photos we added, then the ones from our memories there. */
-export const placePhotos = (p: Place, events: CalEvent[]) => [...new Set([...(p.image ? [p.image.src] : []),
-  ...[...p.photos, ...memories(events).filter(e => e.place === p.id).flatMap(e => e.memory!.photos)].map(photoUrl)])];
+/** Everything there is to see of a place: our memories there (latest first), the photos we added, then its cover.
+ *  While there's nothing of ours yet, a date's picture stands in. The first one is the place's picture, on every screen. */
+export function placePhotos(p: Place, events: CalEvent[]) {
+  const here = events.filter(e => e.place === p.id && !e.skipped).sort((a, b) => orderEvents(b, a));
+  const ours = [...here.flatMap(e => e.memory?.photos ?? []), ...p.photos];
+  return [...new Set([...(ours.length ? ours : here.flatMap(e => e.photos)).map(photoUrl), ...(p.image ? [p.image.src] : [])])];
+}
+/** Gives every place its picture. */
+export const withPictures = (places: Place[], events: CalEvent[]) => places.map((p): Place => {
+  const src = placePhotos(p, events)[0];
+  return { ...p, picture: src === p.image?.src ? p.image : { src, alt: p.name } };
+});
 /** The 512 px copy of one of our photos, for lists and cards (other links are left alone). */
 export const smallPhoto = (src: string) => (src.startsWith('/api/photos/') ? src + '?size=small' : src);
 

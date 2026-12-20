@@ -275,7 +275,7 @@ function DateHero({ e, later, place, onOpenPlace, onJumpDate, onEditDate, onVisi
   return (
     <article className="next-outing">
       <button className="outing-cover" type="button" onClick={() => (place ? onOpenPlace(place, e.id) : onJumpDate(e))}>
-        {place?.image ? <Photo place={place} /> : e.photos.length ? <MemoryImage photo={e.photos[0]} title={e.title} /> : <span className="date-art"><Icon name="calendar" /></span>}
+        {e.photos.length ? <MemoryImage photo={e.photos[0]} title={e.title} /> : place?.picture ? <Photo place={place} /> : <span className="date-art"><Icon name="calendar" /></span>}
         <span className="cover-top"><span className="cover-label"><Icon name="heart" />{later ? 'After that' : 'Our next date'}</span><span className="when-pill">{timeLeft(e)}</span></span>
         <span className="cover-bottom">
           <span className="od-field od-fill">

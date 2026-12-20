@@ -70,7 +70,7 @@ export function EventEditor({ existing, mode, place, day, places, start: around,
     places, start: spot ?? around,
     onPick: s => { if (!title.trim() || title === spot?.name) setTitle(s.name); setSpot(s); changed(); },
   });
-  const cover = places.find(p => p.id === where?.id)?.image;
+  const linked = places.find(p => p.id === where?.id), pictured = !!(linked?.image || linked?.photos.length); // the place brings its own picture
 
   const heading = dateMode ? (existing ? 'Edit date' : 'Plan a date') : existing ? 'Edit event' : 'New event';
   return (
@@ -104,7 +104,7 @@ export function EventEditor({ existing, mode, place, day, places, start: around,
         <label className="od-field">Notes (optional)
           <textarea id="evNote" rows={2} maxLength={600} placeholder="Add a detail for each other" value={note} onChange={e => setNote(e.target.value)} />
         </label>
-        {(!cover || photos.length > 0) && (
+        {(!pictured || photos.length > 0) && (
           <PhotoGrid photos={photos} onPhotos={ids => { setPhotos(ids); changed(); }} busy={uploading} onBusy={setUploading} onError={m => setError(m ? ['saveEvent', m] : null)}
             title={title.trim() || heading} onView={onViewPhotos} />
         )}

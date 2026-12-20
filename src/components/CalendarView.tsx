@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { flushSync } from 'react-dom';
 import { dragSheet, EASE_IN, EASE_OUT, nearest, project, reducedMotion, rubber } from '../data/motion';
 import { Icon } from './Icon';
-import { Photo } from './bits';
 import { OwnerMark } from './EventEditor';
 import { MemoryImage } from './MemorySheets';
 import { people, type Place } from '../data/places';
@@ -27,10 +26,8 @@ const travel = /trip|flight|holiday|travel|vacation|away/i;
 const rangeIcon = (e: CalEvent) => (travel.test(e.title) ? <Icon name="plane" /> : <OwnerMark who={e.owner} />);
 
 function EventArt({ e, place }: { e: CalEvent; place?: Place }): ReactNode {
-  if (e.memory) return <MemoryImage photo={eventPhotos(e)[0]} place={place} title={e.title} />;
-  if (place?.image) return <Photo place={place} />;
-  if (e.photos.length) return <MemoryImage photo={e.photos[0]} title={e.title} />;
-  if (place) return <Photo place={place} />;
+  const own = eventPhotos(e)[0];
+  if (own || place || e.memory) return <MemoryImage photo={own} place={place} title={e.title} />;
   return <Icon name={e.start < e.end && travel.test(e.title) ? 'plane' : e.owner === 'both' ? 'heart' : 'calendar'} />;
 }
 

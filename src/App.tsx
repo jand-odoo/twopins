@@ -12,7 +12,7 @@ import { MemoryEditor, ReadMemory } from './components/MemorySheets';
 import { MemoriesView, UsView } from './components/UsView';
 import { AnniversaryEditor, PrivacySheet, ProfileEditor, SettingsView, type Appearance } from './components/SettingsView';
 import { countryName, initialFilters, people, selectPlaces, type Filters, type Note, type Person, type Place, type Spot } from './data/places';
-import { dayText, hkDay, memories, ourPlaces, type CalEvent, type Memory, type Owner } from './data/days';
+import { dayText, hkDay, memories, ourPlaces, withPictures, type CalEvent, type Memory, type Owner } from './data/days';
 import { api, ApiError, dropCopy, load, loadCopy, type Loaded } from './data/api';
 import { useLocation } from './data/location';
 import { SheetLayers } from './data/layers';
@@ -59,9 +59,10 @@ function updatedText(ms: number) {
 }
 
 export default function App() {
-  const [places, setPlaces] = useState<Place[]>([]);
+  const [stored, setPlaces] = useState<Place[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
   const [events, setEvents] = useState<CalEvent[]>([]);
+  const places = useMemo(() => withPictures(stored, events), [stored, events]);
   const [anniversary, setAnniversary] = useState('');
   const [status, setStatus] = useState<'loading' | 'ready' | { error: string; signIn?: boolean }>('loading');
   const [offline, setOffline] = useState<{ updated: number } | null>(null);   // no connection: what's shown is from `updated`
@@ -502,7 +503,7 @@ export default function App() {
           onSave={async changes => { await api.editPlace(sheet.place.id, changes); await refresh(); closeSheet(); announce('Changes saved'); }} />
       )}
       {sheet?.kind === 'placePhotos' && (
-        <PlacePhotosSheet place={sheet.place} onView={setViewing} onClose={closeSheet}
+        <PlacePhotosSheet place={sheet.place} first={!album.some(e => e.place === sheet.place.id && e.memory!.photos.length)} onView={setViewing} onClose={closeSheet}
           onSave={async photos => { await api.placePhotos(sheet.place.id, photos, sheet.place.photos); await refresh(); closeSheet(); announce('Photos saved'); }} />
       )}
       {sheet?.kind === 'event' && (

@@ -1,7 +1,7 @@
 // Talks to the Pages Function API (functions/api). Every call goes through
 // Cloudflare Access in production; locally Vite proxies /api to wrangler.
 import { people, type Kind, type Note, type Person, type Place, type Spot } from './places';
-import { photoUrl, type CalEvent, type Memory, type Owner } from './days';
+import type { CalEvent, Memory, Owner } from './days';
 
 interface Row {
   id: string; name: string; area: string; address: string | null; lat: number | null; lng: number | null; approx: number;
@@ -107,7 +107,7 @@ function unpack(b: Bootstrap): Loaded {
   }
   const by = (list: { place_id: string; user_key: string }[], id: string) => list.filter(x => x.place_id === id).map(x => who(x.user_key));
   const toPlace = (r: Row): Place => {
-    const hearts = by(b.hearts, r.id), photos = idList(null, r.photos);
+    const hearts = by(b.hearts, r.id);
     return {
       id: r.id, name: r.name, area: r.area, kind: kindOf(r.category), category: r.category, mood: r.mood ?? '',
       price: r.price_per_person, currency: r.currency ?? 'HKD', from: !!r.price_from, deal: r.deal ?? undefined,
@@ -115,9 +115,8 @@ function unpack(b: Bootstrap): Loaded {
       validUntil: r.valid_until ?? undefined, notes: r.notes ?? undefined, status: r.status, sourceUrl: r.source_url ?? undefined, instagram: r.instagram ?? undefined, googleId: r.google_id ?? undefined, country: r.country || undefined,
       detail: r.description ?? '', archived: !!r.archived_at, savedBy: [...new Set(by(b.saves, r.id))],
       liked: hearts.includes('me'), partnerLiked: hearts.includes('partner'),
-      image: r.image_url ? { src: r.image_url, width: r.image_w ?? 800, height: r.image_h ?? 600, alt: r.image_alt ?? r.name }
-        : photos.length ? { src: photoUrl(photos[0]), alt: r.name } : undefined,
-      photos,
+      image: r.image_url ? { src: r.image_url, width: r.image_w ?? 800, height: r.image_h ?? 600, alt: r.image_alt ?? r.name } : undefined,
+      photos: idList(null, r.photos),
       lat: r.lat ?? undefined, lng: r.lng ?? undefined, address: r.address ?? undefined, label: r.label ?? undefined,
       approx: !!r.approx,
     };

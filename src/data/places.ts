@@ -4,6 +4,8 @@ import type { Mood } from './moods';
 export type Person = 'me' | 'partner';
 export type Kind = 'Eat' | 'Do' | 'See';
 
+export interface Picture { src: string; width?: number; height?: number; alt: string }
+
 export interface Place {
   id: string;
   name: string;
@@ -31,7 +33,8 @@ export interface Place {
   savedBy: Person[];
   liked: boolean; // my heart
   partnerLiked: boolean; // partner's heart
-  image?: { src: string; width?: number; height?: number; alt: string }; // Muse's cover, else our first photo
+  image?: Picture;   // Muse's cover
+  picture?: Picture; // the one shown on every screen (see `withPictures` in days.ts)
   photos: string[]; // ids of the photos we added ourselves
   lat?: number;
   lng?: number;

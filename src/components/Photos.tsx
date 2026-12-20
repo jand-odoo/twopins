@@ -17,19 +17,18 @@ function showTile(rail: HTMLElement | null, i: number) {
 const upload = async (file: File) => (await api.uploadPhoto(await shrinkPhoto(file))).id;
 
 /** "Photos (optional)": every photo in a grid, the first one is the cover. Pick several at once, tap one to see it
- *  full screen, hold one to rearrange them. `cover`: a picture that always stays first
- *  (a place's, from Muse); it can't be changed here. */
-export function PhotoGrid({ photos, onPhotos, busy, onBusy, onError, title, onView, cover }: {
+ *  full screen, hold one to rearrange them. `cover`: false when the first one isn't what
+ *  the place shows (a memory's photo is). */
+export function PhotoGrid({ photos, onPhotos, busy, onBusy, onError, title, onView, cover = true }: {
   photos: string[]; onPhotos: (ids: string[]) => void; busy: boolean; onBusy: (on: boolean) => void; onError: (msg: string) => void;
-  title: string; onView: (v: Viewing) => void; cover?: string;
+  title: string; onView: (v: Viewing) => void; cover?: boolean;
 }) {
   const field = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null), grid = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState<(string | null)[]>([]); // the ones being uploaded, in order: their id once they're in
   const move = (from: number, to: number) => { const ids = [...photos]; ids.splice(to, 0, ...ids.splice(from, 1)); onPhotos(ids); };
   const { arranging, stop } = useArrange(field, !busy && photos.length > 1, move);
-  const choose = () => input.current?.click(), empty = !photos.length && !adding.length && !cover;
-  const shown = [...(cover ? [cover] : []), ...photos.map(photoUrl)];
-  const open = (start: number) => onView(viewPhotos(shown, start, title, '', i => grid.current?.querySelectorAll('img')[i]));
+  const choose = () => input.current?.click(), empty = !photos.length && !adding.length;
+  const open = (start: number) => onView(viewPhotos(photos.map(photoUrl), start, title, '', i => grid.current?.querySelectorAll('img')[i]));
 
   async function pick(files: File[]) {
     if (!files.length) return;
@@ -58,11 +57,10 @@ export function PhotoGrid({ photos, onPhotos, busy, onBusy, onError, title, onVi
       <input hidden type="file" multiple ref={input} accept="image/*" aria-label="Choose photos" onChange={e => pick([...(e.target.files ?? [])])} />
       {empty ? <button type="button" className="photo-add" onClick={choose}><Icon name="camera" />Add photos</button> : (
         <div className="photo-grid" ref={grid} data-arranging={arranging || undefined}>
-          {cover && <div className="photo-tile"><button type="button" className="photo-pick" aria-label="See the cover full screen" onClick={() => open(0)}><img alt="" src={smallPhoto(cover)} /></button><span className="photo-tag">Cover</span></div>}
           {photos.map((id, i) => (
             <div key={id} className="photo-tile" data-tile>
               <button type="button" className="photo-pick" aria-label={`See photo ${i + 1} of ${photos.length} full screen`} aria-keyshortcuts="ArrowLeft ArrowRight" disabled={busy}
-                onClick={() => { if (arranging) stop(); else open(cover ? i + 1 : i); }}
+                onClick={() => { if (arranging) stop(); else open(i); }}
                 onKeyDown={e => {
                   const to = i + (e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0), me = e.currentTarget;
                   if (to !== i && to >= 0 && to < photos.length) { e.preventDefault(); move(i, to); requestAnimationFrame(() => me.focus()); }
@@ -70,7 +68,7 @@ export function PhotoGrid({ photos, onPhotos, busy, onBusy, onError, title, onVi
               {!busy && <button type="button" className="photo-remove" aria-label={`Remove photo ${i + 1}`} onClick={() => onPhotos(photos.filter(x => x !== id))}><Icon name="close" /></button>}
             </div>
           ))}
-          {photos.length > 0 && !cover && <span className="photo-tag photo-first">Cover</span>}
+          {photos.length > 0 && cover && <span className="photo-tag photo-first">Cover</span>}
           {adding.map((id, i) => <div key={id ?? i} className="photo-tile" data-wait={!id}>{id && <img alt="" src={smallPhoto(photoUrl(id))} />}</div>)}
           {!busy && photos.length < MAX_PHOTOS && <button type="button" className="photo-add" aria-label="Add photos" onClick={choose}><Icon name="plus" /></button>}
         </div>
@@ -125,11 +123,10 @@ export function PlacePhotos({ srcs, title, line, onView, onAdd }: { srcs: string
   );
 }
 
-/** Add, sort and remove the photos we put on a place. Muse's cover, if it has one, stays first. */
-export function PlacePhotosSheet({ place, onSave, onView, onClose }: { place: Place; onSave: (photos: string[]) => Promise<void>; onView: (v: Viewing) => void; onClose: () => void }) {
+/** Add, sort and remove the photos we put on a place. `first`: the first one is the place's picture (no memory there has a photo). */
+export function PlacePhotosSheet({ place, first, onSave, onView, onClose }: { place: Place; first: boolean; onSave: (photos: string[]) => Promise<void>; onView: (v: Viewing) => void; onClose: () => void }) {
   const [photos, setPhotos] = useState(place.photos);
   const [uploading, setUploading] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const own = !!place.photos.length && place.image?.src === photoUrl(place.photos[0]);
   async function save() {
     setBusy(true); setError('');
     try { await onSave(photos); } catch { setError('Couldn’t save that. Try again.'); setBusy(false); }
@@ -139,7 +136,7 @@ export function PlacePhotosSheet({ place, onSave, onView, onClose }: { place: Pl
       <div className="calendar-form">
         <div className="recap"><strong>{place.name}</strong><span>{place.area}</span></div>
         <PhotoGrid photos={photos} onPhotos={setPhotos} busy={uploading} onBusy={setUploading} onError={setError}
-          cover={own ? undefined : place.image?.src} title={place.name} onView={onView} />
+          cover={first} title={place.name} onView={onView} />
         {error && <p className="error" role="alert">{error}</p>}
         <button type="button" className="action primary" id="savePlacePhotos" disabled={busy || uploading} onClick={save}>Save photos</button>
       </div>

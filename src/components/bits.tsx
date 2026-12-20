@@ -3,8 +3,8 @@ import { people, type Place } from '../data/places';
 import { smallPhoto } from '../data/days';
 
 export function Photo({ place, icon = 'pin' }: { place: Place; icon?: IconName }) {
-  if (!place.image) return <span className="empty-photo"><Icon name={icon} /></span>;
-  const { src, width, height, alt } = place.image;
+  if (!place.picture) return <span className="empty-photo"><Icon name={icon} /></span>;
+  const { src, width, height, alt } = place.picture;
   return <img className="od-media od-media-cover" width={width} height={height} alt={alt} src={smallPhoto(src)} loading="lazy" decoding="async" />;
 }
 

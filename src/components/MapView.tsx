@@ -531,7 +531,7 @@ export function MapView(props: Props) {
             <button id="handle" type="button" aria-label={tray === 2 ? 'Collapse details' : 'Expand place details'}
               onClick={() => goTray(tray === 2 ? 1 : tray + 1)}><span /></button>
             <div className="od-row summary">
-              {selected.image
+              {selected.picture
                 ? <button type="button" className="mini mini-open" aria-label={'View photo of ' + selected.name} onClick={() => props.onViewPhotos(viewPhotos(photos, 0, selected.name, photoLine, i => document.querySelector<HTMLImageElement>(i ? `.place-rail > :nth-child(${i + 1}) img` : '.mini-open img')))}><Photo place={selected} /></button>
                 : <div className="mini"><Photo place={selected} /></div>}
               <div className="od-field od-fill"><h2 className="od-clamp-2">{selected.name}</h2><span className="od-truncate hint">{selected.spot ? selected.area : `${selected.area} · ${selected.label || selected.kind}`}</span></div>
