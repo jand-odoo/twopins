@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
-import { Icon } from './Icon';
+import { Icon, iconSvg } from './Icon';
 import { Photo } from './bits';
 import { MemoryImage, Ratings } from './MemorySheets';
 import { reducedMotion } from '../data/motion';
@@ -9,7 +9,7 @@ import { money, people, type Note, type Person, type Place, type Profile } from 
 import { moodLabel, since, today } from '../data/moods';
 import {
   anniversaryInfo, compactPartner, hkDay, memories, photoUrl, shortDate, smallPhoto, showDate, timeLeft,
-  upcomingDates, type CalEvent,
+  upcomingDates, type CalEvent, type Outing,
 } from '../data/days';
 
 export function Face({ person }: { person: Profile }) {
@@ -39,6 +39,7 @@ function MoodFace({ who, onMood }: { who: Person; onMood?: () => void }) {
 
 interface Props {
   places: Place[];
+  outings: Outing[];            // where we've been
   events: CalEvent[];
   notes: Note[];
   anniversary: string;
@@ -62,15 +63,14 @@ type Mode = 'Both' | 'You' | 'Partner';
 
 // "Us": our next date, favourites, memories, the places we've been, little milestones and notes.
 export function UsView(props: Props) {
-  const { places, events, anniversary } = props;
+  const { places, outings, events, anniversary } = props;
   const [mode, setMode] = useState<Mode>('Both');
   const page = useRef<HTMLElement>(null), { startAt } = props;
   useLayoutEffect(() => { if (startAt) page.current!.scrollTop = startAt; }, [startAt]);
   const byId = (id: string | null) => places.find(p => p.id === id);
   const plans = upcomingDates(events);
   const album = memories(events);
-  const liked = places.filter(p => !p.archived && (mode === 'Both' ? p.liked && p.partnerLiked : mode === 'You' ? p.liked : p.partnerLiked));
-  const visited = [...new Set(album.map(e => byId(e.place)).filter((p): p is Place => !!p && p.lat != null))];
+  const liked = places.filter(p => !p.archived && !p.spot && (mode === 'Both' ? p.liked && p.partnerLiked : mode === 'You' ? p.liked : p.partnerLiked));
   const recentNotes = [...props.notes].filter(n => byId(n.placeId)).sort((a, b) => (b.at ?? '').localeCompare(a.at ?? '')).slice(0, 4);
 
   return (
@@ -152,18 +152,18 @@ export function UsView(props: Props) {
 
       <section className="us-section od-stack">
         <div className="section-line">
-          <h2>Our Hong Kong</h2>
-          {visited.length > 0 && <span className="hint">{visited.length} {visited.length === 1 ? 'place' : 'places'}</span>}
+          <h2>Our places</h2>
+          {outings.length > 0 && <span className="hint">{outings.length} {outings.length === 1 ? 'place' : 'places'}</span>}
         </div>
-        {visited.length ? (
+        {outings.length ? (
           <div className="album-map">
-            <button type="button" id="showMap" aria-label={`Explore ${visited.length} visited places on the map`} onClick={props.onVisitsMap}>
-              <MiniMap places={visited} theme={props.theme} />
+            <button type="button" id="showMap" aria-label={`Explore ${outings.length} visited places on the map`} onClick={props.onVisitsMap}>
+              <MiniMap outings={outings} theme={props.theme} />
               <span><Icon name="moreMap" />Open map</span>
             </button>
             <small>OpenFreeMap · OpenMapTiles · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></small>
           </div>
-        ) : <p className="hint">Visited places with a saved pin will appear on your map.</p>}
+        ) : <p className="hint">The places from our memories show up here.</p>}
       </section>
 
       <Milestones album={album} byId={byId} />
@@ -325,23 +325,24 @@ function Milestones({ album, byId }: { album: CalEvent[]; byId: (id: string | nu
   );
 }
 
-/** A small, still map of the places we've been, with heart pins. */
-function MiniMap({ places, theme }: { places: Place[]; theme: 'light' | 'dark' }) {
+/** A small, still map of our places: a heart on each. */
+function MiniMap({ outings, theme }: { outings: Outing[]; theme: 'light' | 'dark' }) {
   const box = useRef<HTMLDivElement>(null);
-  const key = places.map(p => p.id).join(',');
+  const key = outings.map(({ place: p }) => [p.id, p.lat, p.lng]).join();
   // Drawn again only when the set of places or the theme changes, not on every refresh.
   const draw = useEffectEvent((maplibregl: typeof import('../map/loadMap').default, container: HTMLElement) => {
-    const shown = nearHome(places, null); // our Hong Kong visits; trips abroad don't zoom it out
+    // The country we were in last; the others don't zoom it out.
+    const all = outings.map(o => o.place), country = outings[0].place.country, shown = country ? all.filter(p => p.country === country) : nearHome(all, null);
     const lngs = shown.map(p => p.lng!), lats = shown.map(p => p.lat!);
     const map = new maplibregl.Map({
       container, style: mapStyle(theme), interactive: false, attributionControl: false,
       bounds: [[Math.min(...lngs) - 0.004, Math.min(...lats) - 0.004], [Math.max(...lngs) + 0.004, Math.max(...lats) + 0.004]],
-      fitBoundsOptions: { padding: 34, maxZoom: 15 },
+      fitBoundsOptions: { padding: { top: 22, bottom: 46, left: 30, right: 30 }, maxZoom: 15 },
     });
-    for (const p of places) {
+    for (const { place: p } of outings) {
       const el = document.createElement('div');
       el.className = 'visit-heart';
-      el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21S2 14.9 2 8.3C2 3 8.5 1 12 6.3 15.5 1 22 3 22 8.3 22 14.9 12 21 12 21Z"/></svg>';
+      el.innerHTML = iconSvg('heart');
       new maplibregl.Marker({ element: el }).setLngLat([p.lng!, p.lat!]).addTo(map);
     }
     return map;

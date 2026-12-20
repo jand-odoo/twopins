@@ -22,7 +22,9 @@ export interface Place {
   notes?: string;
   status?: string;
   sourceUrl?: string;
-  googleUrl?: string; // its own Google Maps link, used instead of a search
+  googleId?: string; // its place on Google Maps, when picked from the search
+  country?: string;  // two letters: HK, JP…
+  spot?: boolean;    // only used as the "where" of our dates: on our map, but not in the Places list
   archived?: boolean;     // hidden from the feed and map; shown under Filters › Status › Archived
   detail: string;
   savedBy: Person[];
@@ -36,6 +38,9 @@ export interface Place {
   label?: string;
   approx?: boolean;
 }
+
+/** What "Where?" gives back: one of our places (with its id), or somewhere new that's kept when the date is saved. */
+export type Spot = { id?: string } & Pick<Place, 'name' | 'area' | 'address' | 'country' | 'lat' | 'lng' | 'googleId'>;
 
 export interface Note { id?: number; placeId: string; who: Person; text: string; at?: string }
 
@@ -54,14 +59,15 @@ export function priceText(amount: number, currency = 'HKD') {
 }
 export const money = (p: Pick<Place, 'price' | 'from' | 'currency'>) =>
   p.price === 0 ? 'Free' : p.price === null ? '' : (p.from ? 'From ' : '') + priceText(p.price, p.currency);
-/** Opens a place in Google Maps: its own link if it has one, else a search that finds its Google page.
- *  Our markets are mostly seasonal events with no Google page (a Christmas market), so those search for the venue instead. */
-export function googleMapsUrl(p: Pick<Place, 'name' | 'area' | 'address' | 'category' | 'lat' | 'lng' | 'googleUrl'>) {
-  if (p.googleUrl) return p.googleUrl;
+/** Opens a place in Google Maps: its own page if we picked it from Google, else a search by name and address, or just the pin we dropped. */
+export function googleMapsUrl(p: Pick<Place, 'name' | 'area' | 'address' | 'lat' | 'lng' | 'googleId'>) {
+  const search = (query: string) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(query);
+  if (p.googleId) return search(p.name) + '&query_place_id=' + encodeURIComponent(p.googleId);
   const address = (p.address ?? '').replace(/\s*\([^)]*\)/g, '').trim(); // without side notes like "(5 min from the MTR)"
-  const query = address ? (p.category === 'market' ? address : p.name + ', ' + address) : p.lat != null ? `${p.lat},${p.lng}` : p.name + ', ' + p.area;
-  return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(query);
+  return search(address ? p.name + ', ' + address : p.lat != null ? `${p.lat},${p.lng}` : p.name + ', ' + p.area);
 }
+const countries = new Intl.DisplayNames(['en'], { type: 'region', style: 'short' });
+export const countryName = (code: string) => { try { return countries.of(code) ?? code; } catch { return code; } };
 /** Currencies offered when adding or editing a place (others still show fine if Muse saves them). */
 export const currencies = ['HKD', 'JPY', 'TWD', 'KRW', 'CNY', 'MOP', 'THB', 'SGD', 'MYR', 'VND', 'IDR', 'PHP', 'USD', 'EUR', 'GBP', 'AUD'];
 

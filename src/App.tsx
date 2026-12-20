@@ -11,10 +11,11 @@ import { EventEditor } from './components/EventEditor';
 import { MemoryEditor, ReadMemory } from './components/MemorySheets';
 import { MemoriesView, UsView } from './components/UsView';
 import { AnniversaryEditor, PrivacySheet, ProfileEditor, SettingsView, type Appearance } from './components/SettingsView';
-import { initialFilters, people, selectPlaces, type Filters, type Note, type Person, type Place } from './data/places';
-import { dayText, hkDay, memories, type CalEvent, type Memory, type Owner } from './data/days';
+import { countryName, initialFilters, people, selectPlaces, type Filters, type Note, type Person, type Place, type Spot } from './data/places';
+import { dayText, hkDay, memories, ourPlaces, type CalEvent, type Memory, type Owner } from './data/days';
 import { api, ApiError, dropCopy, load, loadCopy, type Loaded } from './data/api';
 import { useLocation } from './data/location';
+import { SheetLayers } from './data/layers';
 import { animate, useBackStack } from './data/motion';
 import { PhotoViewer } from './components/PhotoViewer';
 import { PlacePhotosSheet } from './components/Photos';
@@ -74,7 +75,11 @@ export default function App() {
   const [usPage, setUsPage] = useState<'settings' | 'memories' | null>(null); // a page opened from Us
   const usScroll = useRef(0);  // where Us was when its memories page opened
   const [visitsMap, setVisitsMap] = useState(false);
+  const [country, setCountry] = useState<string | null>(null); // the one picked on that map; null = the latest memory's
   const [sheet, setSheet] = useState<SheetState | null>(null);
+  const [sheetLayer, setSheetLayer] = useState(0);   // pages open inside the sheet (Where?, Drop a pin)
+  const sheetBack = useRef<(() => void) | undefined>(undefined);
+  const tellLayer = useCallback<SheetLayers>((depth, back) => { sheetBack.current = back; setSheetLayer(depth); }, []);
   const [appearance, setAppearance] = useState(initialAppearance);
   const [systemDark, setSystemDark] = useState(darkQuery.matches);
   const [toast, setToast] = useState<{ msg: string; n: number; out?: boolean } | null>(null);
@@ -83,7 +88,8 @@ export default function App() {
   const geo = useLocation();
 
   const theme: 'light' | 'dark' = appearance === 'system' ? (systemDark ? 'dark' : 'light') : appearance;
-  const shown = useMemo(() => selectPlaces(places, filters, query), [places, filters, query]);
+  const saved = useMemo(() => places.filter(p => !p.spot), [places]); // the Places list, without the spots only our dates use
+  const shown = useMemo(() => selectPlaces(saved, filters, query), [saved, filters, query]);
   const selected = places.find(p => p.id === selectedId) ?? null;
 
   useEffect(() => {
@@ -167,7 +173,7 @@ export default function App() {
         const s = await api.museRefresh().catch(() => null);
         if (s?.last_swept_at && Date.parse(s.last_swept_at) >= asked) {
           const data = await refresh();
-          const added = data ? data.places.filter(p => !before.has(p.id)).length : 0;
+          const added = data ? data.places.filter(p => !p.spot && !before.has(p.id)).length : 0;
           announce(added ? `${added} new ${added === 1 ? 'place' : 'places'} added` : 'No new places yet');
           break;
         }
@@ -239,9 +245,10 @@ export default function App() {
   };
   const closeUsPage = () => animate(() => setUsPage(null), 'pop');
   // Every open layer gets a history entry, so the phone's back (and our edge swipe) closes the top one.
-  const depth = (viewing && !viewing.closing ? 1 : 0) + (sheet ? 1 : 0) + (selectedId ? 1 : 0) + (visitsMap ? 1 : 0) + (usPage ? 1 : 0);
+  const depth = (viewing && !viewing.closing ? 1 : 0) + (sheet ? 1 + sheetLayer : 0) + (selectedId ? 1 : 0) + (visitsMap ? 1 : 0) + (usPage ? 1 : 0);
   useBackStack(depth, () => {
     if (viewing) setViewing({ ...viewing, closing: true });
+    else if (sheet && sheetLayer) sheetBack.current?.();
     else if (sheet) closeSheet();
     else if (selectedId) closePlace();
     else if (visitsMap) animate(() => { setVisitsMap(false); setTab('us'); }, 'tab');
@@ -276,7 +283,10 @@ export default function App() {
     if (e.start > hkDay()) return announce('You can mark this visit on ' + dayText(e.start));
     setSheet({ kind: 'memory', entry: e, place: null });
   };
-  async function saveEvent(d: CalEvent, existing: CalEvent | null) {
+  /** The id of what "Where?" gave back; somewhere new is kept first. */
+  const placeIdOf = async (s: Spot | null) => (s ? s.id ?? (await api.addSpot(s)).id : null);
+  async function saveEvent(draft: CalEvent, where: Spot | null, existing: CalEvent | null) {
+    const d = { ...draft, place: await placeIdOf(where) };
     if (existing) await api.saveEvent(d, existing.photos); else await api.addEvent(d);
     await refresh();
     closeSheet();
@@ -289,12 +299,23 @@ export default function App() {
     animate(() => { setSheet(null); setActiveDate(null); }, 'sheet');
     announce('Event removed');
   }
-  async function saveMemory(target: CalEvent | null, placeId: string, day: string, memory: Memory) {
+  async function saveMemory(target: CalEvent | null, where: Spot | null, day: string, memory: Memory) {
     const existed = !!target?.memory;
-    if (target) await api.saveMemory(target.id, memory, target.memory?.photos ?? []); else await api.addVisit(placeId, day, memory);
+    const placeId = await placeIdOf(where);
+    if (target) {
+      if (placeId !== target.place) await api.moveEvent(target.id, placeId);
+      await api.saveMemory(target.id, memory, target.memory?.photos ?? []);
+    } else await api.addVisit(placeId!, day, memory);
     await refresh();
     closeSheet();
     announce(existed ? 'Memory updated' : 'Saved to Our memories');
+  }
+  /** "Add where" on a memory: saved right away, and the memory stays open. */
+  async function addWhere(e: CalEvent, where: Spot) {
+    await api.moveEvent(e.id, await placeIdOf(where));
+    const now = (await refresh())?.events.find(x => x.id === e.id);
+    if (now) setSheet(s => (s?.kind === 'read' && s.entry.id === e.id ? { kind: 'read', entry: now } : s));
+    announce('It’s on our map');
   }
   async function deleteMemory(e: CalEvent) {
     await api.removeMemory(e.id);
@@ -310,14 +331,26 @@ export default function App() {
     announce('Got it, you didn’t go');
   }
 
-  // Visits map: places we've been to, from Us · Our Hong Kong.
+  // "Our places" (from Us): where we've been, one country at a time once there's a second one.
   const album = useMemo(() => memories(events), [events]);
-  const visitedPlaces = useMemo(() => [...new Set(album.map(e => places.find(p => p.id === e.place)).filter((p): p is Place => !!p && p.lat != null))], [album, places]);
+  const outings = useMemo(() => ourPlaces(places, events), [places, events]);
+  const latest = outings[0]?.place;
+  const inCountries = [...new Set(outings.map(o => o.place.country).filter(c => !!c))] as string[];
+  const here = inCountries.length < 2 ? '' : country ?? latest?.country ?? '';   // '' = all of them
+  const onMap = useMemo(() => outings.map(o => o.place).filter(p => !here || p.country === here), [outings, here]);
   const visits: VisitsMode | null = visitsMap ? {
-    subtitle: p => { const n = album.filter(e => e.place === p.id); return (n.length === 1 ? dayText(n[0].start) : n.length + ' visits') + ' · ' + p.area; },
-    onPick: p => { const latest = album.find(e => e.place === p.id); if (latest) setSheet({ kind: 'read', entry: latest }); },
+    title: here ? countryName(here) : 'Our places',
+    countries: inCountries.length < 2 ? [] : [['', 'All'], ...inCountries.map((c): [string, string] => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1]))],
+    country: here, onCountry: setCountry,
+    subtitle: p => { const n = album.filter(e => e.place === p.id); return [n.length === 1 ? dayText(n[0].start) : n.length + ' visits', p.area].filter(Boolean).join(' · '); },
+    onPick: p => { const last = album.find(e => e.place === p.id); if (last) setSheet({ kind: 'read', entry: last }); },
     onExit: () => animate(() => { setVisitsMap(false); setTab('us'); }, 'tab'),
   } : null;
+  // What "Where?" offers: the list, and spots still on one of our dates.
+  const ours = useMemo(() => {
+    const used = new Set(events.map(e => e.place));
+    return places.filter(p => !p.archived && (!p.spot || used.has(p.id)));
+  }, [places, events]);
 
   const atlasVisible = tab === 'map' || !!selected;
   // No connection: a label above the tab bar (on the Map tab, in its list's header instead).
@@ -367,7 +400,7 @@ export default function App() {
             }} />
         )}
         {tab === 'us' && !usPage && (
-          <UsView places={places} events={events} notes={notes} anniversary={anniversary} theme={theme}
+          <UsView places={places} outings={outings} events={events} notes={notes} anniversary={anniversary} theme={theme}
             startAt={usScroll.current} onAllMemories={() => openUsPage('memories')}
             onSettings={() => openUsPage('settings')}
             onMood={() => setSheet({ kind: 'mood' })}
@@ -378,7 +411,7 @@ export default function App() {
             onVisit={markVisited}
             onAddMemory={() => setSheet({ kind: 'memory', entry: null, place: null })}
             onReadMemory={e => setSheet({ kind: 'read', entry: e })}
-            onVisitsMap={() => animate(() => { setVisitsMap(true); setTab('map'); }, 'tab')} />
+            onVisitsMap={() => animate(() => { setCountry(null); setVisitsMap(true); setTab('map'); }, 'tab')} />
         )}
         {tab === 'us' && usPage === 'memories' && (
           <MemoriesView album={album} onBack={closeUsPage}
@@ -393,7 +426,7 @@ export default function App() {
             onPrivacy={() => setSheet({ kind: 'privacy' })} onHint={announce} />
         )}
         </div>
-        <MapView visible={atlasVisible} warm={warm} overview={tab === 'map'} places={visits ? visitedPlaces : shown} selected={selected} offline={offlineText}
+        <MapView visible={atlasVisible} warm={warm} overview={tab === 'map'} places={visits ? onMap : shown} selected={selected} offline={offlineText}
           backLabel={backLabel} theme={theme} notes={notes} events={events} activeDate={activeDate} visits={visits}
           onOpen={p => openPlace(p)} onClosePlace={closePlace} onBack={() => { if (visitsMap) animate(() => setVisitsMap(false), 'tab'); else openTab('home'); }}
           onFilters={() => setSheet({ kind: 'filters', anchor: 'map' })}
@@ -440,12 +473,13 @@ export default function App() {
       {status === 'ready' && <EdgeBack enabled={depth > 0} />}
       {toast && <div key={toast.n} role="status" aria-live="polite" id="toast" className={toast.out ? 'out' : undefined}>{toast.msg}</div>}
 
+      <SheetLayers value={tellLayer}>
       {sheet?.kind === 'filters' && (
-        <FilterSheet anchor={sheet.anchor} places={places} filters={filters} query={query}
+        <FilterSheet anchor={sheet.anchor} places={saved} filters={filters} query={query}
           onApply={f => { setFilters(f); closeSheet(); document.getElementById('browse')?.scrollTo(0, 0); }} onChange={setFilters} onClose={closeSheet} />
       )}
       {sheet?.kind === 'add' && (
-        <AddPlaceSheet places={places} onClose={closeSheet}
+        <AddPlaceSheet places={saved} onClose={closeSheet}
           onSave={async ({ added, merged }) => {
             closeSheet();
             startOver();
@@ -472,16 +506,16 @@ export default function App() {
           onSave={async photos => { await api.placePhotos(sheet.place.id, photos, sheet.place.photos); await refresh(); closeSheet(); announce('Photos saved'); }} />
       )}
       {sheet?.kind === 'event' && (
-        <EventEditor existing={sheet.existing} mode={sheet.mode} place={sheet.place} day={calDay} places={places}
-          onSave={d => saveEvent(d, sheet.existing)} onDelete={deleteEvent}
+        <EventEditor existing={sheet.existing} mode={sheet.mode} place={byId(sheet.existing?.place ?? null) ?? sheet.place} day={calDay} places={ours} start={latest}
+          onSave={(d, where) => saveEvent(d, where, sheet.existing)} onDelete={deleteEvent}
           onVisit={markVisited} onViewPhotos={setViewing} onClose={closeSheet} />
       )}
       {sheet?.kind === 'memory' && (
-        <MemoryEditor entry={sheet.entry} place={sheet.place} places={places} events={events}
+        <MemoryEditor entry={sheet.entry} place={byId(sheet.entry?.place ?? null) ?? sheet.place} places={ours} start={latest} events={events}
           onSave={saveMemory} onDelete={deleteMemory} onViewPhotos={setViewing} onClose={closeSheet} />
       )}
       {sheet?.kind === 'read' && (
-        <ReadMemory entry={sheet.entry} place={byId(sheet.entry.place)}
+        <ReadMemory entry={sheet.entry} place={byId(sheet.entry.place)} places={ours} start={latest} onWhere={where => addWhere(sheet.entry, where)}
           onEdit={() => setSheet({ kind: 'memory', entry: sheet.entry, place: null })} onSkip={() => skipDate(sheet.entry)}
           onViewPhotos={setViewing}
           onViewPlace={selected ? undefined : () => { const p = byId(sheet.entry.place); if (p) { setVisitsMap(false); openPlace(p); } }}
@@ -500,6 +534,7 @@ export default function App() {
             catch { announce('Couldn’t save your mood. Try again.'); }
           }} />
       )}
+      </SheetLayers>
       {viewing && <PhotoViewer {...viewing} onClose={() => setViewing(null)} />}
     </main>
   );

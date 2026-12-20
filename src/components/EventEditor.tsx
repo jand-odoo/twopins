@@ -4,7 +4,8 @@ import { Icon } from './Icon';
 import { DateRange, rangeText } from './DateRange';
 import { PhotoGrid } from './Photos';
 import type { Viewing } from '../data/viewing';
-import type { Place } from '../data/places';
+import type { Place, Spot } from '../data/places';
+import { useWhere, WhereField } from './Where';
 import {
   compactPartner, hkDay, isOuting, ownerName, type CalEvent, type Owner,
 } from '../data/days';
@@ -18,8 +19,9 @@ interface Props {
   mode: Owner;                  // 'both' opens it as "Plan a date"
   place?: Place | null;         // pre-linked place (from a place's detail)
   day: string;                  // default start day
-  places: Place[];
-  onSave: (e: CalEvent) => Promise<void>;
+  places: Place[];              // ours, for "Where?"
+  start?: Place;                // where a dropped pin starts
+  onSave: (e: CalEvent, where: Spot | null) => Promise<void>;
   onDelete: (e: CalEvent) => Promise<void>;
   onVisit: (e: CalEvent) => void;
   onViewPhotos: (v: Viewing) => void;
@@ -27,12 +29,11 @@ interface Props {
 }
 
 // Add or edit a calendar entry: someone's busy time, or a date together.
-export function EventEditor({ existing, mode, place, day, places, onSave, onDelete, onVisit, onViewPhotos, onClose }: Props) {
-  const linked = existing?.place || place?.id || '';
-  const dateMode = mode === 'both' || !!linked || existing?.datePlan === true;
+export function EventEditor({ existing, mode, place, day, places, start: around, onSave, onDelete, onVisit, onViewPhotos, onClose }: Props) {
+  const dateMode = mode === 'both' || !!place || existing?.datePlan === true;
   const startDefault = existing?.start || (place && day < hkDay() ? hkDay() : day);
   const [who, setWho] = useState<Owner>(dateMode ? 'both' : existing?.owner || mode);
-  const [placeId, setPlaceId] = useState(linked);
+  const [spot, setSpot] = useState<Spot | null>(place ?? null);
   const [title, setTitle] = useState(existing?.title || place?.name || '');
   const [start, setStart] = useState(startDefault);
   const [end, setEnd] = useState(existing?.end || startDefault);
@@ -47,10 +48,11 @@ export function EventEditor({ existing, mode, place, day, places, onSave, onDele
 
   const draft: CalEvent = {
     id: existing?.id || '', owner: who, datePlan: who === 'both', title: title.trim(), start, end,
-    pos: existing?.pos ?? 0, place: who === 'both' ? placeId || null : null, note: note.trim(),
-    addedVisit: existing?.addedVisit ?? false, skipped: existing?.skipped ?? false, photos: who === 'both' && placeId ? [] : photos, memory: null,
+    pos: existing?.pos ?? 0, place: who === 'both' ? spot?.id ?? null : null, note: note.trim(),
+    addedVisit: existing?.addedVisit ?? false, skipped: existing?.skipped ?? false, photos, memory: null,
   };
-  const fingerprint = JSON.stringify(draft);
+  const where = who === 'both' ? spot : null;
+  const fingerprint = JSON.stringify([draft, where && !where.id ? where : null]);
   const [initial] = useState(fingerprint);
   const unchanged = fingerprint === initial;
 
@@ -58,16 +60,22 @@ export function EventEditor({ existing, mode, place, day, places, onSave, onDele
   const show = (e: [string, string]) => { setError(e); requestAnimationFrame(() => document.getElementById(e[0])?.focus()); };
 
   async function save() {
-    const d = { ...draft, title: draft.title || places.find(p => p.id === draft.place)?.name || '' };
+    const d = { ...draft, title: draft.title || where?.name || '' };
     if (!d.title) return show(['evTitle', 'Enter a title for this event.']);
     setBusy(true);
-    try { await onSave(d); } catch { setError(['saveEvent', 'Couldn’t save that. Try again.']); setBusy(false); }
+    try { await onSave(d, where); } catch { setError(['saveEvent', 'Couldn’t save that. Try again.']); setBusy(false); }
   }
+
+  const search = useWhere({
+    places, start: spot ?? around,
+    onPick: s => { if (!title.trim() || title === spot?.name) setTitle(s.name); setSpot(s); changed(); },
+  });
+  const cover = places.find(p => p.id === where?.id)?.image;
 
   const heading = dateMode ? (existing ? 'Edit date' : 'Plan a date') : existing ? 'Edit event' : 'New event';
   return (
-    <Sheet title={heading} onClose={onClose}>
-      <div className="calendar-form" ref={form} onInput={changed}>
+    <Sheet title={search.page ? search.title : heading} onClose={onClose} {...search.sheet}>
+      {search.page ?? <div className="calendar-form" ref={form} onInput={changed}>
         {!dateMode && (
           <fieldset className="group">
             <legend>Who’s busy?</legend>
@@ -80,22 +88,11 @@ export function EventEditor({ existing, mode, place, day, places, onSave, onDele
             </div>
           </fieldset>
         )}
-        {who === 'both' && (
-          <label className="od-field">Saved place (optional)
-            <select id="evPlace" value={placeId} onChange={e => {
-              const before = places.find(p => p.id === placeId)?.name;
-              if (!title.trim() || title === before) setTitle(places.find(p => p.id === e.target.value)?.name || '');
-              setPlaceId(e.target.value); changed();
-            }}>
-              <option value="">No linked place</option>
-              {places.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          </label>
-        )}
         <label className="od-field">Event title
           <input type="text" id="evTitle" required maxLength={100} placeholder="Trip, meeting or dinner" value={title}
             onChange={e => setTitle(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); save(); } }} />
         </label>
+        {who === 'both' && <WhereField label="Where? (optional)" spot={spot} empty="Add a place" onOpen={search.open} onClear={() => { setSpot(null); changed(); }} />}
         <div className="od-field">
           <span id="evWhenLabel">When</span>
           <button type="button" id="evWhen" className="when-field" aria-expanded={picking} aria-labelledby="evWhenLabel evWhen"
@@ -107,7 +104,7 @@ export function EventEditor({ existing, mode, place, day, places, onSave, onDele
         <label className="od-field">Notes (optional)
           <textarea id="evNote" rows={2} maxLength={600} placeholder="Add a detail for each other" value={note} onChange={e => setNote(e.target.value)} />
         </label>
-        {!draft.place && (
+        {(!cover || photos.length > 0) && (
           <PhotoGrid photos={photos} onPhotos={ids => { setPhotos(ids); changed(); }} busy={uploading} onBusy={setUploading} onError={m => setError(m ? ['saveEvent', m] : null)}
             title={title.trim() || heading} onView={onViewPhotos} />
         )}
@@ -129,7 +126,7 @@ export function EventEditor({ existing, mode, place, day, places, onSave, onDele
             </div>
           </div>
         )}
-      </div>
+      </div>}
     </Sheet>
   );
 }

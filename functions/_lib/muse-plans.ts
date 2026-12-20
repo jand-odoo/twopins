@@ -8,9 +8,9 @@ import { PEOPLE } from './places';
 import type { Ping } from './push';
 
 const FIELDS = ['owner', 'title', 'start_day', 'end_day', 'place_id', 'note'];
-const SELECT = `SELECT e.*, p.name AS place_name, p.area AS place_area,
+const SELECT = `SELECT e.*, p.name AS place_name, p.area AS place_area, p.image_url AS place_image,
   (SELECT json_group_object(user_key, rating) FROM memory_ratings WHERE event_id = e.id) AS ratings FROM events e LEFT JOIN places p ON p.id = e.place_id`;
-type Row = EventRow & { place_name: string | null; place_area: string | null; ratings: string };
+type Row = EventRow & { place_name: string | null; place_area: string | null; place_image: string | null; ratings: string };
 
 /** Our ratings: `ratings` by person, `rating` is the average (rounded). */
 const rated = (e: Row) => {
@@ -76,7 +76,7 @@ export async function musePlans(request: Request, env: Env, path: string, outbox
   if (!m[2] && method === 'GET') return reply({ plan: shape(old) });
   if (old.visited) return fail(409, 'You already went on this one: memories can only be changed in the app');
 
-  // PUT /plans/:id/image -> its picture (bytes or {"url"}); DELETE takes it off (our next photo, if there is one, takes its place). Only for plans without a place.
+  // PUT /plans/:id/image -> its picture (bytes or {"url"}); DELETE takes it off (our next photo, if there is one, takes its place). Not for plans whose place has a picture.
   if (m[2]) {
     if (method === 'DELETE') {
       const [, next = null, ...rest] = photoList(old.photo, old.photo_more); // the file goes with the next photo sweep
@@ -84,7 +84,7 @@ export async function musePlans(request: Request, env: Env, path: string, outbox
       return reply({ plan: shape({ ...old, photo: next }) });
     }
     if (method !== 'PUT' && method !== 'POST') return fail(405, 'Use PUT with image bytes or {"url": …}, or DELETE');
-    if (old.place_id) return fail(409, 'This plan shows its place’s picture: use PUT /api/muse/places/:id/image');
+    if (old.place_image) return fail(409, 'This plan shows its place’s picture: use PUT /api/muse/places/:id/image');
     const got = await receiveImage(request, env, 'muse');
     if ('error' in got) return fail(got.status, got.error);
     await db.prepare('UPDATE events SET photo = ? WHERE id = ?').bind(got.saved.id, old.id).run();

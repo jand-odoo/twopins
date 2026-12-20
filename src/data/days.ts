@@ -9,7 +9,7 @@ export interface CalEvent {
   pos: number;                       // hand-set order within its start day
   place: string | null; note: string; datePlan: boolean; addedVisit: boolean;
   skipped: boolean;                  // we said we didn't go, so it never marks itself as visited
-  photos: string[];                  // its own (ids, the first is the cover), for a plan without a place
+  photos: string[];                  // its own (ids, the first is the cover), for a plan whose place has no picture
   memory: Memory | null;
 }
 
@@ -57,6 +57,18 @@ export function nextLinked(events: CalEvent[], placeId: string) {
 }
 export const upcomingDates = (events: CalEvent[]) => events.filter(e => isOuting(e) && !e.memory && !e.skipped && e.end >= hkDay()).sort(orderEvents);
 export const memories = (events: CalEvent[]) => events.filter(e => e.memory).sort((a, b) => orderEvents(b, a));
+
+/** A place on "Our places", with our memories there, newest first. */
+export interface Outing { place: Place; been: CalEvent[] }
+/** Everywhere with a pin that we've been to, latest first. */
+export function ourPlaces(places: Place[], events: CalEvent[]): Outing[] {
+  const byId = new Map(places.filter(p => p.lat != null && p.lng != null).map(p => [p.id, p])), all = new Map<string, Outing>();
+  for (const e of memories(events)) {
+    const place = e.place ? byId.get(e.place) : undefined, seen = place && all.get(place.id);
+    if (seen) seen.been.push(e); else if (place) all.set(place.id, { place, been: [e] });
+  }
+  return [...all.values()];
+}
 
 /** Calendar span between two days as years, months and days, e.g. "1 year 3 months 5 days". */
 export function spanText(from: string, to: string) {

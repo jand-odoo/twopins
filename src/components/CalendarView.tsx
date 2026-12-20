@@ -28,8 +28,9 @@ const rangeIcon = (e: CalEvent) => (travel.test(e.title) ? <Icon name="plane" />
 
 function EventArt({ e, place }: { e: CalEvent; place?: Place }): ReactNode {
   if (e.memory) return <MemoryImage photo={eventPhotos(e)[0]} place={place} title={e.title} />;
-  if (place) return <Photo place={place} />;
+  if (place?.image) return <Photo place={place} />;
   if (e.photos.length) return <MemoryImage photo={e.photos[0]} title={e.title} />;
+  if (place) return <Photo place={place} />;
   return <Icon name={e.start < e.end && travel.test(e.title) ? 'plane' : e.owner === 'both' ? 'heart' : 'calendar'} />;
 }
 

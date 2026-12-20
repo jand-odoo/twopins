@@ -1,9 +1,9 @@
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { people, type Place } from '../data/places';
 import { smallPhoto } from '../data/days';
 
-export function Photo({ place }: { place: Place }) {
-  if (!place.image) return <span className="empty-photo"><Icon name="pin" /></span>;
+export function Photo({ place, icon = 'pin' }: { place: Place; icon?: IconName }) {
+  if (!place.image) return <span className="empty-photo"><Icon name={icon} /></span>;
   const { src, width, height, alt } = place.image;
   return <img className="od-media od-media-cover" width={width} height={height} alt={alt} src={smallPhoto(src)} loading="lazy" decoding="async" />;
 }
@@ -24,10 +24,10 @@ export function Initials({ place }: { place: Place }) {
   );
 }
 
-export function PlaceRow({ place, subtitle, onOpen }: { place: Place; subtitle: string; onOpen: () => void }) {
+export function PlaceRow({ place, subtitle, icon, onOpen }: { place: Place; subtitle: string; icon?: IconName; onOpen: () => void }) {
   return (
     <button type="button" className="place-row od-row" onClick={onOpen}>
-      <span className="mini"><Photo place={place} /></span>
+      <span className="mini"><Photo place={place} icon={icon} /></span>
       <span className="od-field od-fill"><span className="title od-truncate">{place.name}</span><span className="hint od-truncate">{subtitle}</span></span>
       <Icon name="right" />
     </button>

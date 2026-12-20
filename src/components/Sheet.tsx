@@ -1,10 +1,12 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Icon } from './Icon';
 import { EASE_OUT, rubber } from '../data/motion';
+import { SheetLayers } from '../data/layers';
 
 // Bottom sheet from the prototype (.shade / .sheet). Swipe it down to close, like iOS.
 // The title bar stays put while it scrolls; an optional footer (main actions) stays pinned to the bottom.
-export function Sheet({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+// A page opened inside it (`layer` 1 or more) gets a back arrow, fills the height, and leaves the form under it where it was.
+export function Sheet({ title, onClose, children, footer, layer = 0, onBack }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; layer?: number; onBack?: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
   const shadeRef = useRef<HTMLDivElement>(null);
@@ -13,10 +15,23 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
 
   useEffect(() => {
     closeRef.current?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+  }, []);
+  const escape = useEffectEvent(() => (layer ? onBack?.() : onClose()));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') escape(); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, []);
+
+  const tell = useContext(SheetLayers), formScroll = useRef(0), was = useRef(0);
+  const back = useEffectEvent(() => onBack?.());
+  useLayoutEffect(() => {
+    const el = sheetRef.current!;
+    if (layer !== was.current) el.scrollTop = layer ? 0 : formScroll.current;
+    was.current = layer;
+    tell(layer, () => back());
+  }, [layer, tell]);
+  useEffect(() => () => tell(0), [tell]);
 
   useEffect(() => {
     const el = sheetRef.current, shade = shadeRef.current;
@@ -74,9 +89,10 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
 
   return (
     <div className="shade" ref={shadeRef} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <section className="sheet" ref={sheetRef} role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <section className="sheet" data-tall={layer > 0} ref={sheetRef} onScroll={e => { if (!was.current) formScroll.current = e.currentTarget.scrollTop; }} role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
         <div className="od-row sheet-top">
           <span className="sheet-grab" aria-hidden="true" />
+          {layer > 0 && <button type="button" className="round od-fixed" aria-label="Back" onClick={onBack}><Icon name="back" /></button>}
           <h2 id="sheetTitle">{title}</h2>
           <button ref={closeRef} type="button" className="round od-fixed" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
         </div>

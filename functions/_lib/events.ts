@@ -29,10 +29,9 @@ export async function cleanEvent(db: D1Database, b: Record<string, unknown>, peo
   if (place && !(await exists(db, 'places', place))) return { error: 'No such place' };
   const note = str(b.note);
   if (note.length > 600) return { error: 'note must be at most 600 characters' };
-  // Only a plan without a place has its own photos.
   const now = old ? photoList(old.photo, old.photo_more) : [];
   const sent = 'photos' in b ? b.photos : 'photo' in b ? photoList(str(b.photo) || null, old?.photo_more ?? null) : now;
-  const pics = await cleanPhotos(db, place ? [] : sent, place ? undefined : b.photos_were, now);
+  const pics = await cleanPhotos(db, sent, b.photos_were, now);
   if ('error' in pics) return pics;
   return {
     owner, title, start_day: b.start_day, end_day: b.end_day,
@@ -100,7 +99,22 @@ export async function settlePastDates(db: D1Database) {
 export async function skipDate(db: D1Database, id: string, placeId: string | null) {
   await db.prepare(`UPDATE events SET visited = 0, skipped = 1, memory_note = NULL, memory_photo = NULL, memory_more = NULL, updated_at = ${NOW} WHERE id = ?`).bind(id).run();
   await db.prepare('DELETE FROM memory_ratings WHERE event_id = ?').bind(id).run();
+  await unvisit(db, placeId);
+}
+
+/** A visit there no longer counts: the place goes back on the to-do list, unless we've been another time. */
+async function unvisit(db: D1Database, placeId: string | null) {
   await db.prepare(`UPDATE places SET status = 'shortlisted', updated_at = ${NOW} WHERE id = ? AND status = 'done'
     AND NOT EXISTS (SELECT 1 FROM events WHERE place_id = places.id AND visited = 1)`).bind(placeId).run();
   await syncPlaceStatus(db, placeId);
+}
+
+/** Sets where a date or memory was. A visit named after its place takes the new place's name. */
+export async function moveEvent(db: D1Database, old: EventRow, placeId: string | null) {
+  if (placeId === old.place_id) return;
+  await db.prepare(`UPDATE events SET place_id = ?1, updated_at = ${NOW},
+      title = CASE WHEN added_visit = 1 AND title = (SELECT name FROM places WHERE id = ?2) THEN COALESCE((SELECT name FROM places WHERE id = ?1), title) ELSE title END WHERE id = ?3`)
+    .bind(placeId, old.place_id, old.id).run();
+  await unvisit(db, old.place_id);
+  if (old.visited) await markDone(db, placeId, old.id); else await syncPlaceStatus(db, placeId);
 }

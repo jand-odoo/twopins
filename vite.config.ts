@@ -25,7 +25,7 @@ export default defineConfig({
       manifest: {
         name: 'Two Pins',
         short_name: 'Two Pins',
-        description: 'Our date places in Hong Kong',
+        description: 'Our date places',
         lang: 'en',
         display: 'standalone',
         orientation: 'portrait',

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Sheet } from './Sheet';
-import { currencies, type Place } from '../data/places';
+import { useWhere, WhereField } from './Where';
+import { metresBetween } from '../data/location';
+import { currencies, type Place, type Spot } from '../data/places';
 
 /** Currency picker that sits before a price field. */
 export function CurrencySelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -19,10 +21,10 @@ const categories: [string, string][] = [
 /** The editable fields, as text, keyed by their API name. */
 function fieldsOf(p: Place) {
   return {
-    name: p.name, area: p.area, address: p.address ?? '', category: p.category || 'other', label: p.label ?? '', mood: p.mood,
+    name: p.name, area: p.area, category: p.category || 'other', label: p.label ?? '', mood: p.mood,
     price_per_person: p.price == null ? '' : String(p.price), currency: p.currency, deal: p.deal ?? '', valid_until: p.validUntil ?? '',
     price_note: p.priceNote ?? '', hours: p.hours ?? '', booking: p.booking ?? '', description: p.detail,
-    notes: p.notes ?? '', source_url: p.sourceUrl ?? '', google_url: p.googleUrl ?? '',
+    notes: p.notes ?? '', source_url: p.sourceUrl ?? '',
   };
 }
 type Fields = ReturnType<typeof fieldsOf>;
@@ -31,6 +33,13 @@ type Fields = ReturnType<typeof fieldsOf>;
 export function EditPlaceSheet({ place, onSave, onClose }: { place: Place; onSave: (changes: Record<string, unknown>) => Promise<void>; onClose: () => void }) {
   const before = fieldsOf(place);
   const [f, setF] = useState<Fields>(before);
+  const [placed] = useState<Spot | null>(place.lat != null || place.address ? place : null); // where it is now
+  const [spot, setSpot] = useState(placed);
+  const search = useWhere({ places: [], start: spot, askName: false, onPick: s => {
+    setSpot(s); setError('');
+    // Moved to another part of town: the area follows.
+    if (s.area && (spot?.lat == null || metresBetween({ lat: spot.lat, lng: spot.lng! }, { lat: s.lat!, lng: s.lng! }) > 1000)) setF(now => ({ ...now, area: s.area }));
+  } });
   const [from, setFrom] = useState(!!place.from);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -38,16 +47,16 @@ export function EditPlaceSheet({ place, onSave, onClose }: { place: Place; onSav
 
   async function save() {
     if (!f.name.trim()) return setError('Enter the place name.');
-    if (!f.area.trim()) return setError('Enter the area.');
+    if (!f.area.trim() && before.area) return setError('Enter the area.');
     if (f.price_per_person !== '' && !/^\d{1,8}$/.test(f.price_per_person.trim())) return setError('Price must be a whole number.');
     if (f.source_url.trim() && !/^https?:\/\//.test(f.source_url.trim())) return setError('The link should start with https://');
-    if (f.google_url.trim() && !/^https:\/\//.test(f.google_url.trim())) return setError('The Google Maps link should start with https://');
     // Send only what changed.
     const changes: Record<string, unknown> = {};
     for (const k of Object.keys(f) as (keyof Fields)[]) {
       if (f[k].trim() === before[k].trim()) continue;
       changes[k] = k === 'price_per_person' ? (f[k].trim() === '' ? null : Number(f[k])) : f[k].trim();
     }
+    if (spot !== placed) Object.assign(changes, { address: spot?.address || null, lat: spot?.lat ?? null, lng: spot?.lng ?? null, google_id: spot?.googleId ?? null, country: spot?.country || null, approx: false });
     if (from !== !!place.from) changes.price_from = from;
     if (!Object.keys(changes).length) return onClose();
     setBusy(true); setError('');
@@ -63,11 +72,12 @@ export function EditPlaceSheet({ place, onSave, onClose }: { place: Place; onSav
   );
 
   return (
-    <Sheet title="Edit place" onClose={onClose}>
-      <div className="edit od-stack edit-place">
+    <Sheet title={search.page ? search.title : 'Edit place'} onClose={onClose} {...search.sheet}>
+      {search.page ?? <div className="edit od-stack edit-place">
         {text('name', 'Place name (required)', 80)}
         {text('area', 'Area (required)', 50)}
-        {text('address', 'Address', 200)}
+        <WhereField label="Location" spot={spot} empty="Add its location" line={spot?.address || (spot?.lat != null && spot.name !== 'Pin on the map' ? 'Pin on the map' : 'Tap to change')} onOpen={search.open} onClear={() => setSpot(null)} />
+        {!place.spot && <>
         <div className="od-field"><label htmlFor="ep-category">Category</label>
           <select id="ep-category" value={f.category} onChange={set('category')}>
             {categories.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -87,11 +97,11 @@ export function EditPlaceSheet({ place, onSave, onClose }: { place: Place; onSav
         {area('booking', 'Booking', 300)}
         {area('description', 'Description', 2000)}
         {area('notes', 'Good to know', 2000)}
-        {text('google_url', 'Google Maps link (if the button opens the wrong page)', 1000, { type: 'url', inputMode: 'url' })}
         {text('source_url', 'Link to the reel or post', 500, { type: 'url', inputMode: 'url' })}
+        </>}
         {error && <p className="error" role="alert">{error}</p>}
         <button type="button" className="action primary" disabled={busy} onClick={save}>Save changes</button>
-      </div>
+      </div>}
     </Sheet>
   );
 }

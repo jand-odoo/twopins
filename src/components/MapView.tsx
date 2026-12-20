@@ -10,8 +10,13 @@ import { viewPhotos, type Viewing } from '../data/viewing';
 import { PlacePhotos } from './Photos';
 import { distanceText, metresBetween, nearHome, type Here } from '../data/location';
 
-/** Map of places we've been to (opened from Us · Our Hong Kong). */
-export interface VisitsMode { subtitle: (p: Place) => string; onPick: (p: Place) => void; onExit: () => void }
+/** Map of where we've been (opened from Us · Our places). */
+export interface VisitsMode {
+  title: string;                                 // "Our places", or the country
+  countries: [string, string][]; country: string; onCountry: (code: string) => void;  // chips, once there are two ('' = all)
+  subtitle: (p: Place) => string;
+  onPick: (p: Place) => void; onExit: () => void;
+}
 
 interface Props {
   visible: boolean;
@@ -98,9 +103,9 @@ export function MapView(props: Props) {
   const pxRef = useRef(0);            // tray height on screen right now
   const pinEls = useRef(new Map<string, HTMLElement>());
   const groupKey = useRef('');
-  const chips = !selected && !props.visits; // quick filter chips under the top bar
-  const live = useRef({ places, selected, here: props.here, visible, chips });
-  live.current = { places, selected, here: props.here, visible, chips };
+  const chips = !selected && (!props.visits || props.visits.countries.length > 0); // quick filter (or country) chips under the top bar
+  const live = useRef({ places, selected, here: props.here, visible, chips, visits: !!props.visits });
+  live.current = { places, selected, here: props.here, visible, chips, visits: !!props.visits };
   const selectedId = selected?.id, hasSelection = !!selected, hasVisits = !!props.visits, hasHere = !!props.here;
 
   // Create the map when the atlas first shows, or a moment after the app loads so the
@@ -152,13 +157,13 @@ export function MapView(props: Props) {
   function layout() {
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
-    const { places, selected, here } = live.current;
+    const { places, selected, here, visits } = live.current;
     const next: Group[] = [];
     const list = selected ? mapped([selected]) : mapped(places);
-    const near = map.getZoom() >= 16 ? 48 : 76;
+    const [near, tall] = visits ? [32, 32] : [map.getZoom() >= 16 ? 48 : 76, 46]; // hearts are smaller than prices
     for (const p of list) {
       const pt = map.project([p.lng!, p.lat!]);
-      const g = next.find(g => Math.abs(g.x - pt.x) < near && Math.abs(g.y - pt.y) < 46);
+      const g = next.find(g => Math.abs(g.x - pt.x) < near && Math.abs(g.y - pt.y) < tall);
       if (g && !selected && map.getZoom() < MAX_ZOOM) {
         const n = g.members.length;
         g.x = (g.x * n + pt.x) / (n + 1); g.y = (g.y * n + pt.y) / (n + 1); g.members.push(p);
@@ -212,7 +217,7 @@ export function MapView(props: Props) {
     if (savedView.current) {
       map.jumpTo(savedView.current);
       savedView.current = null;
-    } else fitTo(nearHome(places, live.current.here ?? null), false);
+    } else fitTo(props.visits ? places : nearHome(places, live.current.here ?? null), false);
   });
   useEffect(() => { fitOverview(); }, [visible, placeKey, ready, hasSelection]);
 
@@ -371,7 +376,7 @@ export function MapView(props: Props) {
   const away = (p: Place) => (here && p.lat != null ? metresBetween(here, { lat: p.lat, lng: p.lng! }) : null);
   // With our position known, the list under the map runs nearest first.
   const deck = pinned.map(p => ({ p, m: away(p) }));
-  if (here) deck.sort((a, b) => a.m! - b.m!);
+  if (here && !props.visits) deck.sort((a, b) => a.m! - b.m!);
 
   /** Find me: fly to show us and the nearest few places. */
   async function findMe() {
@@ -401,7 +406,7 @@ export function MapView(props: Props) {
   const both = selected && selected.liked && selected.partnerLiked;
   const f = props.filters, activeCount = activeFilters(f);
   const photos = selected ? placePhotos(selected, props.events) : [];
-  const photoLine = selected ? [selected.area, selected.label || selected.kind].filter(Boolean).join(' · ') : '';
+  const photoLine = selected ? [selected.area, selected.spot ? '' : selected.label || selected.kind].filter(Boolean).join(' · ') : '';
   const placeNotes = selected ? props.notes.filter(n => n.placeId === selected.id) : [];
   // The date this place is planned for (the one we came from, else the next one), and our latest memory there.
   const planned = selected ? props.events.find(e => e.id === props.activeDate && e.place === selected.id && !e.memory) ?? nextLinked(props.events, selected.id) ?? null : null;
@@ -425,10 +430,10 @@ export function MapView(props: Props) {
   }
 
   return (
-    <section id="atlas" ref={atlasRef} aria-label="Hong Kong map" aria-hidden={!visible} inert={!visible}
+    <section id="atlas" ref={atlasRef} aria-label="Map" aria-hidden={!visible} inert={!visible}
       className={[unmapped && 'no-location', !visible && 'away'].filter(Boolean).join(' ')}>
       <div id="mapStage" ref={stageRef}>
-        <div id="terrain" ref={terrainRef} aria-label="Hong Kong street map" />
+        <div id="terrain" ref={terrainRef} aria-label="Street map" />
         <div id="pins">
           {showMe && (
             <div className="me-dot" ref={meRef} aria-label="You are here" role="img"><span /></div>
@@ -451,11 +456,11 @@ export function MapView(props: Props) {
             onClick={() => (selected ? props.onClosePlace() : visits ? visits.onExit() : props.onBack())}><Icon name="back" /></button>
           {selected ? (
             <button className="area-focus" id="centerMap" type="button" aria-label={'Recenter on ' + selected.name} onClick={() => fitTo([selected])}>
-              <Icon name="focus" /><span className="od-truncate">{selected.area}</span>
+              <Icon name="focus" /><span className="od-truncate">{selected.area || selected.name}</span>
             </button>
           ) : (
-            <button className="area-focus" id="centerMap" type="button" aria-label={visits ? 'Recenter on all visits' : 'Fit all matching places'} onClick={() => fitTo(nearHome(places, here))}>
-              {visits ? <><Icon name="heart" /><span className="od-truncate">Our Hong Kong</span></>
+            <button className="area-focus" id="centerMap" type="button" aria-label={visits ? 'Show all of them' : 'Fit all matching places'} onClick={() => fitTo(visits ? places : nearHome(places, here))}>
+              {visits ? <><Icon name="heart" /><span className="od-truncate">Our places</span></>
                 : <><Icon name="focus" /><span>{pinned.length} {pinned.length === 1 ? 'place' : 'places'}</span></>}
             </button>
           )}
@@ -467,7 +472,12 @@ export function MapView(props: Props) {
             <button className="round" id="mapExtra" type="button" aria-label="Show all saved places" onClick={props.onBack}><Icon name="map" /></button>
           ) : <span className="map-tools-spacer" aria-hidden="true" />}
         </div>
-        {chips && (
+        {chips && visits && (
+          <div className="map-chips countries" role="toolbar" aria-label="Choose a country">
+            {visits.countries.map(([code, name]) => <button key={code} type="button" className="map-chip" aria-pressed={visits.country === code} onClick={() => visits.onCountry(code)}>{name}</button>)}
+          </div>
+        )}
+        {chips && !visits && (
           <div className="map-chips" role="toolbar" aria-label="Filter places">
             <button type="button" className="map-chip" id="mapFilters" aria-label={'All filters' + (activeCount ? ', ' + activeCount + ' on' : '')} onClick={props.onFilters}>
               <Icon name="sliders" />{activeCount > 0 && <span className="map-chip-count">{activeCount}</span>}
@@ -492,7 +502,7 @@ export function MapView(props: Props) {
           <button type="button" aria-label={credits ? 'Hide map credits' : 'Map credits'} aria-expanded={credits} onClick={() => setCredits(!credits)}><Icon name="info" /></button>
           {credits && <span><a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></span>}
         </div>
-        {unmapped && <div id="unmapped"><Icon name="pin" /><strong>{selected.area}</strong><span>No exact pin saved</span></div>}
+        {unmapped && <div id="unmapped"><Icon name="pin" /><strong>{selected.area || selected.name}</strong><span>No exact pin saved</span></div>}
       </div>
 
       {!selected && (
@@ -501,13 +511,13 @@ export function MapView(props: Props) {
             <button type="button" className="deck-handle" aria-label={deckStop === 2 ? 'Lower the list' : 'Show more places'}
               onClick={() => goDeck(deckStop === 2 ? 0 : deckStop + 1)}><span className="grip-line" /></button>
             <div className="deck-title od-row">
-              <b>{visits ? 'Places we’ve been' : pinned.length === 1 ? '1 place' : pinned.length + ' places'}</b>
-              <span className={'hint od-fill' + (props.offline ? ' deck-offline' : '')}>{props.offline ?? (here && !visits && pinned.length > 1 ? 'Nearest first' : '')}</span>
+              <b>{visits ? visits.title : pinned.length === 1 ? '1 place' : pinned.length + ' places'}</b>
+              <span className={'hint od-fill' + (props.offline ? ' deck-offline' : '')}>{props.offline ?? (visits ? pinned.length + (pinned.length === 1 ? ' place' : ' places') : here && pinned.length > 1 ? 'Nearest first' : '')}</span>
             </div>
           </div>
           <div className="od-scroll" id="deckList" ref={deckListRef}>
             {deck.length ? deck.map(({ p, m }) => visits
-              ? <PlaceRow key={p.id} place={p} subtitle={visits.subtitle(p)} onOpen={() => visits.onPick(p)} />
+              ? <PlaceRow key={p.id} place={p} icon="heart" subtitle={visits.subtitle(p)} onOpen={() => visits.onPick(p)} />
               : <PlaceRow key={p.id} place={p} subtitle={[m != null ? distanceText(m) : '', p.area, money(p)].filter(Boolean).join(' · ')} onOpen={() => props.onOpen(p)} />)
               : <div className="map-empty"><b>{places.length ? 'No pins for these places' : 'No matching places'}</b><button className="choose" type="button" onClick={props.onClearFilters}>Clear filters</button></div>}
           </div>
@@ -523,12 +533,13 @@ export function MapView(props: Props) {
               {selected.image
                 ? <button type="button" className="mini mini-open" aria-label={'View photo of ' + selected.name} onClick={() => props.onViewPhotos(viewPhotos(photos, 0, selected.name, photoLine, i => document.querySelector<HTMLImageElement>(i ? `.place-rail > :nth-child(${i + 1}) img` : '.mini-open img')))}><Photo place={selected} /></button>
                 : <div className="mini"><Photo place={selected} /></div>}
-              <div className="od-field od-fill"><h2 className="od-clamp-2">{selected.name}</h2><span className="od-truncate hint">{selected.area} · {selected.label || selected.kind}</span></div>
-              <button className="round od-fixed" id="detailHeart" type="button" aria-label="Like this place" aria-pressed={selected.liked} onClick={() => like(selected)}><Icon name="heart" /></button>
+              <div className="od-field od-fill"><h2 className="od-clamp-2">{selected.name}</h2><span className="od-truncate hint">{selected.spot ? selected.area : `${selected.area} · ${selected.label || selected.kind}`}</span></div>
+              {!selected.spot && <button className="round od-fixed" id="detailHeart" type="button" aria-label="Like this place" aria-pressed={selected.liked} onClick={() => like(selected)}><Icon name="heart" /></button>}
             </div>
           </div>
           <div className="od-scroll" id="info" ref={infoRef} inert={tray === 0} data-tray={tray}>
-            <div className="od-row meta-line">
+            {/* A spot from "Where?" is only the where of our dates: no price, hearts or status. */}
+            {!selected.spot && <><div className="od-row meta-line">
               <strong>{money(selected) || 'Price varies'}</strong>
               {selected.deal && <b className="offer">{selected.deal}</b>}
               <span className="od-fill" />
@@ -537,7 +548,7 @@ export function MapView(props: Props) {
                 {both ? 'Both love it' : selected.liked ? 'You like this' : selected.partnerLiked ? people.partner.name + ' likes this' : 'Like this place'}
               </button>
             </div>
-            <p className="description">{selected.detail}</p>
+            <p className="description">{selected.detail}</p></>}
             <div className="od-row place-actions">
               <a className="action secondary od-fill" target="_blank" rel="noopener"
                 href={googleMapsUrl(selected)}>
@@ -554,7 +565,7 @@ export function MapView(props: Props) {
                 <button type="button" className="visit-line" id="lastMemory" onClick={() => props.onReadMemory(lastVisit)}><Icon name="heart" />View memory · {shortDate(lastVisit.start)}</button>
               )}
               <PlacePhotos key={selected.id} srcs={photos} title={selected.name} line={photoLine} onView={props.onViewPhotos} onAdd={() => props.onAddPhotos(selected)} />
-              <fieldset className="group">
+              {!selected.spot && <><fieldset className="group">
                 <legend>{statusOf(selected) === 'expired' ? 'Status · offer ended' : 'Status'}</legend>
                 <div className="status-steps">
                   {steps.map((s, i) => (
@@ -565,9 +576,9 @@ export function MapView(props: Props) {
                   ))}
                 </div>
               </fieldset>
-              <div className="od-row saved-by"><Initials place={selected} /><span>{savedText(selected)}</span></div>
+              <div className="od-row saved-by"><Initials place={selected} /><span>{savedText(selected)}</span></div></>}
               <h3>Location</h3>
-              <p>{selected.address || selected.area}{selected.approx ? ' · Approximate pin' : ''}{away(selected) != null ? ' · ' + distanceText(away(selected)!) + ' from you' : ''}</p>
+              <p>{selected.address || selected.area || 'Pin on the map'}{selected.approx ? ' · Approximate pin' : ''}{away(selected) != null ? ' · ' + distanceText(away(selected)!) + ' from you' : ''}</p>
               {(selected.priceNote || selected.validUntil) && (
                 <div className={'note' + (selected.deal ? ' dealnote' : '')}>
                   {selected.validUntil && <><strong>{selected.deal ? 'Offer' : 'Available'} until {untilText(selected.validUntil)}</strong><br /></>}
@@ -599,7 +610,7 @@ export function MapView(props: Props) {
                 <div className="od-row place-manage">
                   <button type="button" className="us-text" id="editPlace" onClick={() => props.onEdit(selected)}><Icon name="pen" />Edit details</button>
                   <span className="od-fill" />
-                  <button type="button" className="remove-date" id="deletePlace" onClick={() => setAskDelete(true)}>Delete place</button>
+                  {!selected.spot && <button type="button" className="remove-date" id="deletePlace" onClick={() => setAskDelete(true)}>Delete place</button>}
                 </div>
               ) : (
                 <div className="od-stack delete-check">

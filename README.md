@@ -15,7 +15,7 @@ Design source: `design/prototype.html` (Open Design export) and brief: `design/b
 - **Places**: cards, search, filters (area, budget, status, expiring soon, activity, mood, deals, liked), add a place, "ends soon" badge; hold a card to archive places (they wiggle with a −), then restore or delete them under Filters › Status › Archived (`PUT|DELETE /api/places/:id/archive`; Muse sees `archived_at`)
 - **Map**: pins and clusters, anywhere in the world (opens on the places around you, else Hong Kong; a place in another city flies there; prices in each place's own currency); place detail with hearts, status, notes, plan a date, mark as visited, view memory
 - **Calendar**: shared month view (you, partner, together), multi-day bands, day agenda; whole-day plans (no times) picked with a range calendar, with their own picture when no place is linked, hold and drag to reorder a day
-- **Us**: our two faces with today's mood (tap yours to pick one of 19 moods, or the dashed last tile opens a picker for any emoji: `src/components/EmojiPicker.tsx`, list in `src/data/emoji.ts`; `POST /api/mood`; moods clear every day at 5 am HK), upcoming dates (today onwards; swipe to fade to the next), favourites, memories timeline with photos and both our ratings (each of us sets only our own, shown in our own colour; the latest 5; "See all" opens every one by month), "Our Hong Kong" map of visits, milestones, recent notes
+- **Us**: our two faces with today's mood (tap yours to pick one of 19 moods, or the dashed last tile opens a picker for any emoji: `src/components/EmojiPicker.tsx`, list in `src/data/emoji.ts`; `POST /api/mood`; moods clear every day at 5 am HK), upcoming dates (today onwards; swipe to fade to the next), favourites, memories timeline with photos and both our ratings (each of us sets only our own, shown in our own colour; the latest 5; "See all" opens every one by month), "Our places" map of where we've been, with a chip per country once there are two, milestones, recent notes
 - **Notifications**: Settings › Notifications turns them on for that phone (home-screen app, iOS 16.4+). The other person's new mood, place, note or plan, and every place Muse adds, arrive as a notification; never your own. Web Push from the Pages Functions (`functions/_lib/push.ts`, end-to-end encrypted), phones in `push_subs`, `GET|POST|DELETE /api/push`; the service worker part is `public/push-sw.js`. Keys: `VAPID_PUBLIC` and `VAPID_PRIVATE` Pages secrets (local copy in `.dev.vars`)
 - **Settings**: both profiles (name, initials, photo), anniversary countdown, light/dark/system
 - **Feels native**: swipe from the left edge (or the phone's back) closes the top screen; drag/flick the place panel, the day panel and sheets; swipe months; pull to refresh; screen transitions
@@ -59,7 +59,15 @@ Photos are resized on the phone, converted to WebP by the private Worker
 
 ## Data
 D1 database `twopins` (schema `migrations/`, seed `seed/seed.sql`: the 3 real places from the brief).
-Tables: `users`, `places`, `saves`, `hearts`, `comments`, `events` (calendar entries and memories), `memory_ratings` (each person's 1–5 stars for a memory), `photos`, `moods` (every mood check-in; the latest per person is shown), `push_subs` (phones with notifications on), `settings`. Photo files are in R2 under their photo id; the `photos` table keeps who added each one. Memories, plans without a place, and places hold up to 10 of our photos each. The cover has its own column, the rest is a JSON list of ids in order: `events.memory_photo` + `memory_more`, `events.photo` + `photo_more`. A place has Muse's cover (`image_url`) and our photos (`places.photos`); it shows the cover, ours, then the ones from our memories there. Saving sends the list the edit started from (`photos_were`), so photos the other phone added meanwhile are kept. Lists and cards load a 512 px copy (`small/<id>`, `?size=small`), and the app keeps photos on the phone after the first load.
+Tables: `users`, `places`, `saves`, `hearts`, `comments`, `events` (calendar entries and memories), `memory_ratings` (each person's 1–5 stars for a memory), `photos`, `moods` (every mood check-in; the latest per person is shown), `push_subs` (phones with notifications on), `settings`. Photo files are in R2 under their photo id; the `photos` table keeps who added each one. Memories, plans, and places hold up to 10 of our photos each. The cover has its own column, the rest is a JSON list of ids in order: `events.memory_photo` + `memory_more`, `events.photo` + `photo_more`. A place has Muse's cover (`image_url`) and our photos (`places.photos`); it shows the cover, ours, then the ones from our memories there. Saving sends the list the edit started from (`photos_were`), so photos the other phone added meanwhile are kept. Lists and cards load a 512 px copy (`small/<id>`, `?size=small`), and the app keeps photos on the phone after the first load.
+
+## Where?
+A date, memory or place gets its location from one search (`src/components/Where.tsx`): our places first, then Google Maps, or a pin dropped on the map.
+Our server asks Google (Places API (New), `functions/_lib/google.ts`), so the key never reaches the phones: it's the Pages secret `GOOGLE_PLACES_KEY` (locally in `.dev.vars`).
+At most 300 calls a day, counted in `settings.google_calls`; over that the search says so and dropping a pin still works. The phone's own location is never sent: results lean towards our latest date's place.
+
+Somewhere that isn't in our list is kept as a *spot*: a row in `places` with `collection = 'spots'`, shown on "Our places" but never in the Places list or to Muse's `/places`. Picking the same Google place again reuses it.
+From Google we keep the id, name, address, area, country and pin. Each time the app loads, pins older than 25 days are looked up again and places without a `country` get one (3 at a time, in the background).
 
 ## Muse API
 
@@ -75,14 +83,14 @@ All responses are JSON. Errors look like `{"error": "currency must be a currency
 | `GET` | `/places?status=idea` | List places (optional status filter), with `hearts`, `saved_by`, `both_hearted` |
 | `POST` | `/places` | Create a place. **With an existing `slug` it updates that place instead** (same reel shared twice) |
 | `GET` | `/places/:slug` | One place, with `hearts` and `comments` (who wrote what, when) |
-| `PATCH` | `/places/:slug` | Update any fields, e.g. `status`, `valid_until`, `notes` |
+| `PATCH` | `/places/:slug` | Update any fields, e.g. `status`, `valid_until`, `notes`. `address`, `lat`, `lng`, `approx` and `country` are left alone on a place whose location we picked from Google (it has a `google_id`), unless `google_id` is sent too; same for `POST` |
 | `PUT` | `/places/:slug/image` | Set the cover photo: send the image bytes, or JSON `{"url": "https://…", "alt": "…"}` to fetch it |
 | `GET` | `/plans?when=upcoming` | Our plans, soonest first: `when` is `upcoming` (default), `past` or `all`; or a range with `from` and `to` (YYYY-MM-DD). Also `today` (Hong Kong) and `people` (owner key → name) |
 | `POST` | `/plans` | Add a plan: `title`, `start_day`; optional `end_day`, `owner` (`both` (default) = a date together, `jonathan`, `partner`), `place_id` (a place slug, only with `both`), `note`. The same owner, title and days sent twice is added once (`created: false`) |
 | `GET` | `/plans/:id` | One plan |
 | `PATCH` | `/plans/:id` | Change only the fields sent. A new `start_day` alone keeps the plan's length; `place_id: null` unlinks the place |
 | `DELETE` | `/plans/:id` | Remove a plan (can't be undone; the reply repeats what was removed) |
-| `PUT` / `DELETE` | `/plans/:id/image` | Set (same body as a place's image) or take off the cover picture of a plan without a place (if we added more photos, taking it off shows the next one) |
+| `PUT` / `DELETE` | `/plans/:id/image` | Set (same body as a place's image) or take off the cover picture of a plan whose place has no picture (if we added more photos, taking it off shows the next one) |
 | `GET` | `/refresh` | **No key needed** (Muse's 30 s checker can't hold secrets). Returns only `{"refresh_requested_at", "last_swept_at"}`, `no-store`. With the key, also `refresh_requested_by` |
 | `POST` | `/refresh/ack` | After a sweep: `{"swept_at": "2026-12-16T16:21:00+08:00"}` sets `last_swept_at` (doesn't clear the request) |
 
@@ -99,7 +107,7 @@ Fields (all optional except `name` and `area` on create):
 `vibe` (list of words), `mood`, `indoor_outdoor` (indoor / outdoor / both), `price_per_person` (int, in `currency`), `currency` (three-letter code such as HKD, JPY, TWD; default HKD; the old `price_per_person_hkd` is still accepted and means HKD),
 `price_from` (bool), `price_note`, `deal` (short badge, e.g. "50% OFF"), `hours`, `valid_until` (YYYY-MM-DD),
 `booking`, `description`, `notes`, `image_url`, `image_alt`, `image_w`, `image_h`, `source_type`
-(reel / screenshot / chat / manual; default reel), `source_url`, `google_url` (the place's own Google Maps link; without it the app's Google Maps button searches by name and address), `status` (idea / shortlisted / planned / done / expired),
+(reel / screenshot / chat / manual; default reel), `source_url`, `google_id` (Google's place id, so the app's Google Maps button opens the exact page; without it the button searches by name and address), `country` (two letters; found by itself when left out), `status` (idea / shortlisted / planned / done / expired),
 `planned_date`, `rating` (1–5), `saved_by` (list of `jonathan` / `partner`: who shared the reel).
 
 ```bash

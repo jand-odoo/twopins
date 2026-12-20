@@ -44,6 +44,9 @@ const paths = {
 
 export type IconName = keyof typeof paths;
 
+/** The same icon as text, for a map's own markers. */
+export const iconSvg = (name: IconName) => `<svg class="od-icon" aria-hidden="true" viewBox="0 0 24 24">${paths[name]}</svg>`;
+
 export function Icon({ name }: { name: IconName }) {
   return <svg className="od-icon" aria-hidden="true" viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: paths[name] }} />;
 }

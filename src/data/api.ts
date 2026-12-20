@@ -1,6 +1,6 @@
 // Talks to the Pages Function API (functions/api). Every call goes through
 // Cloudflare Access in production; locally Vite proxies /api to wrangler.
-import { people, type Kind, type Note, type Person, type Place } from './places';
+import { people, type Kind, type Note, type Person, type Place, type Spot } from './places';
 import { photoUrl, type CalEvent, type Memory, type Owner } from './days';
 
 interface Row {
@@ -8,7 +8,7 @@ interface Row {
   category: string; label: string | null; mood: string | null; price_per_person: number | null; currency: string | null; price_from: number;
   price_note: string | null; deal: string | null; hours: string | null; valid_until: string | null; booking: string | null;
   description: string | null; notes: string | null; archived_at: string | null; image_url: string | null; image_alt: string | null; image_w: number | null; image_h: number | null;
-  source_url: string | null; google_url?: string | null; status: string; photos?: string | null;
+  source_url: string | null; google_id?: string | null; country?: string | null; status: string; photos?: string | null;
 }
 interface EventRow {
   id: string; owner: string; title: string; start_day: string; end_day: string; position?: number;
@@ -19,6 +19,7 @@ interface Bootstrap {
   me: string;
   users: { key: string; display_name: string; initial: string; photo: string | null }[];
   places: Row[];
+  spots?: Row[]; // places only used in "Where?"; not in copies saved before those
   saves: { place_id: string; user_key: string }[];
   hearts: { place_id: string; user_key: string }[];
   comments: { id: number; place_id: string; user_key: string; body: string; created_at: string }[];
@@ -105,13 +106,13 @@ function unpack(b: Bootstrap): Loaded {
     Object.assign(people[who(u.key)], { name: u.display_name, initial: u.initial, photo: u.photo, mood: m?.emoji ? { emoji: m.emoji, note: m.note ?? '', at: m.created_at } : null });
   }
   const by = (list: { place_id: string; user_key: string }[], id: string) => list.filter(x => x.place_id === id).map(x => who(x.user_key));
-  const places = b.places.map((r): Place => {
+  const toPlace = (r: Row): Place => {
     const hearts = by(b.hearts, r.id), photos = idList(null, r.photos);
     return {
       id: r.id, name: r.name, area: r.area, kind: kindOf(r.category), category: r.category, mood: r.mood ?? '',
       price: r.price_per_person, currency: r.currency ?? 'HKD', from: !!r.price_from, deal: r.deal ?? undefined,
       priceNote: r.price_note ?? undefined, hours: r.hours ?? undefined, booking: r.booking ?? undefined,
-      validUntil: r.valid_until ?? undefined, notes: r.notes ?? undefined, status: r.status, sourceUrl: r.source_url ?? undefined, googleUrl: r.google_url ?? undefined,
+      validUntil: r.valid_until ?? undefined, notes: r.notes ?? undefined, status: r.status, sourceUrl: r.source_url ?? undefined, googleId: r.google_id ?? undefined, country: r.country || undefined,
       detail: r.description ?? '', archived: !!r.archived_at, savedBy: [...new Set(by(b.saves, r.id))],
       liked: hearts.includes('me'), partnerLiked: hearts.includes('partner'),
       image: r.image_url ? { src: r.image_url, width: r.image_w ?? 800, height: r.image_h ?? 600, alt: r.image_alt ?? r.name }
@@ -120,7 +121,8 @@ function unpack(b: Bootstrap): Loaded {
       lat: r.lat ?? undefined, lng: r.lng ?? undefined, address: r.address ?? undefined, label: r.label ?? undefined,
       approx: !!r.approx,
     };
-  });
+  };
+  const places = [...b.places.map(toPlace), ...(b.spots ?? []).map(r => ({ ...toPlace(r), spot: true }))];
   const notes = b.comments.map((c): Note => ({ id: c.id, placeId: c.place_id, who: who(c.user_key), text: c.body, at: c.created_at }));
   const stars = (id: string) => {
     const all: Record<Person, number> = { me: 0, partner: 0 };
@@ -137,6 +139,10 @@ function unpack(b: Bootstrap): Loaded {
 
 /** "Ask Muse to check now": when it was asked, and when Muse last finished a sweep (ISO 8601). */
 export interface MuseRefresh { refresh_requested_at: string | null; last_swept_at: string | null }
+
+/** A search result from Google, and what we keep about the one that's picked. */
+export interface Found { google_id: string; name: string; line: string }
+interface Details { google_id: string; name: string; area: string; address: string; country: string; lat: number; lng: number }
 
 const enc = encodeURIComponent;
 // `were`: the photos it had when we started editing, so ones the other phone added meanwhile aren't lost.
@@ -160,9 +166,14 @@ export const api = {
     call<{ id: string }>('POST', 'places', { name: p.name, area: p.area, category: p.category, price_per_person: p.price, currency: p.currency, saved_by: p.savedBy.map(keyOf) }),
   addSavers: (id: string, savedBy: Person[]) => call('POST', `places/${enc(id)}/saves`, { users: savedBy.map(keyOf) }),
 
+  where: (q: string, session: string) => call<{ found: Found[] }>('GET', `where?q=${enc(q)}&session=${session}`, undefined, 10_000),
+  whereDetails: (id: string, session: string) => call<Details>('GET', `where/${enc(id)}?session=${session}`, undefined, 10_000),
+  addSpot: (s: Spot) => call<{ id: string }>('POST', 'spots', { name: s.name, area: s.area, address: s.address, country: s.country, lat: s.lat, lng: s.lng, google_id: s.googleId }),
+
   addEvent: (e: CalEvent) => call<{ id: string }>('POST', 'events', eventBody(e)),
   saveEvent: (e: CalEvent, were: string[]) => call('PATCH', `events/${enc(e.id)}`, eventBody(e, were)),
   removeEvent: (id: string) => call('DELETE', `events/${enc(id)}`),
+  moveEvent: (id: string, placeId: string | null) => call('PUT', `events/${enc(id)}/place`, { place_id: placeId }),
   orderEvents: (ids: string[]) => call('PUT', 'events/order', { ids }),
   setMood: (emoji: string, note: string) => call('POST', 'mood', { emoji, note }),
   pushKey: () => call<{ key: string | null }>('GET', 'push'),

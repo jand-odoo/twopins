@@ -4,8 +4,9 @@
 // /api/*       The app. Needs a Cloudflare Access login that matches a row in `users`.
 import { callerEmail, museAllowed, type Env } from '../_lib/auth';
 import { dayName, exists, fail, hkToday, isPastDay, newId, NOW, readJson, reply } from '../_lib/common';
-import { cleanPlace, describePlaces, insertPlace, PEOPLE, savedByList, slugify, STATUSES, updatePlace } from '../_lib/places';
-import { cleanEvent, insertEvent, lastOnDay, markDone, rateMemory, settlePastDates, skipDate, syncPlaceStatus, updateEvent, type EventRow } from '../_lib/events';
+import { cleanPlace, describePlaces, insertPlace, keepPicked, PEOPLE, savedByList, slugify, STATUSES, updatePlace } from '../_lib/places';
+import { cleanEvent, insertEvent, lastOnDay, markDone, moveEvent, rateMemory, settlePastDates, skipDate, syncPlaceStatus, updateEvent, type EventRow } from '../_lib/events';
+import { freshenPlaces, googleId, keepSpot, placeDetails, SearchError, searchPlaces } from '../_lib/google';
 import { musePlans } from '../_lib/muse-plans';
 import { deliver, validEndpoint, validKey, type Ping } from '../_lib/push';
 import { cleanPhotos, photoIdOf, photoList, photoPath, readPhoto, receiveImage, removePhoto, savePhoto, sweepPhotos } from '../_lib/photos';
@@ -34,7 +35,7 @@ const putSetting = (db: D1Database, key: string, value: string) =>
 // Live updates: every open app keeps a WebSocket to one shared room; after a change we tell the room,
 // and it tells the apps to reload their data. These change nothing the other phone shows.
 const room = (env: Env) => env.LIVE?.get(env.LIVE.idFromName('us'));
-const QUIET = new Set(['refresh-request', 'muse/refresh/ack', 'push', 'photos']);
+const QUIET = new Set(['refresh-request', 'muse/refresh/ack', 'push', 'photos', 'spots']);
 function changed(env: Env, waitUntil: (p: Promise<unknown>) => void, request: Request, res: Response, by: string, path: string) {
   if (request.method === 'GET' || !res.ok || QUIET.has(path)) return res;
   const live = room(env);
@@ -70,8 +71,9 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params, wait
       if (request.headers.get('Upgrade') !== 'websocket') return fail(426, 'Open this as a WebSocket');
       return live.fetch(request);
     }
-    return send(changed(env, waitUntil, request, await app(request, env, path, me, outbox), me.key, path));
+    return send(changed(env, waitUntil, request, await app(request, env, path, me, outbox, waitUntil), me.key, path));
   } catch (e) {
+    if (e instanceof SearchError) return fail(e.status, e.message);
     console.error(e);
     return fail(500, 'Something went wrong');
   }
@@ -115,7 +117,7 @@ async function muse(request: Request, env: Env, path: string, outbox: Ping[]): P
     if (slug && (await exists(db, 'places', slug))) {
       const clean = cleanPlace(body, false);
       if ('error' in clean) return fail(400, clean.error);
-      await updatePlace(db, slug, clean.values, savedBy);
+      await updatePlace(db, slug, await keepPicked(db, slug, clean.values), savedBy);
       return reply({ id: slug, created: false, place: (await describePlaces(db, 'AND id = ?', [slug], true))[0] });
     }
     const clean = cleanPlace({ source_type: 'reel', ...body }, true);
@@ -130,7 +132,7 @@ async function muse(request: Request, env: Env, path: string, outbox: Ping[]): P
   const m = path.match(/^places\/([^/]+)(\/image)?$/);
   if (!m) return fail(404, 'Not found. Muse routes: GET/POST /api/muse/places, GET/PATCH /api/muse/places/:id, PUT /api/muse/places/:id/image, /api/muse/plans (see, add, change, remove), GET /api/muse/refresh, POST /api/muse/refresh/ack');
   const id = decodeURIComponent(m[1]);
-  if (!(await exists(db, 'places', id))) return fail(404, 'No such place');
+  if (!(await db.prepare("SELECT 1 FROM places WHERE id = ? AND collection = 'places'").bind(id).first())) return fail(404, 'No such place');
 
   // PUT (or POST) /api/muse/places/:id/image -> set the cover photo, stored as WebP.
   // Body: the image bytes (Content-Type image/*), or JSON {"url": "https://…", "alt": "…"} to fetch it.
@@ -157,7 +159,7 @@ async function muse(request: Request, env: Env, path: string, outbox: Ping[]): P
     if ('error' in clean) return fail(400, clean.error);
     const savedBy = savedByList(body.saved_by) ?? [];
     if (!Object.keys(clean.values).length && !savedBy.length) return fail(400, 'No known fields to update');
-    await updatePlace(db, id, clean.values, savedBy);
+    await updatePlace(db, id, await keepPicked(db, id, clean.values), savedBy);
     return reply({ id, place: (await describePlaces(db, 'AND id = ?', [id], true))[0] });
   }
   return fail(405, 'Method not allowed');
@@ -166,7 +168,7 @@ async function muse(request: Request, env: Env, path: string, outbox: Ping[]): P
 // ---------------------------------------------------------------- App
 
 async function everything(db: D1Database) {
-  const [users, places, saves, hearts, comments, events, settings, moods, ratings] = await db.batch([
+  const [users, places, saves, hearts, comments, events, settings, moods, ratings, spots] = await db.batch([
     db.prepare('SELECT key, display_name, initial, photo FROM users ORDER BY key'),
     db.prepare("SELECT * FROM places WHERE collection = 'places' ORDER BY created_at DESC"),
     db.prepare('SELECT place_id, user_key FROM saves'),
@@ -176,20 +178,22 @@ async function everything(db: D1Database) {
     db.prepare('SELECT key, value FROM settings'),
     db.prepare('SELECT user_key, emoji, note, created_at FROM moods m WHERE id = (SELECT MAX(id) FROM moods WHERE user_key = m.user_key)'),
     db.prepare('SELECT event_id, user_key, rating FROM memory_ratings'),
+    db.prepare("SELECT * FROM places WHERE collection = 'spots' ORDER BY created_at DESC"), // apart, so they never land in the Places list
   ]);
   return {
-    users: users.results, places: places.results, saves: saves.results, hearts: hearts.results, comments: comments.results,
+    users: users.results, places: places.results, spots: spots.results, saves: saves.results, hearts: hearts.results, comments: comments.results,
     events: events.results, moods: moods.results, ratings: ratings.results, settings: Object.fromEntries((settings.results as { key: string; value: string }[]).map(s => [s.key, s.value])),
   };
 }
 
-async function app(request: Request, env: Env, path: string, me: User, outbox: Ping[]): Promise<Response> {
+async function app(request: Request, env: Env, path: string, me: User, outbox: Ping[], waitUntil: (p: Promise<unknown>) => void): Promise<Response> {
   const db = env.DB;
   const method = request.method;
 
   // GET /api/bootstrap -> everything the app shows, plus who "me" is.
   if (method === 'GET' && path === 'bootstrap') {
     await settlePastDates(db).catch(e => console.warn('settle past dates', e)); // never keeps the app from opening
+    waitUntil(freshenPlaces(env).catch(e => console.warn('freshen places', e)));
     return reply({ me: me.key, today: hkToday(), ...(await everything(db)) });
   }
 
@@ -240,6 +244,26 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
     await insertPlace(db, id, clean.values, me.key, savedBy?.length ? savedBy : [me.key]);
     outbox.push({ from: me.key, title: `${me.display_name} added a place`, body: `${clean.values.name} · ${clean.values.area}` });
     return reply({ id }, 201);
+  }
+
+  // "Where?": GET /api/where?q=&session= -> places from Google; GET /api/where/:google_id?session= -> the one we picked.
+  const where = path.match(/^where(?:\/([\w-]+))?$/);
+  if (where && method === 'GET') {
+    const ask = new URL(request.url).searchParams, session = ask.get('session') ?? '', q = (ask.get('q') ?? '').trim();
+    if (!/^[\w-]{8,36}$/.test(session)) return fail(400, 'session is required');
+    if (where[1]) return googleId(where[1]) ? reply(await placeDetails(env, where[1], session)) : fail(400, 'Not a Google place');
+    if (!q || q.length > 100) return fail(400, 'q is required (max 100 characters)');
+    return reply({ found: await searchPlaces(env, q, session) });
+  }
+  // POST /api/spots {name, lat, lng, area?, address?, country?, google_id?} -> a place for "Where?" that isn't in our list.
+  if (method === 'POST' && path === 'spots') {
+    const body = await readJson(request);
+    if (!body) return fail(400, 'Send a JSON object');
+    const clean = cleanPlace({ ...body, area: body.area || '-' }, true);
+    if ('error' in clean) return fail(400, clean.error);
+    const v = clean.values;
+    if (v.lat == null || v.lng == null) return fail(400, 'lat and lng are required');
+    return reply({ id: await keepSpot(env, { ...v, area: body.area ? v.area : '' }, me.key) }, 201);
   }
 
   // Photos: POST /api/photos (image bytes) and GET /api/photos/:id (?size=small for the 512 px copy).
@@ -303,7 +327,7 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
     return reply({ ok: true });
   }
 
-  // Calendar: POST /api/events, PATCH/DELETE /api/events/:id, PUT/DELETE /api/events/:id/memory.
+  // Calendar: POST /api/events, PATCH/DELETE /api/events/:id, PUT/DELETE /api/events/:id/memory, PUT /api/events/:id/place.
   if (method === 'POST' && path === 'events') {
     const body = await readJson(request);
     if (!body) return fail(400, 'Send a JSON object');
@@ -341,12 +365,21 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
     await db.batch(ids.map((id, i) => db.prepare(`UPDATE events SET position = ?, updated_at = ${NOW} WHERE id = ?`).bind(i + 1, id)));
     return reply({ ok: true });
   }
-  const ev = path.match(/^events\/([\w-]+)(\/memory)?$/);
+  const ev = path.match(/^events\/([\w-]+)(?:\/(memory|place))?$/);
   if (ev) {
-    const [, id, isMemory] = ev;
+    const [, id, part] = ev, isMemory = part === 'memory';
     const old = await db.prepare('SELECT * FROM events WHERE id = ?').bind(id)
       .first<EventRow>();
     if (!old) return fail(404, 'No such event');
+    // PUT /api/events/:id/place {place_id} -> where it was (null = nowhere in particular).
+    if (part === 'place') {
+      if (method !== 'PUT') return fail(405, 'Method not allowed');
+      const placeId = (await readJson(request))?.place_id;
+      if (old.owner !== 'both' || (placeId !== null && typeof placeId !== 'string')) return fail(400, 'place_id must be a place, or null');
+      if (placeId && !(await exists(db, 'places', placeId))) return fail(400, 'No such place');
+      await moveEvent(db, old, placeId || null);
+      return reply({ ok: true });
+    }
     if (!isMemory && method === 'PATCH') {
       const body = await readJson(request);
       if (!body) return fail(400, 'Send a JSON object');

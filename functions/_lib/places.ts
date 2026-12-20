@@ -1,5 +1,6 @@
 // Place fields: validation, create-or-update, and the JSON shape Muse reads back.
 import { isDay, NOW } from './common';
+import { googleId } from './google';
 
 export const STATUSES = ['idea', 'shortlisted', 'planned', 'done', 'expired'];
 export const PEOPLE = ['jonathan', 'partner'];
@@ -13,8 +14,9 @@ const bool: Check = v => (v == null || typeof v === 'boolean' ? null : 'must be 
 const day: Check = v => (v == null || isDay(v) ? null : 'must be a date like 2027-01-10');
 const oneOf = (list: string[]): Check => v => (v == null ? null : list.includes(v as string) ? null : 'must be one of ' + list.join(', '));
 const link = (max: number): Check => v => text(max)(v) ?? (v == null || /^(https:\/\/|http:\/\/|\/)/.test(v as string) ? null : 'must be a link');
-// A link to Google Maps itself (a shared link or one copied from the address bar).
-const googleLink: Check = v => link(1000)(v) ?? (v == null || /^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.(com|[a-z]{2}|com?\.[a-z]{2})|(www\.)?google\.(com|[a-z]{2}|com?\.[a-z]{2})\/maps)([/?]|$)/.test(v as string) ? null : 'must be a Google Maps link');
+// Google's id for a place (from the app's search).
+const googlePlace: Check = v => (v == null || googleId(v) ? null : 'must be a Google place id');
+const countryCode: Check = v => (v == null || (typeof v === 'string' && /^[A-Z]{2}$/.test(v)) ? null : 'must be two letters like HK or JP');
 // A three-letter currency code (HKD, JPY, TWD…) that prices can be shown in.
 const code: Check = v => {
   if (v == null) return null;
@@ -28,7 +30,7 @@ export const PLACE_FIELDS: Record<string, Check> = {
   category: text(30), label: text(40), vibe: tags, mood: text(30), indoor_outdoor: oneOf(['indoor', 'outdoor', 'both']),
   price_per_person: int(0, 99999999), currency: code, price_from: bool, price_note: text(600), deal: text(40), hours: text(300),
   valid_until: day, booking: text(300), description: text(2000), notes: text(2000), image_url: link(500), image_alt: text(200),
-  image_w: int(1, 10000), image_h: int(1, 10000), source_type: text(30), source_url: link(500), google_url: googleLink,
+  image_w: int(1, 10000), image_h: int(1, 10000), source_type: text(30), source_url: link(500), google_id: googlePlace, country: countryCode,
   status: oneOf(STATUSES), planned_date: day, rating: int(1, 5),
 };
 const NOT_NULL = new Set(['name', 'area', 'approx', 'category', 'vibe', 'price_from', 'currency', 'status']);
@@ -52,6 +54,8 @@ export function cleanPlace(body: Record<string, unknown>, creating: boolean): { 
     if (problem) return { error: `${k} ${problem}` };
     values[k] = k === 'vibe' ? JSON.stringify(v) : typeof v === 'boolean' ? (v ? 1 : 0) : v;
   }
+  if ('google_id' in values) values.pin_at = values.google_id ? new Date().toISOString() : null;
+  if ('lat' in values && !values.country) values.country = null; // a new pin: its country is looked up again
   return { values };
 }
 
@@ -71,6 +75,13 @@ export async function updatePlace(db: D1Database, id: string, values: Record<str
   const steps = savedBy.map(k => db.prepare('INSERT OR IGNORE INTO saves (place_id, user_key) VALUES (?, ?)').bind(id, k));
   if (cols.length) steps.unshift(db.prepare(`UPDATE places SET ${cols.map(c => c + ' = ?').join(', ')}, updated_at = ${NOW} WHERE id = ?`).bind(...cols.map(c => values[c]), id));
   if (steps.length) await db.batch(steps);
+}
+
+/** A location we picked from Google stays when Muse sends its own guess (unless it names another Google place). */
+export async function keepPicked(db: D1Database, id: string, values: Record<string, unknown>) {
+  if ('google_id' in values || !(await db.prepare('SELECT 1 FROM places WHERE id = ? AND google_id IS NOT NULL').bind(id).first())) return values;
+  const { lat: _lat, lng: _lng, approx: _approx, address: _address, country: _country, ...rest } = values;
+  return rest;
 }
 
 /** People keys from a `saved_by` list; anything unknown is dropped. */
@@ -99,6 +110,7 @@ export async function describePlaces(db: D1Database, where: string, binds: unkno
       both_hearted: PEOPLE.every(k => h.some(x => x.user_key === k)),
     };
     delete out.photos; // ours: Muse never gets them
+    delete out.pin_at;
     if (withComments) out.comments = (comments.results as { id: number; place_id: string; user_key: string; body: string; created_at: string }[])
       .filter(c => c.place_id === p.id).map(c => ({ id: c.id, ...person(c.user_key), body: c.body, created_at: c.created_at }));
     return out;

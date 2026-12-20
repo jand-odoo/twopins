@@ -13,6 +13,7 @@ export interface Env {
   VAPID_PRIVATE?: string;
   DEV_EMAIL?: string;          // local only
   MUSE_API_KEY?: string;       // service key for Muse (/api/muse/*)
+  GOOGLE_PLACES_KEY?: string;  // place search (functions/_lib/google.ts)
   IMAGER?: Fetcher;            // twopins-images Worker (WebP conversion)
   PHOTOS: R2Bucket;            // private bucket with the photo files (key = photo id)
   LIVE?: DurableObjectNamespace; // twopins-live room: open apps' WebSockets (live updates)
