@@ -318,19 +318,20 @@ p{font-size:var(--regular);line-height:1.5}
 /* Two individual schedules and a shared calendar */
 :root{
  --my-color:#116b6a;--my-soft:#ddf3ee;--partner-color:#695199;--partner-soft:#ede7fa;
+ --my-star:#a3dfd2;--partner-star:#cfbff5;
  --cal-space:16px;--cal-cell:50px;--cal-lane:20px;--cal-nav:calc(var(--phone-safe-bottom) + 80px);
  --cal-line:color-mix(in srgb,var(--line) 70%, transparent);
 }
 :root[data-theme=dark]{
  --my-color:#8bdbcc;--my-soft:#173b38;--partner-color:#d4b9ff;--partner-soft:#392c50
 }
-[data-person=me]{--who:var(--my-color);--wash:var(--my-soft)}
-[data-person=partner]{--who:var(--partner-color);--wash:var(--partner-soft)}
+[data-person=me]{--who:var(--my-color);--wash:var(--my-soft);--star:var(--my-star)}
+[data-person=partner]{--who:var(--partner-color);--wash:var(--partner-soft);--star:var(--partner-star)}
 [data-person=both]{--who:var(--jam);--wash:var(--blush)}
 /* Colours belong to people, not to "you": the first user (by key) is always green, the other always purple,
    on both phones. data-swap is set when the other one is logged in (src/data/api.ts). */
-:root[data-swap] [data-person=me]{--who:var(--partner-color);--wash:var(--partner-soft)}
-:root[data-swap] [data-person=partner]{--who:var(--my-color);--wash:var(--my-soft)}
+:root[data-swap] [data-person=me]{--who:var(--partner-color);--wash:var(--partner-soft);--star:var(--partner-star)}
+:root[data-swap] [data-person=partner]{--who:var(--my-color);--wash:var(--my-soft);--star:var(--my-star)}
 #schedule{position:relative;height:100%;min-height:0;isolation:isolate;container-type:size;--sheet-edge:28px}
 #monthScroll{height:100%;scrollbar-width:none;overscroll-behavior:contain;padding:0 var(--cal-space) calc(var(--agenda-space,240px) + 8px)}
 #monthScroll::-webkit-scrollbar,#agendaList::-webkit-scrollbar{display:none}
@@ -500,7 +501,10 @@ p{font-size:var(--regular);line-height:1.5}
 .moment-caption b{font-weight:650;font-size:var(--regular);letter-spacing:-.025em}
 .moment-date,.moment-note,.album-map small{font-size:var(--small);font-weight:500;color:var(--muted);line-height:1.4}
 .moment-date{font-size:12px;font-weight:560}
-.saved-stars{display:flex;gap:2px;color:var(--jam);--od-icon-size:13px}
+.both-stars{display:grid;gap:4px;justify-items:start}
+.stars-line{display:flex;align-items:center}
+.both-stars[data-names] .stars-line>span:first-child{min-width:84px;padding-right:12px;font-size:var(--label);font-weight:610}
+.saved-stars{display:flex;gap:3px;color:var(--star);--od-icon-size:14px}
 .no-memories{background:var(--surface);box-shadow:var(--soft);border-radius:var(--radius);padding:16px 16px 4px;display:grid;gap:4px;justify-items:start}
 .no-memories p{color:var(--muted);font-size:var(--label);line-height:1.5}
 .album-map{display:grid;gap:4px;grid-template-columns:minmax(0,1fr)}
@@ -515,11 +519,13 @@ p{font-size:var(--regular);line-height:1.5}
 .recap{display:grid;gap:4px;overflow-wrap:anywhere}
 .recap strong{font-size:var(--head);font-weight:650;letter-spacing:-.04em}
 .recap span{font-size:var(--label);color:var(--muted)}
-.rate-row{display:flex;align-items:center;gap:16px}
-.rate-row{gap:0;flex-wrap:wrap}
-.rate-row button{width:44px;height:44px;--od-icon-size:26px;color:var(--muted)}
-.rate-row button.star-on{color:var(--jam)}
-.rate-row .hint{padding-left:8px;font-size:var(--small)}
+.rate-row{display:flex;align-items:center;min-height:44px;--od-icon-size:26px}
+.rate-name{flex:1;min-width:0;padding-right:8px;font-size:var(--label);font-weight:610;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rate-theirs{display:flex}
+.rate-row :is(button,i){width:40px;height:44px;flex:none;color:color-mix(in srgb,var(--muted) 45%,transparent)}
+.rate-row i{display:grid;place-items:center}
+.rate-row .star-on{color:var(--star)}
+.rate-row .hint{font-size:var(--small)}
 #storeMemory:disabled{opacity:.6}
 .memory-reading{--od-gap:16px}
 .memory-reading p{line-height:1.5;font-size:var(--regular);white-space:pre-wrap;overflow-wrap:anywhere}

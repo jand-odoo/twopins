@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { Icon } from './Icon';
 import { Photo } from './bits';
-import { MemoryImage, Stars } from './MemorySheets';
+import { MemoryImage, Ratings } from './MemorySheets';
 import { reducedMotion } from '../data/motion';
 import { mapStyle } from '../map/style';
 import { nearHome } from '../data/location';
@@ -193,7 +193,7 @@ function Timeline({ list, onRead }: { list: CalEvent[]; onRead: (e: CalEvent) =>
               <span className="moment-caption">
                 <span className="moment-date">{showDate(e.start, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                 <b className="od-truncate">{e.title}</b>
-                {m.rating > 0 && <Stars n={m.rating} />}
+                <Ratings ratings={m.ratings} />
                 {m.note && <span className="moment-note od-clamp-2">{m.note}</span>}
               </span>
             </button>

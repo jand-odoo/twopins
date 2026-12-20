@@ -11,7 +11,7 @@ export interface EventInput {
 /** An event as stored. */
 export interface EventRow extends EventInput {
   id: string; visited: number; skipped: number; added_visit: number; created_by: string;
-  memory_note: string | null; memory_rating: number | null; memory_photo: string | null; memory_more: string | null;
+  memory_note: string | null; memory_photo: string | null; memory_more: string | null;
 }
 
 /** SQL for "after everything already on that day" (binds the day). */
@@ -74,12 +74,18 @@ export async function syncPlaceStatus(db: D1Database, placeId: string | null) {
     await db.prepare(`UPDATE places SET status = CASE status WHEN 'planned' THEN 'shortlisted' ELSE status END, planned_date = NULL, updated_at = ${NOW} WHERE id = ?`).bind(placeId).run();
 }
 
-/** A memory means we went: the place is done (unless another date there is still coming up) and keeps the latest rating. */
-export async function markDone(db: D1Database, placeId: string | null, rating: number | null) {
+/** Sets (or with null, clears) one person's rating of a memory. The other person's stays as it is. */
+export async function rateMemory(db: D1Database, id: string, who: string, rating: number | null) {
+  if (rating == null) await db.prepare('DELETE FROM memory_ratings WHERE event_id = ? AND user_key = ?').bind(id, who).run();
+  else await db.prepare('INSERT INTO memory_ratings (event_id, user_key, rating) VALUES (?, ?, ?) ON CONFLICT(event_id, user_key) DO UPDATE SET rating = excluded.rating').bind(id, who, rating).run();
+}
+
+/** A memory means we went: the place is done (unless another date there is still coming up) and keeps that memory's rating (our average, rounded). */
+export async function markDone(db: D1Database, placeId: string | null, memoryId: string | null) {
   if (!placeId) return;
   const upcoming = await db.prepare("SELECT 1 FROM events WHERE place_id = ? AND owner = 'both' AND visited = 0 AND end_day >= ?").bind(placeId, hkToday()).first();
-  await db.prepare(`UPDATE places SET status = CASE WHEN ? THEN status ELSE 'done' END, rating = COALESCE(?, rating), updated_at = ${NOW} WHERE id = ?`)
-    .bind(upcoming ? 1 : 0, rating, placeId).run();
+  await db.prepare(`UPDATE places SET status = CASE WHEN ? THEN status ELSE 'done' END, rating = COALESCE((SELECT CAST(ROUND(AVG(rating)) AS INTEGER) FROM memory_ratings WHERE event_id = ?), rating), updated_at = ${NOW} WHERE id = ?`)
+    .bind(upcoming ? 1 : 0, memoryId, placeId).run();
 }
 
 /** Dates together that are over count as visited by themselves, unless we said we didn't go. Runs whenever the app loads. */
@@ -92,7 +98,8 @@ export async function settlePastDates(db: D1Database) {
 
 /** We didn't go after all: the date stays in the calendar, its memory goes, and the place is no longer done (unless we've been there another time). */
 export async function skipDate(db: D1Database, id: string, placeId: string | null) {
-  await db.prepare(`UPDATE events SET visited = 0, skipped = 1, memory_note = NULL, memory_rating = NULL, memory_photo = NULL, memory_more = NULL, updated_at = ${NOW} WHERE id = ?`).bind(id).run();
+  await db.prepare(`UPDATE events SET visited = 0, skipped = 1, memory_note = NULL, memory_photo = NULL, memory_more = NULL, updated_at = ${NOW} WHERE id = ?`).bind(id).run();
+  await db.prepare('DELETE FROM memory_ratings WHERE event_id = ?').bind(id).run();
   await db.prepare(`UPDATE places SET status = 'shortlisted', updated_at = ${NOW} WHERE id = ? AND status = 'done'
     AND NOT EXISTS (SELECT 1 FROM events WHERE place_id = places.id AND visited = 1)`).bind(placeId).run();
   await syncPlaceStatus(db, placeId);

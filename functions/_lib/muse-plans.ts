@@ -8,15 +8,21 @@ import { PEOPLE } from './places';
 import type { Ping } from './push';
 
 const FIELDS = ['owner', 'title', 'start_day', 'end_day', 'place_id', 'note'];
-const SELECT = `SELECT e.*, p.name AS place_name, p.area AS place_area FROM events e LEFT JOIN places p ON p.id = e.place_id`;
-type Row = EventRow & { place_name: string | null; place_area: string | null };
+const SELECT = `SELECT e.*, p.name AS place_name, p.area AS place_area,
+  (SELECT json_group_object(user_key, rating) FROM memory_ratings WHERE event_id = e.id) AS ratings FROM events e LEFT JOIN places p ON p.id = e.place_id`;
+type Row = EventRow & { place_name: string | null; place_area: string | null; ratings: string };
 
+/** Our ratings: `ratings` by person, `rating` is the average (rounded). */
+const rated = (e: Row) => {
+  const ratings = JSON.parse(e.ratings) as Record<string, number>, all = Object.values(ratings);
+  return { rating: all.length ? Math.round(all.reduce((a, b) => a + b, 0) / all.length) : null, ratings };
+};
 const shape = (e: Row) => ({
   id: e.id, owner: e.owner, title: e.title, start_day: e.start_day, end_day: e.end_day, note: e.note,
   place: e.place_id ? { id: e.place_id, name: e.place_name, area: e.place_area } : null,
   has_picture: !!e.photo, added_by: e.created_by,
   status: e.visited ? 'visited' : e.skipped ? 'didnt_go' : e.end_day < hkToday() ? 'past' : 'upcoming',
-  memory: e.visited ? { note: e.memory_note, rating: e.memory_rating, has_photo: !!e.memory_photo } : null,
+  memory: e.visited ? { note: e.memory_note, ...rated(e), has_photo: !!e.memory_photo } : null,
 });
 const readPlan = (db: D1Database, id: string) => db.prepare(`${SELECT} WHERE e.id = ?`).bind(id).first<Row>();
 

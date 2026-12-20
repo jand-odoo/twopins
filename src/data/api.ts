@@ -13,7 +13,7 @@ interface Row {
 interface EventRow {
   id: string; owner: string; title: string; start_day: string; end_day: string; position?: number;
   place_id: string | null; note: string | null; date_plan: number; added_visit: number; visited: number; skipped?: number; photo?: string | null; photo_more?: string | null;
-  memory_note: string | null; memory_rating: number | null; memory_photo: string | null; memory_more?: string | null;
+  memory_note: string | null; memory_photo: string | null; memory_more?: string | null;
 }
 interface Bootstrap {
   me: string;
@@ -23,6 +23,7 @@ interface Bootstrap {
   hearts: { place_id: string; user_key: string }[];
   comments: { id: number; place_id: string; user_key: string; body: string; created_at: string }[];
   events: EventRow[];
+  ratings?: { event_id: string; user_key: string; rating: number }[]; // not in copies saved before we each had our own
   moods: { user_key: string; emoji: string; note: string | null; created_at: string }[];
   settings: { anniversary?: string };
 }
@@ -121,10 +122,15 @@ function unpack(b: Bootstrap): Loaded {
     };
   });
   const notes = b.comments.map((c): Note => ({ id: c.id, placeId: c.place_id, who: who(c.user_key), text: c.body, at: c.created_at }));
+  const stars = (id: string) => {
+    const all: Record<Person, number> = { me: 0, partner: 0 };
+    for (const r of b.ratings ?? []) if (r.event_id === id) all[who(r.user_key)] = r.rating;
+    return all;
+  };
   const events = b.events.map((e): CalEvent => ({
     id: e.id, owner: ownerOf(e.owner), title: e.title, start: e.start_day, end: e.end_day, pos: e.position ?? 0,
     place: e.place_id, note: e.note ?? '', datePlan: !!e.date_plan, addedVisit: !!e.added_visit, skipped: !!e.skipped, photos: idList(e.photo, e.photo_more),
-    memory: e.visited ? { note: e.memory_note ?? '', rating: e.memory_rating ?? 0, photos: idList(e.memory_photo, e.memory_more) } : null,
+    memory: e.visited ? { note: e.memory_note ?? '', ratings: stars(e.id), photos: idList(e.memory_photo, e.memory_more) } : null,
   }));
   return { places, notes, events, anniversary: b.settings.anniversary ?? '' };
 }
@@ -138,7 +144,8 @@ const eventBody = (e: CalEvent, were: string[] = []) => ({
   owner: ownerKey(e.owner), title: e.title, start_day: e.start, end_day: e.end,
   place_id: e.place, note: e.note, photos: e.photos, photos_were: were,
 });
-const memoryBody = (m: Memory, were: string[] = []) => ({ note: m.note, rating: m.rating || null, photos: m.photos, photos_were: were });
+// Only my own rating is sent: the other one isn't mine to change.
+const memoryBody = (m: Memory, were: string[] = []) => ({ note: m.note, rating: m.ratings.me || null, photos: m.photos, photos_were: were });
 
 export const api = {
   heart: (id: string, on: boolean) => call(on ? 'PUT' : 'DELETE', `places/${enc(id)}/heart`),

@@ -3,7 +3,7 @@
 import { people, type Person, type Place } from './places';
 
 export type Owner = Person | 'both';
-export interface Memory { note: string; rating: number; photos: string[] }  // photos: ids, the first is the cover
+export interface Memory { note: string; ratings: Record<Person, number>; photos: string[] }  // ratings: each person's stars, 0 = none yet; photos: ids, the first is the cover
 export interface CalEvent {
   id: string; owner: Owner; title: string; start: string; end: string;
   pos: number;                       // hand-set order within its start day

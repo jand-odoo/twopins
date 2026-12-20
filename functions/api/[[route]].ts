@@ -5,7 +5,7 @@
 import { callerEmail, museAllowed, type Env } from '../_lib/auth';
 import { dayName, exists, fail, hkToday, isPastDay, newId, NOW, readJson, reply } from '../_lib/common';
 import { cleanPlace, describePlaces, insertPlace, PEOPLE, savedByList, slugify, STATUSES, updatePlace } from '../_lib/places';
-import { cleanEvent, insertEvent, lastOnDay, markDone, settlePastDates, skipDate, syncPlaceStatus, updateEvent, type EventRow } from '../_lib/events';
+import { cleanEvent, insertEvent, lastOnDay, markDone, rateMemory, settlePastDates, skipDate, syncPlaceStatus, updateEvent, type EventRow } from '../_lib/events';
 import { musePlans } from '../_lib/muse-plans';
 import { deliver, validEndpoint, validKey, type Ping } from '../_lib/push';
 import { cleanPhotos, photoIdOf, photoList, photoPath, readPhoto, receiveImage, removePhoto, savePhoto, sweepPhotos } from '../_lib/photos';
@@ -166,7 +166,7 @@ async function muse(request: Request, env: Env, path: string, outbox: Ping[]): P
 // ---------------------------------------------------------------- App
 
 async function everything(db: D1Database) {
-  const [users, places, saves, hearts, comments, events, settings, moods] = await db.batch([
+  const [users, places, saves, hearts, comments, events, settings, moods, ratings] = await db.batch([
     db.prepare('SELECT key, display_name, initial, photo FROM users ORDER BY key'),
     db.prepare("SELECT * FROM places WHERE collection = 'places' ORDER BY created_at DESC"),
     db.prepare('SELECT place_id, user_key FROM saves'),
@@ -175,10 +175,11 @@ async function everything(db: D1Database) {
     db.prepare('SELECT * FROM events ORDER BY start_day, position, created_at'),
     db.prepare('SELECT key, value FROM settings'),
     db.prepare('SELECT user_key, emoji, note, created_at FROM moods m WHERE id = (SELECT MAX(id) FROM moods WHERE user_key = m.user_key)'),
+    db.prepare('SELECT event_id, user_key, rating FROM memory_ratings'),
   ]);
   return {
     users: users.results, places: places.results, saves: saves.results, hearts: hearts.results, comments: comments.results,
-    events: events.results, moods: moods.results, settings: Object.fromEntries((settings.results as { key: string; value: string }[]).map(s => [s.key, s.value])),
+    events: events.results, moods: moods.results, ratings: ratings.results, settings: Object.fromEntries((settings.results as { key: string; value: string }[]).map(s => [s.key, s.value])),
   };
 }
 
@@ -324,10 +325,11 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
     const memory = await cleanMemory(db, body);
     if ('error' in memory) return fail(400, memory.error);
     const id = newId('visit');
-    await db.prepare(`INSERT INTO events (id, owner, title, start_day, end_day, place_id, date_plan, added_visit, visited, memory_note, memory_rating, memory_photo, memory_more, created_by, position)
-                      VALUES (?, 'both', ?, ?, ?, ?, 1, 1, 1, ?, ?, ?, ?, ?, ${lastOnDay})`)
-      .bind(id, place.name, day, day, placeId, memory.note, memory.rating, memory.cover, memory.more, me.key, day).run();
-    await markDone(db, placeId, memory.rating);
+    await db.prepare(`INSERT INTO events (id, owner, title, start_day, end_day, place_id, date_plan, added_visit, visited, memory_note, memory_photo, memory_more, created_by, position)
+                      VALUES (?, 'both', ?, ?, ?, ?, 1, 1, 1, ?, ?, ?, ?, ${lastOnDay})`)
+      .bind(id, place.name, day, day, placeId, memory.note, memory.cover, memory.more, me.key, day).run();
+    await rateMemory(db, id, me.key, memory.rating);
+    await markDone(db, placeId, id);
     return reply({ id }, 201);
   }
   // PUT /api/events/order {ids} -> the day's entries in this order (first = top).
@@ -364,9 +366,10 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
       if (!body) return fail(400, 'Send a JSON object');
       const memory = await cleanMemory(db, body, old);
       if ('error' in memory) return fail(400, memory.error);
-      await db.prepare(`UPDATE events SET visited = 1, skipped = 0, memory_note = ?, memory_rating = ?, memory_photo = ?, memory_more = ?, updated_at = ${NOW} WHERE id = ?`)
-        .bind(memory.note, memory.rating, memory.cover, memory.more, id).run();
-      await markDone(db, old.place_id, memory.rating);
+      await db.prepare(`UPDATE events SET visited = 1, skipped = 0, memory_note = ?, memory_photo = ?, memory_more = ?, updated_at = ${NOW} WHERE id = ?`)
+        .bind(memory.note, memory.cover, memory.more, id).run();
+      await rateMemory(db, id, me.key, memory.rating);
+      await markDone(db, old.place_id, id);
       return reply({ ok: true });
     }
     if (isMemory && method === 'DELETE') {
@@ -462,7 +465,7 @@ async function app(request: Request, env: Env, path: string, me: User, outbox: P
   return fail(405, 'Method not allowed');
 }
 
-/** Validates a memory. `old` keeps its other photos when only one `photo` is sent (an older app version). */
+/** Validates a memory; `rating` is the caller's own. `old` keeps its other photos when only one `photo` is sent (an older app version). */
 async function cleanMemory(db: D1Database, b: Record<string, unknown>, old?: EventRow): Promise<{ note: string | null; rating: number | null; cover: string | null; more: string | null } | { error: string }> {
   const note = typeof b.note === 'string' ? b.note.trim() : '';
   if (note.length > 900) return { error: 'note must be at most 900 characters' };
