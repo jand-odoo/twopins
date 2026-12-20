@@ -4,7 +4,7 @@ import type { Map as MapLibre } from 'maplibre-gl';
 import { Icon } from './Icon';
 import { Initials, Photo, PlaceRow, savedText } from './bits';
 import { mapStyle } from '../map/style';
-import { activeFilters, googleMapsUrl, money, people, placeLinks, statusNames, statusOf, type Filters, type Note, type Place, type Status } from '../data/places';
+import { activeFilters, googleMapsUrl, money, people, placeLinks, linksLabel, statusNames, statusOf, type Filters, type Note, type Place, type Status } from '../data/places';
 import { dayText, hkDay, memories, nextLinked, placePhotos, shortDate, type CalEvent } from '../data/days';
 import { viewPhotos, type Viewing } from '../data/viewing';
 import { PlacePhotos } from './Photos';
@@ -39,6 +39,7 @@ interface Props {
   onClearFilters: () => void;
   onViewPhotos: (v: Viewing) => void;
   onAddPhotos: (p: Place) => void;
+  onLinks: (p: Place, button: HTMLElement) => void;        // more than one link: pick which to open
   onLike: (p: Place) => void;
   onStatus: (p: Place, status: Status) => void;
   onNote: (p: Place, text: string) => void;
@@ -417,7 +418,7 @@ export function MapView(props: Props) {
   // The date this place is planned for (the one we came from, else the next one), and our memories there.
   const planned = selected ? props.events.find(e => e.id === props.activeDate && e.place === selected.id && !e.memory) ?? nextLinked(props.events, selected.id) ?? null : null;
   const been = selected ? memories(props.events).filter(e => e.place === selected.id) : [];
-  const { button: source, account } = selected ? placeLinks(selected) : { button: null, account: null };
+  const links = selected ? placeLinks(selected) : [];
   const stage = selected ? steps.indexOf(statusOf(selected)) : -1;
   const visits = props.visits;
 
@@ -569,16 +570,18 @@ export function MapView(props: Props) {
               </button>
             </div>
             <p className="description">{selected.detail}</p></>}
-            {account && <a className="ig-account" target="_blank" rel="noopener" href={account.href}>{account.name}</a>}
             <div className="od-row place-actions">
               <a className="action secondary od-fill" target="_blank" rel="noopener"
                 href={googleMapsUrl(selected)}>
                 <Icon name="route" />Google Maps
               </a>
-              {source && <a className="action secondary" id="openSource" target="_blank" rel="noopener" href={source.href}
-                aria-label={source.instagram ? 'Open on Instagram' : 'Open the web page'}>
-                <Icon name={source.instagram ? 'instagram' : 'link'} />{source.instagram ? 'Instagram' : 'Website'}
+              {links.length === 1 && <a className="action secondary" id="openSource" target="_blank" rel="noopener" href={links[0].href}
+                aria-label={links[0].instagram && links[0].name !== 'Instagram' ? links[0].name + ' on Instagram' : undefined}>
+                <Icon name={links[0].instagram ? 'instagram' : 'link'} />{linksLabel(links)}
               </a>}
+              {links.length > 1 && <button type="button" className="action secondary" id="openSource" aria-haspopup="dialog" onClick={e => props.onLinks(selected, e.currentTarget)}>
+                <Icon name={links.every(l => l.instagram) ? 'instagram' : 'link'} />{linksLabel(links)}
+              </button>}
               <button type="button" id="planIt" className="action primary od-fill" onClick={() => props.onPlan(selected, planned)}><Icon name="calendar" />{planned ? 'Edit date' : 'Plan a date'}</button>
             </div>
             <div className="extras od-stack">

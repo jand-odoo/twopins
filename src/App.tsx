@@ -4,6 +4,7 @@ import { PlacesView } from './components/PlacesView';
 import { MapView, type VisitsMode } from './components/MapView';
 import { FilterSheet, type FilterAnchor } from './components/FilterSheet';
 import { AddPlaceSheet } from './components/AddPlaceSheet';
+import { LinksMenu } from './components/LinksMenu';
 import { EditPlaceSheet } from './components/EditPlaceSheet';
 import { PullToRefresh } from './components/PullToRefresh';
 import { CalendarView } from './components/CalendarView';
@@ -35,6 +36,7 @@ type SheetState =
   | { kind: 'add' }
   | { kind: 'editPlace'; place: Place }
   | { kind: 'placePhotos'; place: Place }
+  | { kind: 'links'; place: Place; button: HTMLElement; closing?: boolean }
   | { kind: 'event'; existing: CalEvent | null; mode: Owner; place: Place | null }
   | { kind: 'memory'; entry: CalEvent | null; place: Place | null }
   | { kind: 'read'; entry: CalEvent }
@@ -216,6 +218,7 @@ export default function App() {
 
   const scroller = () => document.getElementById(tab === 'us' ? 'together' : tab === 'calendar' ? 'agendaList' : 'browse');
   const closeSheet = useCallback(() => animate(() => setSheet(null), 'sheet'), []);
+  const closeMenu = useCallback(() => setSheet(s => (s?.kind === 'links' ? { ...s, closing: true } : s)), []); // it shrinks back into its button first
   function openTab(next: Tab) {
     // Tapping the tab you're on scrolls it back to the top (or today), without a transition.
     if (next === tab && !selectedId && !usPage && !(next === 'map' && visitsMap)) {
@@ -250,11 +253,12 @@ export default function App() {
   const closeUsPage = () => animate(() => setUsPage(null), 'pop');
   const backToUs = () => animate(() => { setVisitsMap(null); setTab('us'); }, 'tab');
   // Every open layer gets a history entry, so the phone's back (and our edge swipe) closes the top one.
-  const depth = (viewing && !viewing.closing ? 1 : 0) + (sheet ? 1 + sheetLayer : 0) + (selectedId ? 1 : 0) + (visitsMap === 'us' ? 1 : 0) + (usPage ? 1 : 0);
+  const menuClosing = sheet?.kind === 'links' && sheet.closing;
+  const depth = (viewing && !viewing.closing ? 1 : 0) + (sheet && !menuClosing ? 1 + sheetLayer : 0) + (selectedId ? 1 : 0) + (visitsMap === 'us' ? 1 : 0) + (usPage ? 1 : 0);
   useBackStack(depth, () => {
     if (viewing) setViewing({ ...viewing, closing: true });
     else if (sheet && sheetLayer) sheetBack.current?.();
-    else if (sheet) closeSheet();
+    else if (sheet && !menuClosing) (sheet.kind === 'links' ? closeMenu : closeSheet)();
     else if (selectedId) closePlace();
     else if (visitsMap === 'us') backToUs();
     else if (usPage) closeUsPage();
@@ -439,7 +443,7 @@ export default function App() {
           onFilters={() => setSheet({ kind: 'filters', anchor: 'map' })}
           filters={mapFilters} onSetFilters={setFilters}
           onClearFilters={startOver} onLike={toggleLike}
-          onViewPhotos={setViewing} onAddPhotos={p => setSheet({ kind: 'placePhotos', place: p })}
+          onViewPhotos={setViewing} onAddPhotos={p => setSheet({ kind: 'placePhotos', place: p })} onLinks={(p, button) => setSheet({ kind: 'links', place: p, button })}
           onStatus={(p, next) => {
             const before = p.status;
             const set = (value: string | undefined) => setPlaces(list => list.map(x => (x.id === p.id ? { ...x, status: value } : x)));
@@ -515,6 +519,7 @@ export default function App() {
             await refresh(); closeSheet(); announce(changes.some(c => c.visit) ? 'Saved to Our memories' : 'Photos saved');
           }} />
       )}
+      {sheet?.kind === 'links' && <LinksMenu place={sheet.place} button={sheet.button} closing={!!sheet.closing} onClose={closeMenu} onClosed={() => setSheet(null)} />}
       {sheet?.kind === 'event' && (
         <EventEditor existing={sheet.existing} mode={sheet.mode} place={byId(sheet.existing?.place ?? null) ?? sheet.place} day={calDay} places={ours} start={latest}
           onSave={(d, where) => saveEvent(d, where, sheet.existing)} onDelete={deleteEvent}

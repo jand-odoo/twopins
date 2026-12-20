@@ -70,17 +70,25 @@ export function googleMapsUrl(p: Pick<Place, 'name' | 'area' | 'address' | 'lat'
   const address = (p.address ?? '').replace(/\s*\([^)]*\)/g, '').trim(); // without side notes like "(5 min from the MTR)"
   return search(address ? p.name + ', ' + address : p.lat != null ? `${p.lat},${p.lng}` : p.name + ', ' + p.area);
 }
-/** The place's link button (the reel or post we found it in, or another web page), and its Instagram account when that's a second link. */
-export function placeLinks(p: Pick<Place, 'sourceUrl' | 'instagram'>) {
-  const source = p.sourceUrl && /^https?:\/\//.test(p.sourceUrl) ? p.sourceUrl : null;
-  const account = p.instagram ? `https://www.instagram.com/${p.instagram}/` : null;
-  const href = source ?? account;
-  const bare = (url: string) => url.toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/?(\?.*)?$/, '');
-  return {
-    button: href ? { href, instagram: /^https?:\/\/([\w-]+\.)*instagram\.com\//i.test(href) } : null,
-    account: source && account && bare(source) !== bare(account) ? { href: account, name: '@' + p.instagram } : null,
+export interface PlaceLink { href: string; instagram: boolean; name: string; detail: string }
+/** A place's links: the reel or post we found it in (or another web page), then its Instagram account, unless that's the same page. */
+export function placeLinks(p: Pick<Place, 'sourceUrl' | 'instagram'>): PlaceLink[] {
+  const links: PlaceLink[] = [];
+  const add = (href: string) => {
+    const path = /^https?:\/\/(?:[\w-]+\.)*instagram\.com\/([^?#]*)/i.exec(href)?.[1];
+    if (path === undefined) return void links.push({ href, instagram: false, name: 'Website', detail: href.replace(/^https?:\/\/(www\.)?/i, '').split(/[/?#]/)[0] });
+    const account = /^([\w.]+)\/?$/.exec(path)?.[1];
+    const name = /(^|\/)(reels?|tv)\//i.test(path) ? 'Reel' : /(^|\/)p\//i.test(path) ? 'Post' : /^stories\//i.test(path) ? 'Story' : account ? 'Account' : 'Instagram';
+    const detail = name === 'Account' ? '@' + account : 'Where we found it';
+    if (!links.some(l => l.name === 'Account' && l.detail.toLowerCase() === detail.toLowerCase())) links.push({ href, instagram: true, name, detail });
   };
+  if (p.sourceUrl && /^https?:\/\//i.test(p.sourceUrl)) add(p.sourceUrl);
+  if (p.instagram) add(`https://www.instagram.com/${p.instagram}/`);
+  return links;
 }
+/** What the button says: the one link it opens, or what there is to pick from. */
+export const linksLabel = (links: PlaceLink[]) =>
+  links.length > 1 ? (links.every(l => l.instagram) ? 'Instagram' : 'Links') : links[0].name;
 const countries = new Intl.DisplayNames(['en'], { type: 'region', style: 'short' });
 export const countryName = (code: string) => { try { return countries.of(code) ?? code; } catch { return code; } };
 /** Currencies offered when adding or editing a place (others still show fine if Muse saves them). */

@@ -274,7 +274,6 @@ p{font-size:var(--regular);line-height:1.5}
 #interest.mutual{color:var(--jam)}
 #info .description{font-size:15px;color:var(--ink);line-height:1.48;margin:4px 0 16px}
 .place-actions .action{display:flex;min-height:44px;gap:6px;text-decoration:none;font-size:var(--label);--od-icon-size:17px;align-items:center;justify-content:center;padding-inline:8px;white-space:nowrap}
-.ig-account{display:flex;align-items:center;width:fit-content;max-width:100%;min-height:44px;margin:-18px 0 2px;color:var(--jam);font-size:15px;font-weight:600;text-decoration:none}
 .place-actions:has(#openSource){display:grid;grid-template-columns:1fr 1fr}
 .place-actions:has(#openSource) #planIt{grid-column:1/-1}
 .extras{border-top:1px solid var(--line);padding-top:16px;margin-top:20px;--od-gap:10px}
